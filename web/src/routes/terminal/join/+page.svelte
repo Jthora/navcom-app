@@ -115,6 +115,9 @@
       since = now;
       nextBy = time(now + link.cadence * 60);
       step = 'done';
+      // The team's sealed area, if the link carries one: fetched and kept in the background, and asked
+      // for again from Status and the map if there is no signal now [`internal/team-area.ts`].
+      void import('$lib/terminal/internal/team-area').then((m) => m.arriveTeamArea()).catch(() => {});
     } catch (e) {
       problem = e instanceof ConfigError || e instanceof Error ? e.message : 'Joining did not work. Try again.';
       step = 'ask';

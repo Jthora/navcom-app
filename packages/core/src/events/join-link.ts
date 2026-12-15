@@ -22,8 +22,13 @@
  * ```
  * https://navcom.app/terminal/join/#join=1&w=<watch>&r=<relay>…&h=<holder>…&m=<mission>&k=<mission key>
  *   &o=<token>&v=<token signature>&u=<usable until>&c=<check in, minutes>&g=<grace, minutes>&p=<precision>
- *   &e=<ends>&d=<kept, days>&hn=<a holder's name>…&l=<liaison's name>&a=<area ref>&mp=<map ref>&t=<signed at>&s=<signature>
+ *   &e=<ends>&d=<kept, days>&hn=<a holder's name>…&l=<liaison's name>&a=<area ref>&mp=<map ref>
+ *   &ak=<area key>&au=<area address>&t=<signed at>&s=<signature>
  * ```
+ *
+ * `ak` and `au` are a sealed mission area's ticket [mission-area.spec.md §4]: the key that opens the
+ * area named by the digest in `a`, and where its ciphertext is fetched from. Both optional, and `au`
+ * only beside `ak`.
  *
  * Everything rides in the fragment, which a browser never sends to the server, and the join screen
  * removes it from the address bar and history as soon as it has read it.
@@ -39,7 +44,11 @@
  *   watch's address, the relays (each once, sorted), the holders (each once, lower-case, sorted), the
  *   mission id, the mission key, the token, the token's signature, the usable-until time, the check-in
  *   minutes, the grace minutes, the precision, the end, the kept days, the holders' names (in order),
- *   and the liaison's name, the area reference and the map reference, each or `null`.
+ *   and the liaison's name, the area reference and the map reference, each or `null`; then, **only
+ *   when the link carries an area key**, the area key and the area address, each or `null`.
+ *
+ * A link with no area key is signed over exactly the array it was before those two fields existed, so
+ * a tool that builds links without them (HQ's) keeps making links this reads.
  */
 
 import { finalizeEvent, getEventHash, getPublicKey as getPublicKeyHex, verifyEvent } from 'nostr-tools/pure';
@@ -83,6 +92,10 @@ export interface JoinLinkFields {
   /** Opaque references to sealed bundles for this mission (an area, a map pack): a digest or an https address. */
   area?: string;
   map?: string;
+  /** The sealed area's key, base64url (32 bytes), from the sealing tool's ticket. Only with an `area` that is a digest. */
+  areaKey?: string;
+  /** Where the sealed area's ciphertext is fetched from, https. Only with `areaKey`. */
+  areaFrom?: string;
 }
 
 /** A link as read: what it names, the token's signature, when it was signed, and nothing else. */
@@ -119,6 +132,8 @@ const HEX32 = /^[0-9a-f]{32}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 const SIG_HEX = /^[0-9a-f]{128}$/;
 const REF = /^(?:[0-9a-f]{64}|https:\/\/[^\s#]+)$/;
+const AREA_KEY = /^[A-Za-z0-9_-]{43}$/;
+const HTTPS = /^https:\/\/[^\s#]+$/;
 const TRAILING = /[.,;:!?)\]}>'"’”»]+$/;
 const PRECISIONS: readonly JoinPrecision[] = ['coarse', 'exact', 'off'];
 
@@ -207,7 +222,9 @@ export function joinLinkSignatureEvent(fields: JoinLinkFields, proof: string, is
       [...fields.holderNames],
       fields.liaison ?? null,
       fields.area ?? null,
-      fields.map ?? null
+      fields.map ?? null,
+      // Only when there is an area key, so a link without one is signed over the array it always was.
+      ...(fields.areaKey !== undefined || fields.areaFrom !== undefined ? [fields.areaKey ?? null, fields.areaFrom ?? null] : [])
     ])
   };
 }
@@ -237,6 +254,12 @@ function check(f: JoinLinkFields): void {
   if (f.liaison !== undefined && !withinLimit(f.liaison.trim(), CALLSIGN_MAX)) fail('That join link names its liaison wrongly.');
   for (const ref of [f.area, f.map]) {
     if (ref !== undefined && (ref.length > JOIN_LIMITS.ref || !REF.test(ref))) fail('That join link carries a reference that is not a digest or an https address.');
+  }
+  if (f.areaKey !== undefined && (!AREA_KEY.test(f.areaKey) || f.area === undefined || !HEX64.test(f.area))) {
+    fail('That join link carries an area key without the digest of the area it opens. Ask for a new one.');
+  }
+  if (f.areaFrom !== undefined && (f.areaKey === undefined || f.areaFrom.length > JOIN_LIMITS.ref || !HTTPS.test(f.areaFrom))) {
+    fail('That join link says where an area is, but not how to open it, or not over https. Ask for a new one.');
   }
 }
 
@@ -276,6 +299,8 @@ export function joinLink(fields: JoinLinkFields, watchSecret: Uint8Array, issued
   if (f.liaison) params.set('l', f.liaison);
   if (f.area) params.set('a', f.area);
   if (f.map) params.set('mp', f.map);
+  if (f.areaKey) params.set('ak', f.areaKey);
+  if (f.areaFrom) params.set('au', f.areaFrom);
   params.set('t', String(issuedAt));
   params.set('s', signed.sig);
   return `https://navcom.app/terminal/join/#${params.toString()}`;
@@ -319,6 +344,8 @@ export function parseJoinLink(text: string): JoinLink {
   const liaison = one('l')?.trim();
   const area = one('a')?.trim();
   const map = one('mp')?.trim();
+  const areaKey = one('ak')?.trim();
+  const areaFrom = one('au')?.trim();
   const fields: JoinLinkFields = {
     pubkey: (params.get('w') ?? '').trim().toLowerCase(),
     relays: [...new Set(params.getAll('r').map((r) => r.trim()).filter(Boolean))],
@@ -335,7 +362,9 @@ export function parseJoinLink(text: string): JoinLink {
     holderNames: params.getAll('hn').map((n) => n.trim()).filter(Boolean),
     ...(liaison ? { liaison } : {}),
     ...(area ? { area } : {}),
-    ...(map ? { map } : {})
+    ...(map ? { map } : {}),
+    ...(areaKey ? { areaKey } : {}),
+    ...(areaFrom ? { areaFrom } : {})
   };
   check(fields);
   const proof = (params.get('v') ?? '').trim().toLowerCase();

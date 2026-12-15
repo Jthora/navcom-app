@@ -57,6 +57,24 @@ describe('points dropped for the watch', () => {
     expect(pts.rounded(-40.1234567, -13.9876543, 3)).toEqual({ lat: -40.1235, lon: -13.9877, precision_m: 10 });
   });
 
+  it('sends a point dropped while another is going in the same run, not on the next visit', async () => {
+    const pts = await import('./points');
+    const sent: string[] = [];
+    let release: () => void = () => {};
+    pts.setSpotSender(async (p) => {
+      sent.push(p.tags[0]);
+      if (sent.length === 1) await new Promise<void>((r) => (release = r));
+      return true;
+    });
+    pts.dropPoint({ lat: -40.1, lon: -13.9, precision_m: 50, tag: 'road closed', area: 'area:5e1f0c2a9b7d' });
+    // The first is on its way, and not yet taken, when the second is dropped.
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    pts.dropPoint({ lat: -40.2, lon: -13.9, precision_m: 50, tag: 'flooding', area: 'area:5e1f0c2a9b7d' });
+    release();
+    await vi.waitFor(() => expect(pts.keptPoints().every((p) => p.sent !== null)).toBe(true));
+    expect(sent).toEqual(['road closed', 'flooding']);
+  });
+
   it('keeps text to a line', async () => {
     const pts = await import('./points');
     expect(pts.dropPoint({ lat: -40.1, lon: -13.9, precision_m: 50, tag: 'other', text: 'x'.repeat(281), area: 'area:5e1f0c2a9b7d' }).ok).toBe(false);

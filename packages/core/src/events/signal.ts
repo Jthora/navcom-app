@@ -177,6 +177,9 @@ export interface WakeOthersPayload {
 /**
  * What a spot report may say: words about places and passage, and nothing about a person. A
  * placeholder list until the operator writes the mission's own; a reader refuses any other word.
+ *
+ * One list for every way a spot is made: ticked on Status, or dropped as a point on the team's map
+ * [web `areas/points.ts`]. A word only one of them knew would be refused, whole, at the watch.
  */
 export const SPOT_TAGS = [
   'road closed',
@@ -186,11 +189,13 @@ export const SPOT_TAGS = [
   'long queue',
   'checkpoint',
   'aid point open',
+  'aid point closed',
   'shelter open',
   'fuel here',
   'no phone signal',
   'flooding',
-  'snow or ice'
+  'snow or ice',
+  'other'
 ] as const;
 export type SpotTag = (typeof SPOT_TAGS)[number];
 export const SPOT_TEXT_MAX = 280;
@@ -199,7 +204,11 @@ export interface SpotPayload {
   visibility: 'internal';
   tags: SpotTag[];
   text?: string;
-  /** Only when the member pressed for it, and rounded before it left the phone. */
+  /**
+   * Where it is, only when the member gave it, and rounded before it left the phone: their own fix
+   * to about 500 m when they tick it on Status, or a point they placed by hand on the team's map,
+   * rounded to what the map showed. Never read from the phone's position without their act.
+   */
   position?: Position;
   /** When they saw it, in unix seconds. */
   seen_at: number;

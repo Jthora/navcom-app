@@ -66,6 +66,9 @@ Refused by name, because somebody will reach for them: `route`, `track`, `last_s
   throwaway key, a file host — holds an opaque blob of some size.
 - The key, base64url, travels only in the join link's fragment, which no browser sends to a server.
   The join page reads it once and removes it from the address bar and history.
+- In a NavCom join link the digest, the key and the address are `a`, `ak` and `au`, all three under
+  the watch's signature [`join-link.ts`]. A link that carries no key is signed exactly as it was
+  before these existed, so tools that make links without them still make links NavCom reads.
 - On the phone the area is kept under `navcom.wipeable.area`, so a panic wipe destroys it by name
   [invariant 5].
 

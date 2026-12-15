@@ -25,6 +25,7 @@
     openMission,
     purgeExpired,
     startMission,
+    areaFromPaste,
     type HeldMission
   } from '$lib/terminal/internal/mission';
   import { letIn, letInWith, MARK_WORDS, removeMember, rosterOf, usedBy, type RosterEntry } from '$lib/terminal/internal/roster';
@@ -94,7 +95,7 @@
         liaisonName,
         liaisonKey,
         admitter,
-        area: areaRef,
+        ...areaFromPaste(areaRef),
         map: mapRef
       });
       label = '';
@@ -214,6 +215,9 @@
   function close() {
     if (!mission) return;
     closeMission(mission.id);
+    // The team's area and points go from this laptop's map with it; another team's never do.
+    const areaId = mission.area;
+    if (areaId) void import('$lib/terminal/internal/team-area').then((m) => m.forgetTeamArea(areaId)).catch(() => {});
     night.note('Closed the internal mission');
     confirmClose = false;
     made = null;
@@ -274,7 +278,7 @@
       <input id="im-admitter" bind:value={admitter} autocomplete="off" spellcheck="false" placeholder="optional, 64 characters" />
     </Why>
     <Why summary="The team's sealed area and map">
-      <p class="note">Optional. What the area and map tools gave you: a 64-character digest or an https address. Each member's link carries it, with the key that opens it.</p>
+      <p class="note">Optional. Paste the area tool's ticket.json whole, or a 64-character digest or an https address. Each member's link carries it, with the key that opens it.</p>
       <label for="im-area">Area</label>
       <input id="im-area" bind:value={areaRef} autocomplete="off" spellcheck="false" />
       <label for="im-map">Map pack</label>

@@ -231,6 +231,10 @@
       if (gone) return;
       // A pack left behind by a wipe in a tab that never loaded the area goes now.
       await store.sweep();
+      // A member's points go to the watch from here; the team's area comes if the join had no signal.
+      const team = await import('$lib/terminal/internal/team-area');
+      await team.wireTeamPoints();
+      void team.arriveTeamArea().catch(() => {});
       const { areaBounds } = await import('@navcom/core/areas');
       unwatch = store.watchArea((kept, pack) => {
         mission = kept;
@@ -265,6 +269,8 @@
     const got = pts.dropPoint({ ...at, tag, text, area: mission.area.area.id });
     if (!got.ok) return got.why;
     points = pts.keptPoints();
+    // Shown as sent once a relay took it, not only on the next visit.
+    void pts.sendKept().then(() => (points = pts.keptPoints()));
     return null;
   }
   async function removeAt(id: string) {

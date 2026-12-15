@@ -174,7 +174,16 @@
   onMount(() => {
     const checkInClock = setInterval(() => (nowSecs = Math.floor(Date.now() / 1000)), 30_000);
     team = joinedMission();
-    if (team) void flushSpots().finally(() => (spotsKept = spotsWaiting()));
+    if (team) {
+      void flushSpots().finally(() => (spotsKept = spotsWaiting()));
+      // Points dropped on the team's map go too, and the team's area comes if the join had no signal.
+      void import('$lib/terminal/internal/team-area')
+        .then(async (m) => {
+          await m.wireTeamPoints();
+          await m.arriveTeamArea();
+        })
+        .catch(() => {});
+    }
     // Removed before `identity` is assigned, so the pre-hydration link and the real Action are
     // never both on screen: this runs synchronously and Svelte applies the `{#if identity}`
     // update after.
@@ -287,6 +296,7 @@
   async function leaveTeam() {
     if (operator.session) await operator.standDown();
     forgetJoined();
+    void import('$lib/terminal/internal/team-area').then((m) => m.forgetTeamArea()).catch(() => {});
     team = null;
     confirmLeaveTeam = false;
   }

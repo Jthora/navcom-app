@@ -9,19 +9,22 @@
  *   reached; a panic wipe deletes every one, sent or not [invariant 5]. Kept under
  *   `navcom.wipeable.area-points`, which the wipe destroys by its name.
  * - **Sealed to the watch, readable by everyone holding the mission's watch key**, as every signal is
- *   [`signals.spec.md`]. The send itself is the watch's: until a `spot` signal exists there
- *   (`setSpotSender`), a point is kept and drawn here and says it has not gone.
+ *   [`signals.spec.md`]. The send itself is the team's: a signed-on member's phone registers it
+ *   (`setSpotSender`, from `terminal/internal/team-area.ts`) as a `spot` signal; until then a point is
+ *   kept and drawn here and says it has not gone.
  */
+import { SPOT_TAGS, type SpotTag } from '@navcom/core';
 import { generation } from '$lib/terminal/storage';
 
 export const POINTS_KEY = 'navcom.wipeable.area-points';
 
 /**
  * The words, about places only. A first list for the operator to replace with the team's own; nothing
- * in it can describe a person, and nothing outside it is accepted.
+ * in it can describe a person, and nothing outside it is accepted. Core's one list [`SPOT_TAGS`], the
+ * same a spot report on Status ticks from, because the watch refuses, whole, a spot with any other word.
  */
-export const SPOT_WORDS = ['road closed', 'long queue', 'crossing closed', 'crossing open', 'aid point open', 'aid point closed', 'no signal here', 'flooding', 'snow or ice', 'other'] as const;
-export type SpotWord = (typeof SPOT_WORDS)[number];
+export const SPOT_WORDS = SPOT_TAGS;
+export type SpotWord = SpotTag;
 export const SPOT_TEXT_MAX = 280;
 export const POINTS_MAX = 200;
 
@@ -104,6 +107,15 @@ export function dropPoint(input: { lat: number; lon: number; precision_m: number
   return { ok: true, point };
 }
 
+/** Every point on this phone, sent or not: the member left the team, or the holder closed it. */
+export function forgetPoints(): void {
+  try {
+    localStorage.removeItem(POINTS_KEY);
+  } catch {
+    /* nothing to remove */
+  }
+}
+
 export function removePoint(id: string): void {
   write(
     keptPoints().filter((p) => p.id !== id),
@@ -125,15 +137,24 @@ export function setSpotSender(s: SpotSender | null): void {
 export const canSend = (): boolean => sender !== null;
 
 let sending: Promise<number> | null = null;
+/** Asked again while a run was going: one more run follows it, so no ask is lost. */
+let again = false;
 /** Sends every point still waiting, oldest first; stops at the first that does not go. How many went. */
 export function sendKept(now = Date.now()): Promise<number> {
   if (!sender) return Promise.resolve(0);
-  if (sending) return sending;
+  if (sending) {
+    again = true;
+    return sending;
+  }
   const send = sender;
   sending = (async () => {
     const since = generation('wipeable');
     let went = 0;
-    for (const p of keptPoints().filter((x) => x.sent === null)) {
+    // Read again after each send, so a point dropped while another was going goes in this same run
+    // rather than waiting for the next drop or the next visit.
+    for (;;) {
+      const p = keptPoints().find((x) => x.sent === null);
+      if (!p) break;
       let ok = false;
       try {
         ok = await send(spotPayload(p));
@@ -141,15 +162,21 @@ export function sendKept(now = Date.now()): Promise<number> {
         ok = false;
       }
       if (!ok || since !== generation('wipeable')) break;
-      write(
+      const marked = write(
         keptPoints().map((x) => (x.id === p.id ? { ...x, sent: Math.floor(now / 1000) } : x)),
         since
       );
       went++;
+      // Not marked (out of room): stop, rather than send the same point again.
+      if (!marked) break;
     }
     return went;
   })().finally(() => {
     sending = null;
+    if (again) {
+      again = false;
+      void sendKept();
+    }
   });
   return sending;
 }

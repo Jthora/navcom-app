@@ -67,6 +67,9 @@ export interface HeldMission {
   /** Opaque references to the mission's sealed bundles (an area, a map pack). */
   area?: string;
   map?: string;
+  /** The sealed area's key and address, from the sealing tool's ticket: every link made carries them. */
+  areaKey?: string;
+  areaFrom?: string;
   closedAt?: number;
   /** Join links made on this device: a print of each token, never the token, and who it was for. */
   links: { print: string; for: string; at: number; until: number }[];
@@ -86,6 +89,8 @@ export interface JoinedMission {
   liaison?: string;
   area?: string;
   map?: string;
+  areaKey?: string;
+  areaFrom?: string;
   joinedAt: number;
   proof: JoinProof;
 }
@@ -139,6 +144,29 @@ export interface StartInput {
   admitter?: string;
   area?: string;
   map?: string;
+  /** The sealed area's key (base64url) and https address, from the sealing tool's ticket [`areaFromPaste`]. */
+  areaKey?: string;
+  areaFrom?: string;
+}
+
+/**
+ * What a holder pasted for the team's area: the sealing tool's ticket (`ticket.json`, holding `a`, `ak`
+ * and `au`), or a bare reference as before. A ticket with no digest or no key is refused.
+ */
+export function areaFromPaste(text: string): { area?: string; areaKey?: string; areaFrom?: string } {
+  const t = text.trim();
+  if (!t) return {};
+  if (!t.startsWith('{')) return { area: t };
+  let v: Record<string, unknown>;
+  try {
+    v = JSON.parse(t) as Record<string, unknown>;
+  } catch {
+    throw new MissionError('That area ticket is damaged. Paste the whole of ticket.json.');
+  }
+  const field = (k: string) => (typeof v?.[k] === 'string' ? (v[k] as string).trim() : '');
+  const [a, ak, au] = [field('a'), field('ak'), field('au')];
+  if (!a || !ak) throw new MissionError('That area ticket has no digest or no key. Paste the whole of ticket.json.');
+  return { area: a, areaKey: ak, ...(au ? { areaFrom: au } : {}) };
 }
 
 /** Starts an internal mission on the watch this device holds. Refused while one is open on it. */
@@ -159,6 +187,14 @@ export function startMission(input: StartInput, at: number = now()): HeldMission
     if (ref && (ref.length > JOIN_LIMITS.ref || !/^(?:[0-9a-f]{64}|https:\/\/[^\s#]+)$/.test(ref))) {
       throw new MissionError('An area or map is a 64-character digest or an https address, as the tool that made it gave it.');
     }
+  }
+  const areaKey = input.areaKey?.trim();
+  const areaFrom = input.areaFrom?.trim();
+  if (areaKey && (!/^[A-Za-z0-9_-]{43}$/.test(areaKey) || !/^[0-9a-f]{64}$/.test(input.area?.trim() ?? ''))) {
+    throw new MissionError('An area key goes with the 64-character digest of the area it opens, as the sealing tool’s ticket gives them.');
+  }
+  if (areaFrom && (!areaKey || areaFrom.length > JOIN_LIMITS.ref || !/^https:\/\/[^\s#]+$/.test(areaFrom))) {
+    throw new MissionError('The area’s address is an https address, and goes with its key.');
   }
   const admitter = input.admitter?.trim().toLowerCase();
   if (admitter && !isPubkey(admitter)) throw new MissionError('HQ’s key is 64 hexadecimal characters.');
@@ -181,6 +217,8 @@ export function startMission(input: StartInput, at: number = now()): HeldMission
     ...(admitter ? { admitter } : {}),
     ...(input.area?.trim() ? { area: input.area.trim() } : {}),
     ...(input.map?.trim() ? { map: input.map.trim() } : {}),
+    ...(areaKey ? { areaKey } : {}),
+    ...(areaFrom ? { areaFrom } : {}),
     links: []
   };
   if (!saveHeld({ ...heldAll(), [mission.id]: mission })) throw new MissionError('That could not be saved on this device.');
@@ -188,7 +226,7 @@ export function startMission(input: StartInput, at: number = now()): HeldMission
 }
 
 /** Changes what a held mission says, for links made from now on. Links already made keep what they said. */
-export function updateMission(id: string, change: Partial<Pick<HeldMission, 'holderNames' | 'liaison' | 'admitter' | 'area' | 'map' | 'ends'>>): HeldMission {
+export function updateMission(id: string, change: Partial<Pick<HeldMission, 'holderNames' | 'liaison' | 'admitter' | 'area' | 'map' | 'areaKey' | 'areaFrom' | 'ends'>>): HeldMission {
   const all = heldAll();
   const m = all[id];
   if (!m) throw new MissionError('That mission is not on this device.');
@@ -231,7 +269,9 @@ export function addMember(
       holderNames: m.holderNames,
       ...(m.liaison?.name ? { liaison: m.liaison.name } : {}),
       ...(m.area ? { area: m.area } : {}),
-      ...(m.map ? { map: m.map } : {})
+      ...(m.map ? { map: m.map } : {}),
+      ...(m.areaKey ? { areaKey: m.areaKey } : {}),
+      ...(m.areaFrom ? { areaFrom: m.areaFrom } : {})
     },
     secret,
     at
@@ -335,6 +375,8 @@ export function keepJoined(link: JoinLink, at: number = now()): JoinedMission {
     ...(link.liaison ? { liaison: link.liaison } : {}),
     ...(link.area ? { area: link.area } : {}),
     ...(link.map ? { map: link.map } : {}),
+    ...(link.areaKey ? { areaKey: link.areaKey } : {}),
+    ...(link.areaFrom ? { areaFrom: link.areaFrom } : {}),
     joinedAt: at,
     proof: proofOf(link)
   };

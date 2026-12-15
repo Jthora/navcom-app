@@ -8,6 +8,7 @@ import {
   joinCode,
   joinCodeSpoken,
   joinLink,
+  joinLinkSignatureEvent,
   joinTokenEvent,
   makeAdmission,
   readAdmission,
@@ -111,6 +112,46 @@ describe('a join link', () => {
   it('says a newer version is newer, rather than damaged', () => {
     const link = joinLink(fields(), watchSecret, NOW).replace('join=1', 'join=2');
     expect(() => parseJoinLink(link)).toThrow(/newer version/);
+  });
+});
+
+describe('a join link carrying a sealed area', () => {
+  // The sealing tool's ticket: the area's digest, its key (base64url, 32 bytes) and its address.
+  const area = 'cd'.repeat(32);
+  const areaKey = Buffer.from(sha256(new TextEncoder().encode('a synthetic area key'))).toString('base64url');
+  const areaFrom = 'https://blobs.example.net/7f3a';
+
+  it('reads back the area key and address, under the watch’s signature', () => {
+    const f = fields({ area, areaKey, areaFrom });
+    const read = parseJoinLink(joinLink(f, watchSecret, NOW));
+    expect(read).toMatchObject({ area, areaKey, areaFrom });
+  });
+
+  it('is signed over the same array as before when it carries no area key, so links other tools make still read', () => {
+    const without = JSON.parse(joinLinkSignatureEvent(fields({ area, map: 'https://files.example/pack' }), 'ab'.repeat(64), NOW).content);
+    expect(without).toHaveLength(18);
+    expect(without.at(-2)).toBe(area);
+    const withKey = JSON.parse(joinLinkSignatureEvent(fields({ area, areaKey, areaFrom }), 'ab'.repeat(64), NOW).content);
+    expect(withKey).toHaveLength(20);
+    expect(withKey.slice(-2)).toEqual([areaKey, areaFrom]);
+  });
+
+  it('joins nothing once its area key or address is changed, added or taken away', () => {
+    const link = joinLink(fields({ area, areaKey, areaFrom }), watchSecret, NOW);
+    const other = Buffer.from(sha256(new TextEncoder().encode('another key'))).toString('base64url');
+    expect(() => parseJoinLink(link.replace(`ak=${areaKey}`, `ak=${other}`))).toThrow(JoinLinkError);
+    expect(() => parseJoinLink(link.replace(encodeURIComponent(areaFrom), encodeURIComponent('https://elsewhere.example.net/7f3a')))).toThrow(JoinLinkError);
+    expect(() => parseJoinLink(link.replace(`&ak=${areaKey}`, '').replace(`&au=${encodeURIComponent(areaFrom)}`, ''))).toThrow(JoinLinkError);
+    const plain = joinLink(fields({ area }), watchSecret, NOW);
+    expect(() => parseJoinLink(plain.replace(`&t=`, `&ak=${areaKey}&t=`))).toThrow(JoinLinkError);
+  });
+
+  it('refuses an area key without the digest it opens, and an address without a key', () => {
+    expect(() => joinLink(fields({ areaKey }), watchSecret, NOW)).toThrow(JoinLinkError);
+    expect(() => joinLink(fields({ area: 'https://files.example/area', areaKey }), watchSecret, NOW)).toThrow(JoinLinkError);
+    expect(() => joinLink(fields({ area, areaKey: 'not-a-key' }), watchSecret, NOW)).toThrow(JoinLinkError);
+    expect(() => joinLink(fields({ area, areaFrom }), watchSecret, NOW)).toThrow(JoinLinkError);
+    expect(() => joinLink(fields({ area, areaKey, areaFrom: 'http://blobs.example.net/7f3a' }), watchSecret, NOW)).toThrow(JoinLinkError);
   });
 });
 
