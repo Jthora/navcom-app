@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure';
-import { liveDevice, open } from './device';
+import { holdUntil, liveDevice, open } from './device';
 import { hermetic, publish, RelayNet, type Hermetic } from './journey-harness';
 
 /**
@@ -64,7 +64,7 @@ async function take(page: Page) {
   await page.mouse.down();
   await page.waitForTimeout(1500);
   await page.mouse.up();
-  await expect(page.getByRole('button', { name: /^stand down$/i })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('button', { name: /^hold to stand down$/i })).toBeVisible({ timeout: 15_000 });
 }
 
 /** An operator's phone that scanned the watch's code, and nothing more. */
@@ -120,7 +120,7 @@ test.describe('two holders on station at once', () => {
     await expect(r.page.locator('[data-also-holding]')).toContainText('Lighthouse', { timeout: 15_000 });
 
     // Relief goes home first, while Lighthouse holds on.
-    await r.page.getByRole('button', { name: /^stand down$/i }).click();
+    await holdUntil(r.page, 'button:has-text("stand down")');
     await expect(r.page.locator('[data-start-watch], button:has-text("take the watch")').first()).toBeVisible({ timeout: 15_000 });
     // Lighthouse's own beat is two minutes off: only her hearing Relief go puts her back this soon.
     await expect
@@ -130,7 +130,7 @@ test.describe('two holders on station at once', () => {
     await expect(k.page.locator('[data-capability]')).toContainText(/on station/i, { timeout: 20_000 });
 
     // Then Lighthouse, the last holder: now the watch is honestly Dark.
-    await a.page.getByRole('button', { name: /^stand down$/i }).click();
+    await holdUntil(a.page, 'button:has-text("stand down")');
     await expect.poll(async () => (await stateOnRelay(watch))?.state, { timeout: 15_000 }).toBe('dark');
 
     for (const h of [a, r, k]) await h.context.close();
@@ -201,7 +201,7 @@ test.describe('a holder’s laptop reloads in the middle of the night', () => {
 
     // The Stand down her screen offers is pressed, as somebody tidying up would: Relief is still
     // holding, so the watch must not read Dark to the operators out.
-    await a.page.locator('[data-orphaned] button').click();
+    await holdUntil(a.page, '[data-orphaned] button');
     await expect
       .poll(async () => JSON.stringify(await stateOnRelay(watch)), { timeout: 20_000, message: 'a reloaded holder tidying up left the watch reading Dark over the relief' })
       .toMatch(/"holder":"Relief"/);

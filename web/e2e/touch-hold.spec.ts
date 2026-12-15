@@ -49,7 +49,7 @@ test('taking the watch, by finger', async ({ page }) => {
   const take = page.getByRole('button', { name: /hold to take the watch/i });
   await guarded(take);
   await finger(page, take, 1600);
-  await expect(page.getByRole('button', { name: /^stand down$/i })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^hold to stand down$/i })).toBeVisible();
 });
 
 test('the panic wipe, by finger', async ({ page }) => {

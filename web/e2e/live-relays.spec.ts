@@ -80,7 +80,7 @@ test('a watch held on one phone and joined from another, over the public relays'
   await go(A, '/terminal/watch/');
   await A.locator('[data-start-watch]').click();
   await hold(A, A.getByRole('button', { name: /hold to take the watch/i }), 1500);
-  await expect(A.getByRole('button', { name: /^stand down$/i })).toBeVisible();
+  await expect(A.getByRole('button', { name: /^hold to stand down$/i })).toBeVisible();
 
   await a.context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await A.getByRole('button', { name: /copy the code/i }).click();
@@ -136,7 +136,7 @@ test('a watch held on one phone and joined from another, over the public relays'
   // Leave nothing claiming a watch: the operator stands down, and so does the watch, from there.
   await go(B, '/terminal/');
   await B.getByRole('button', { name: /^stand down$/i }).click({ timeout: 5_000 }).catch(() => {});
-  await A.locator('[data-orphaned] button').click();
+  await hold(A, A.locator('[data-orphaned] button'), 1500);
   await go(B, '/terminal/');
   await timed('the operator reads Dark', () => expect(B.locator('[data-capability]')).toContainText(/dark/i, { timeout: 60_000 }));
   console.log('sockets the watch phone opened: ' + [...a.sockets].join(', '));

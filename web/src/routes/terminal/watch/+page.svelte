@@ -583,7 +583,8 @@
   <Panel label={board.onStation ? 'On station' : 'Off watch'} data-watch-post>
     {#snippet action()}
       {#if board.onStation}
-        <Action label="Stand down" tone="warn" onfire={() => board.standDown()} />
+        <!-- A hold, as taking it is: a laptop bumped, or a phone in a pocket, never leaves the watch Dark (UX review P1-6). -->
+        <Action label="Hold to stand down" holdingLabel="Keep holding…" hold={1200} tone="warn" onfire={() => board.standDown()} />
       {:else if qualified}
         <Action
           label="Hold to take the watch"
@@ -701,7 +702,7 @@
           -->
           <div class="orphaned" data-orphaned>
             <Readout value="Not holding" tone="alarm" sub={`this page reloaded · named until ${clockOf(board.orphaned.until)}`} />
-            <Action label="Stand down" tone="warn" onfire={() => board.standDown()} />
+            <Action label="Hold to stand down" holdingLabel="Keep holding…" hold={1200} tone="warn" onfire={() => board.standDown()} />
           </div>
         {:else if board.stillAdvertised}
           <!-- A watch that is lying about itself: one of the two states the alarm channel is for. -->

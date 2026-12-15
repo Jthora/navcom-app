@@ -58,7 +58,7 @@ test.describe('handing the board over', () => {
     await deliver(raven, wren);
     await wren.waitForTimeout(400);
 
-    await wren.getByRole('button', { name: /stand down/i }).click();
+    await holdUntil(wren, 'button:has-text("stand down")');
     await wren.waitForTimeout(800);
 
     const states = await published(wren);
@@ -80,7 +80,7 @@ test.describe('handing the board over', () => {
     await open(wren, '/terminal/watch/');
     await holdUntil(wren, 'button:has-text("take the watch")');
     await wren.waitForTimeout(400);
-    await wren.getByRole('button', { name: /stand down/i }).click();
+    await holdUntil(wren, 'button:has-text("stand down")');
     await wren.waitForTimeout(800);
 
     const states = await published(wren);

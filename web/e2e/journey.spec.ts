@@ -294,7 +294,7 @@ test('a watch held on one phone, joined from another by its code, answering a qu
   await go(A, '/terminal/watch/');
   await A.locator('[data-start-watch]').click();
   await hold(A, A.getByRole('button', { name: /hold to take the watch/i }), 1500);
-  await expect(A.getByRole('button', { name: /^stand down$/i })).toBeVisible();
+  await expect(A.getByRole('button', { name: /^hold to stand down$/i })).toBeVisible();
   await step(A, 'holding');
 
   // The code her screen gives operators, copied as a person copies it. What the button wrote is kept
@@ -378,7 +378,7 @@ test('a watch held on one phone, joined from another by its code, answering a qu
   await step(A, 'reloaded');
   // She is off watch now, and the relays still name her: said, with a way to make it true.
   await expect(A.locator('[data-orphaned]')).toBeVisible({ timeout: 20_000 });
-  await A.locator('[data-orphaned] button').click();
+  await hold(A, A.locator('[data-orphaned] button'), 1500);
   await expect(A.locator('[data-orphaned]')).toHaveCount(0, { timeout: 20_000 });
   await go(B, '/terminal/');
   await expect(B.locator('[data-capability]')).toContainText(/dark/i, { timeout: 20_000 });
@@ -572,7 +572,7 @@ test('a joint night: two teams, two holders, a Distress beside an Assist passed 
   await go(A, '/terminal/watch/');
   await A.locator('[data-start-watch]').click();
   await hold(A, A.getByRole('button', { name: /hold to take the watch/i }), 1500);
-  await expect(A.getByRole('button', { name: /^stand down$/i })).toBeVisible();
+  await expect(A.getByRole('button', { name: /^hold to stand down$/i })).toBeVisible();
   await A.locator('[data-teams-tonight]').fill('Rescue Rangers, Zone Guardians');
 
   // Relief joins with the watch key, and goes into the code beside her.

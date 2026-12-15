@@ -171,7 +171,7 @@ test.describe('while a Distress is running', () => {
     await expect(page.locator('.nc-panel-post')).toHaveText(/Sending/);
     // And it is still sending, with the operator's way to stop it.
     await expect(page.locator('[data-distress="running"]')).toBeVisible();
-    await expect(page.getByRole('button', { name: /stand down/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /hold to stop/i })).toBeVisible();
   });
 
   test('a Distress started again mid-ladder ends when the person paged answers that ladder [review: relay paths, R1]', async ({ page }) => {

@@ -1365,6 +1365,40 @@ test.describe('a watch board under a flood', () => {
     );
     expect(order).toBeTruthy();
   });
+
+  /**
+   * And on the first screen, without a scroll: the UX review's P0-4 measured it 1,500–2,000 px down
+   * the Watch screen once a private team's panel was open. A phone at the device floor and a
+   * holder's laptop, each above the Distress strip fixed at the foot.
+   */
+  test('puts that Distress on the first screen, on a phone and on a laptop', async ({ page }) => {
+    const { generateSecretKey, finalizeEvent, getPublicKey } = await import('nostr-tools/pure');
+    const { buildSignal, buildDistress } = await import('@navcom/core');
+    const mine = Uint8Array.from((TEST_SECRET.match(/../g) ?? []).map((b) => parseInt(b, 16)));
+    const watchSecret = 'b'.repeat(63) + '2';
+    const watchPub = getPublicKey(Uint8Array.from((watchSecret.match(/../g) ?? []).map((b) => parseInt(b, 16))));
+    const to = { pubkey: watchPub, holders: [getPublicKey(mine)] };
+    const events = [];
+    for (let i = 0; i < 12; i++) {
+      const sender = generateSecretKey();
+      events.push(finalizeEvent(buildSignal(sender, to, 'query', { text: `where is a bed ${i}`, area: 'north' }, 1_800_000_000 + i), sender));
+    }
+    const hurt = generateSecretKey();
+    events.push(finalizeEvent(buildDistress(hurt, to, { position: null, area: 'north side' }, 1_800_009_999), hurt));
+    await seedDevice(page, { callsign: 'Wren', watchSecret, relayEvents: events });
+
+    for (const size of [{ width: 360, height: 640 }, { width: 1280, height: 800 }]) {
+      await page.setViewportSize(size);
+      await open(page, '/terminal/watch/');
+      const urgent = page.locator('section.urgent');
+      await expect(urgent).toBeVisible({ timeout: 10_000 });
+      const top = (await urgent.boundingBox())!.y;
+      const foot = await page.locator('[data-distress-foot]').boundingBox();
+      const limit = foot && foot.height > 0 ? foot.y : size.height;
+      // Its heading at least, clear of the strip: 32 px is one line of it.
+      expect(top, `${size.width}×${size.height}`).toBeLessThan(limit - 32);
+    }
+  });
 });
 
 test.describe('a watch that cannot reach a relay', () => {
