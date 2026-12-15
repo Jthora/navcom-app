@@ -52,6 +52,9 @@
     operator.forget();
     // And a watch this phone holds goes quiet, decided 2026-10-07 [audit: relay paths, F10].
     board.forget();
+    // A mission area's map pack, whose key went with the tier just now: the ciphertext goes too
+    // (the operator, 15 Dec 2026: panic wipe removes the maps and the area) [$lib/areas/store].
+    void import('$lib/areas/store').then((m) => m.forgetArea()).catch(() => undefined);
     // Straight back to an ordinary-looking terminal. No receipt, no confirmation.
     goto('/terminal/');
   }
