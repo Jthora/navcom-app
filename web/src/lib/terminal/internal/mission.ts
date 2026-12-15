@@ -155,6 +155,11 @@ export function startMission(input: StartInput, at: number = now()): HeldMission
   }
   const liaisonKey = input.liaisonKey?.trim().toLowerCase();
   if (liaisonKey && !isPubkey(liaisonKey)) throw new MissionError('The liaison’s key is 64 hexadecimal characters, from their own NavCom.');
+  for (const ref of [input.area?.trim(), input.map?.trim()]) {
+    if (ref && (ref.length > JOIN_LIMITS.ref || !/^(?:[0-9a-f]{64}|https:\/\/[^\s#]+)$/.test(ref))) {
+      throw new MissionError('An area or map is a 64-character digest or an https address, as the tool that made it gave it.');
+    }
+  }
   const admitter = input.admitter?.trim().toLowerCase();
   if (admitter && !isPubkey(admitter)) throw new MissionError('HQ’s key is 64 hexadecimal characters.');
   const liaisonName = input.liaisonName?.trim();

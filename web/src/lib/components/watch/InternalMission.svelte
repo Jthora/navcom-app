@@ -75,6 +75,8 @@
   let liaisonName = $state('');
   let liaisonKey = $state('');
   let admitter = $state('');
+  let areaRef = $state('');
+  let mapRef = $state('');
   $effect(() => {
     if (!names && holderName) names = holderName;
   });
@@ -92,7 +94,9 @@
         holderNames: names.split(','),
         liaisonName,
         liaisonKey,
-        admitter
+        admitter,
+        area: areaRef,
+        map: mapRef
       });
       label = '';
       refresh();
@@ -260,6 +264,13 @@
     <Why summary="Letting people in from HQ">
       <label for="im-admitter">HQ's key</label>
       <input id="im-admitter" bind:value={admitter} autocomplete="off" spellcheck="false" placeholder="optional, 64 characters" />
+    </Why>
+    <Why summary="The team's sealed area and map">
+      <p class="note">Optional. What the area and map tools gave you: a 64-character digest or an https address. Each member's link carries it, with the key that opens it.</p>
+      <label for="im-area">Area</label>
+      <input id="im-area" bind:value={areaRef} autocomplete="off" spellcheck="false" />
+      <label for="im-map">Map pack</label>
+      <input id="im-map" bind:value={mapRef} autocomplete="off" spellcheck="false" />
     </Why>
     {#if error}<p class="error">{error}</p>{/if}
     <button onclick={start} disabled={!label.trim()} data-im-start>Start the private team</button>
