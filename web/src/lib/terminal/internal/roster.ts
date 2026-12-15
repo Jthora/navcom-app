@@ -21,7 +21,10 @@
 
 import { checkJoinProof, readAdmission, tokenPrint, type JoinProof } from '@navcom/core';
 import { clearField, get, set } from '../storage';
-import { FIELDS, type HeldMission } from './mission';
+import type { HeldMission } from './mission';
+
+/** Named here, as `mission.ts` names it, so the field registry's check can read every call [fields.test.ts]. */
+const ROSTER = 'internal_roster';
 import { forgetLastKnown } from './last-known';
 
 export type Mark =
@@ -63,7 +66,7 @@ export const MARK_WORDS: Record<Mark, string> = {
 };
 
 function all(): Record<string, RosterEntry[]> {
-  const v = get<Record<string, RosterEntry[]>>('wipeable', FIELDS.ROSTER);
+  const v = get<Record<string, RosterEntry[]>>('wipeable', ROSTER);
   return v && typeof v === 'object' ? v : {};
 }
 
@@ -71,8 +74,8 @@ function save(missionId: string, entries: RosterEntry[]): void {
   const v = all();
   if (entries.length === 0) delete v[missionId];
   else v[missionId] = entries;
-  if (Object.keys(v).length === 0) clearField('wipeable', FIELDS.ROSTER);
-  else set('wipeable', FIELDS.ROSTER, v);
+  if (Object.keys(v).length === 0) clearField('wipeable', ROSTER);
+  else set('wipeable', ROSTER, v);
 }
 
 /** Everybody heard signing on while the mission was open: on the team first, then the marked. */

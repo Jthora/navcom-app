@@ -114,7 +114,19 @@ export const WIPEABLE_FIELDS = [
   // Tonight's teams, from the watch's signed code or as its holder named them [teams.ts].
   'watch_teams',
   // Tonight's phrases for answering, written ahead by the holder: a panic wipe takes them.
-  'watch_phrases'
+  'watch_phrases',
+  // When this phone last checked in, and a check-in pressed with no relay to take it, sent by itself
+  // later [session.svelte.ts]: tonight's, like the sign-on they belong to.
+  'last_check_in',
+  'held_check_in',
+  // An internal mission [internal/mission.ts]: the ones this device holds (label, key, links made),
+  // the one it joined, the roster at the door, each member's sealed last check-in, and spot reports
+  // waiting for signal. All of it about tonight's team, so a panic wipe takes it and no backup holds it.
+  'internal_held',
+  'internal_joined',
+  'internal_roster',
+  'internal_last_known',
+  'internal_spots_out'
 ] as const;
 
 export type AccruingField = keyof typeof ACCRUING_FIELDS;

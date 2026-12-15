@@ -20,7 +20,8 @@
 import { isValidPosition, open, seal, type Position } from '@navcom/core';
 import { loadIdentity } from '../identity';
 import { clearField, get, set } from '../storage';
-import { FIELDS } from './mission';
+/** Named here, as `mission.ts` names it, so the field registry's check can read every call [fields.test.ts]. */
+const LAST_KNOWN = 'internal_last_known';
 
 export interface LastKnown {
   member: string;
@@ -42,7 +43,7 @@ export interface LastKnown {
 type Signal = string;
 
 function sealedAll(): Record<string, string> {
-  const v = get<Record<string, string>>('wipeable', FIELDS.LAST_KNOWN);
+  const v = get<Record<string, string>>('wipeable', LAST_KNOWN);
   return v && typeof v === 'object' ? v : {};
 }
 
@@ -66,10 +67,10 @@ function keep(missionId: string, records: LastKnown[]): boolean {
   if (records.length === 0) delete v[missionId];
   else v[missionId] = seal(me.secretKey, me.pubkey, records);
   if (Object.keys(v).length === 0) {
-    clearField('wipeable', FIELDS.LAST_KNOWN);
+    clearField('wipeable', LAST_KNOWN);
     return true;
   }
-  return set('wipeable', FIELDS.LAST_KNOWN, v);
+  return set('wipeable', LAST_KNOWN, v);
 }
 
 /** Only the parts of a fix that are a fix: nothing else a sender put beside it is kept. */

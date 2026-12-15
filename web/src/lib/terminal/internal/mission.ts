@@ -298,12 +298,18 @@ export function forgetMission(id: string): void {
   const all = heldAll();
   delete all[id];
   saveHeld(all);
-  for (const field of [ROSTER, LAST_KNOWN]) {
-    const v = get<Record<string, unknown>>('wipeable', field);
-    if (!v || !(id in v)) continue;
-    delete v[id];
-    if (Object.keys(v).length === 0) clearField('wipeable', field);
-    else set('wipeable', field, v);
+  // Each field by its own name, so the field registry's check can read every call [fields.test.ts].
+  const roster = get<Record<string, unknown>>('wipeable', ROSTER);
+  if (roster && id in roster) {
+    delete roster[id];
+    if (Object.keys(roster).length === 0) clearField('wipeable', ROSTER);
+    else set('wipeable', ROSTER, roster);
+  }
+  const lastKnown = get<Record<string, unknown>>('wipeable', LAST_KNOWN);
+  if (lastKnown && id in lastKnown) {
+    delete lastKnown[id];
+    if (Object.keys(lastKnown).length === 0) clearField('wipeable', LAST_KNOWN);
+    else set('wipeable', LAST_KNOWN, lastKnown);
   }
 }
 
