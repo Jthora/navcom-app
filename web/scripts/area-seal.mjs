@@ -18,6 +18,15 @@
  *   node scripts/area-seal.mjs --area area.geojson [--pack extract.pmtiles --pack-url https://host/<random>]
  *       --area-url https://host/<random> --out DIR [--budget 30000000] [--built YYYY-MM-DD]
  *
+ * or, from layer files in the `area-layer/0.1` shape the area dataset is built in (one file per layer,
+ * its metadata in an `area_layer` member), merged into one area:
+ *
+ *   node scripts/area-seal.mjs --layers outline.geojson crossings.geojson … [--label "…"] [--valid-until ISO] …
+ *
+ * Only what the area format holds is carried: admin units, border lines and crossings, each with its
+ * names, codes, source and read date. Anything else a layer holds (towns, ferry lines, OSM ids,
+ * populations) is left out and counted on the screen, never guessed into a role.
+ *
  * The extract itself is cut with the pmtiles tool from a Protomaps build (OpenStreetMap data, ODbL):
  *   pmtiles extract https://build.protomaps.com/<YYYYMMDD>.pmtiles extract.pmtiles --bbox=W,S,E,N --maxzoom=14
  * with `--dry-run` first to see its size. That one request tells the build's host the box asked for;
@@ -72,6 +81,83 @@ export async function sealForJoin(input) {
   return { area: sealedArea, pack: sealedPack };
 }
 
+const LANG = /^[a-z]{2,3}$/;
+const MODES = ['road', 'rail', 'foot', 'bike', 'ferry'];
+const day = (x) => (typeof x === 'string' ? x.slice(0, 10) : Array.isArray(x) && typeof x[0] === 'string' ? x[0].slice(0, 10) : undefined);
+const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/** Names by language, the local one first: only two- or three-letter codes with text, and English from `name_en`. */
+function namesOf(p) {
+  const out = {};
+  for (const [lang, name] of Object.entries(p.names ?? {})) if (LANG.test(lang) && typeof name === 'string' && name.trim()) out[lang] = name;
+  if (typeof p.name_en === 'string' && p.name_en.trim() && !out.en) out.en = p.name_en;
+  return out;
+}
+/** The local name, with the English one after it where it differs. */
+function nameOf(p) {
+  const local = typeof p.name_local === 'string' && p.name_local.trim() ? p.name_local : undefined;
+  const en = typeof p.name_en === 'string' && p.name_en.trim() ? p.name_en : undefined;
+  return local && en && local !== en ? `${local} · ${en}` : (local ?? en);
+}
+const codes = (x) => (Array.isArray(x) && x.length === 2 && x.every((c) => typeof c === 'string') ? x.map((c) => c.toLowerCase()) : undefined);
+
+/**
+ * One area from layer files: their admin units, border lines and crossings, in the area format's own
+ * properties; sources merged by id. Returns the area and how many features of each role were left out.
+ * @param {any[]} layers
+ * @param {{ label?: string, validUntil?: string }} [opts]
+ */
+export function areaFromLayers(layers, opts = {}) {
+  /** @type {Map<string, { id: string, credit: string, read: string }>} */
+  const sources = new Map();
+  /** @type {any[]} */
+  const features = [];
+  /** @type {Record<string, number>} */
+  const leftOut = {};
+  let n = 0;
+  for (const layer of layers) {
+    const meta = layer?.area_layer ?? {};
+    for (const s of meta.sources ?? []) {
+      if (typeof s?.id === 'string' && !sources.has(s.id)) sources.set(s.id, { id: s.id, credit: String(meta.attribution ?? s.credit ?? s.id).slice(0, 200), read: day(s.read) ?? day(meta.built) ?? new Date().toISOString().slice(0, 10) });
+    }
+    for (const f of layer?.features ?? []) {
+      const p = f?.properties ?? {};
+      const base = { role: p.role, source: p.source, ...(typeof p.read === 'string' ? { read: p.read.slice(0, 10) } : {}) };
+      let props = null;
+      if (p.role === 'admin') {
+        const name = nameOf(p);
+        props = { ...base, ...(typeof p.code === 'string' ? { code: p.code } : {}), ...(name ? { name: name.slice(0, 120) } : {}) };
+      } else if (p.role === 'border') {
+        const between = codes(p.between);
+        props = { ...base, ...(between ? { between } : {}) };
+      } else if (p.role === 'crossing') {
+        const between = codes(p.between);
+        const modes = Array.isArray(p.modes_osm) ? p.modes_osm.filter((m) => MODES.includes(m)) : [];
+        props = { ...base, names: namesOf(p), ...(between ? { between } : {}), ...(modes.length ? { modes } : {}) };
+      }
+      if (!props) {
+        leftOut[String(p.role)] = (leftOut[String(p.role)] ?? 0) + 1;
+        continue;
+      }
+      features.push({ type: 'Feature', id: `${p.role[0]}${++n}`, geometry: f.geometry, properties: props });
+    }
+  }
+  const area = {
+    type: 'FeatureCollection',
+    area: {
+      format: 'ein-area/0.1',
+      id: `area:${hex(8)}`,
+      visibility: 'internal',
+      built: new Date().toISOString(),
+      ...(opts.validUntil ? { valid_until: opts.validUntil } : {}),
+      ...(opts.label ? { label: opts.label } : {}),
+      sources: [...sources.values()]
+    },
+    features
+  };
+  return { area, leftOut };
+}
+
 function arg(name) {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 ? process.argv[i + 1] : undefined;
@@ -79,15 +165,24 @@ function arg(name) {
 
 async function main() {
   const areaPath = arg('area');
+  const layersAt = process.argv.indexOf('--layers');
+  const layerPaths = layersAt > 0 ? process.argv.slice(layersAt + 1).filter((_, i, all) => !all.slice(0, i + 1).some((a) => a.startsWith('--'))) : [];
   const out = arg('out');
   const areaUrl = arg('area-url');
-  if (!areaPath || !out || !areaUrl) {
-    console.error('usage: area-seal.mjs --area area.geojson --area-url https://… --out DIR [--pack x.pmtiles --pack-url https://…] [--budget N] [--built YYYY-MM-DD]');
+  if ((!areaPath && layerPaths.length === 0) || !out || !areaUrl) {
+    console.error('usage: area-seal.mjs (--area area.geojson | --layers a.geojson b.geojson …) --area-url https://… --out DIR [--pack x.pmtiles --pack-url https://…] [--budget N] [--built YYYY-MM-DD] [--label …] [--valid-until ISO]');
     process.exit(2);
+  }
+  let source;
+  if (areaPath) source = JSON.parse(readFileSync(areaPath, 'utf8'));
+  else {
+    const merged = areaFromLayers(layerPaths.map((p) => JSON.parse(readFileSync(p, 'utf8'))), { label: arg('label'), validUntil: arg('valid-until') });
+    source = merged.area;
+    for (const [role, count] of Object.entries(merged.leftOut)) console.log(`left out: ${count} ${role} (not something the area format holds)`);
   }
   const packPath = arg('pack');
   const { area, pack } = await sealForJoin({
-    area: JSON.parse(readFileSync(areaPath, 'utf8')),
+    area: source,
     pack: packPath ? new Uint8Array(readFileSync(packPath)) : undefined,
     packUrl: arg('pack-url'),
     budget: arg('budget') ? Number(arg('budget')) : undefined,
