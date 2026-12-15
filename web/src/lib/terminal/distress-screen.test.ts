@@ -256,7 +256,7 @@ describe('the record of a stop', () => {
     expect(gotOut([{ phase: 'sending', attempt: 1 }, { phase: 'unreachable', attempt: 1, error: 'x' }, tookNothing])).toBe(false);
     expect(gotOut([{ phase: 'sent', attempt: 1 }])).toBe(true);
     expect(gotOut([took])).toBe(true);
-    expect(gotOut([{ ...(tookNothing as object), unconfirmed: [{ url: 'wss://a', reason: 'timed out' }] } as DistressPhase])).toBe(true);
+    expect(gotOut([{ ...(tookNothing as object), unconfirmed: [{ url: 'wss://a', reason: 'timed out' }] } as unknown as DistressPhase])).toBe(true);
     expect(gotOut([{ phase: 'agent-holding', attempt: 1, response: {} } as unknown as DistressPhase])).toBe(true);
   });
 });
