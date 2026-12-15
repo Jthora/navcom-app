@@ -40,6 +40,10 @@
       "types": "./dist/areas/index.d.ts",
       "default": "./dist/areas/index.js"
     },
+    "./kinds": {
+      "types": "./dist/events/kinds.d.ts",
+      "default": "./dist/events/kinds.js"
+    },
     "./src/*": "./src/*"
   },
   "scripts": {

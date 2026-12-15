@@ -395,21 +395,8 @@ export function forgetJoined(): void {
   clearField('wipeable', JOINED);
 }
 
-/**
- * Whether this device is inside an internal mission now: joined to one as a member, or holding an
- * open one. While it is, the send guard refuses every public event [`guard.ts`].
- *
- * Read from storage each time rather than remembered, so a wipe, a leave or a close in another tab is
- * true here at once. Storage that will not read is not a mission.
- */
-export function internalActive(): boolean {
-  try {
-    if (joinedMission()) return true;
-    return heldMissions().some((m) => m.closedAt === undefined);
-  } catch {
-    return false;
-  }
-}
+/** Whether this device is inside an internal mission now [`active.ts`, which reads storage alone]. */
+export { internalActive } from './active';
 
 /** The mission's key, from a held or a joined copy, as bytes. */
 export function missionKeyHex(missionId: string): string | null {

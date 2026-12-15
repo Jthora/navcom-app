@@ -38,7 +38,7 @@ import { pool } from './pool';
 import { sendRoutine } from './refusing.svelte';
 import { subscribeLive } from './subscribe';
 import { isHidden } from '../hidden';
-import { internalActive } from './internal/mission';
+import { internalActive } from './internal/active';
 
 /**
  * How often *"out tonight"* is republished.

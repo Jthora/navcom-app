@@ -31,8 +31,10 @@ import {
   KIND_RESPONSE,
   KIND_SIGNAL,
   KIND_WATCH_STATE
-} from '@navcom/core';
-import { internalActive } from './mission';
+} from '@navcom/core/kinds';
+// Not `./mission`, and core's kinds by their own path, not its index: every page that publishes loads
+// this, the public roster included, and neither may bring core's mission modules with it [active.ts].
+import { internalActive } from './active';
 
 /** What may leave a device inside an internal mission. Everything else is refused. */
 export const INTERNAL_KINDS: ReadonlySet<number> = new Set([

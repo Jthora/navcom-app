@@ -14,7 +14,7 @@
  */
 import type { Position } from '@navcom/core';
 import { ago } from './heard-copy';
-import { internalActive } from './internal/mission';
+import { internalActive } from './internal/active';
 
 /** The coordinates, to read out or paste: six places for an exact fix, four for a rounded one. */
 export function coordinates(p: Position): string {
