@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { sha256 } from '@noble/hashes/sha256';
-import { bytesToHex } from '@noble/hashes/utils';
 import {
   JoinLinkError,
   KIND_JOIN_SIGNATURE,
   checkJoinProof,
   joinCode,
+  joinCodeSpoken,
   joinLink,
   joinTokenEvent,
   makeAdmission,
@@ -208,16 +208,15 @@ describe('letting a member in', () => {
   const hqSecret = generateSecretKey();
   const hq = getPublicKey(hqSecret);
 
-  it('shows the same short code to the member and to whoever lets them in, pinned to its bytes', () => {
-    expect(joinCode(mission, member)).toMatch(/^[0-9a-f]{4} [0-9a-f]{4}$/);
+  it('shows the same eight digits to the member and to whoever lets them in, pinned to its bytes', () => {
+    expect(joinCode(mission, member)).toMatch(/^\d{4} \d{4}$/);
     expect(joinCode(mission, member.toUpperCase())).toBe(joinCode(mission, member));
     expect(joinCode(newMissionId(), member)).not.toBe(joinCode(mission, member));
-    expect(joinCode('00'.repeat(16), '11'.repeat(32))).toBe(
-      (() => {
-        const h = bytesToHex(sha256(new TextEncoder().encode(`navcom-join-code-v1:${'00'.repeat(16)}:${'11'.repeat(32)}`))).slice(0, 8);
-        return `${h.slice(0, 4)} ${h.slice(4)}`;
-      })()
-    );
+    const b = sha256(new TextEncoder().encode(`navcom-join-code-v1:${'00'.repeat(16)}:${'11'.repeat(32)}`));
+    const n = (b[0]! * 2 ** 24 + b[1]! * 2 ** 16 + b[2]! * 2 ** 8 + b[3]!) % 100_000_000;
+    const d = String(n).padStart(8, '0');
+    expect(joinCode('00'.repeat(16), '11'.repeat(32))).toBe(`${d.slice(0, 4)} ${d.slice(4)}`);
+    expect(joinCodeSpoken('4182 0735')).toBe('4 1 8 2, 0 7 3 5');
   });
 
   it('accepts a letting-in only from the admitting key, for this watch, mission and member', () => {

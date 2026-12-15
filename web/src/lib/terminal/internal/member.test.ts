@@ -57,10 +57,12 @@ vi.mock('../position.svelte', async () => {
 
 type Handlers = { onevent: (e: Event) => void; oneose?: () => void; onclose?: (r: unknown) => void };
 const published: Event[] = [];
+let down = false;
 const bus = {
   subscribeMany: (_u: string[], _f: Filter, h: Handlers) => (queueMicrotask(() => h.oneose?.()), { close() {} }),
   subscribeMap: (_r: unknown[], h: Handlers) => (queueMicrotask(() => h.oneose?.()), { close() {} }),
   publish: (urls: string[], event: Event) => {
+    if (down) return urls.map(() => Promise.reject(new Error('no signal')));
     published.push(event);
     return urls.map(() => Promise.resolve('ok'));
   },
@@ -94,6 +96,7 @@ beforeEach(async () => {
   vi.resetModules();
   installStorage();
   published.length = 0;
+  down = false;
   fix = null;
   chosen = 'coarse';
   config = { pubkey: WATCH_PUB, relays: ['wss://relay.example'], holders: [HOLDER_PUB] };
@@ -193,5 +196,51 @@ describe('checkInNow, for the Android shell’s hourly wake', () => {
     expect(await api.checkInNow(null)).toBe('sent');
     expect(sent('routine')).toHaveLength(1);
     expect(sent('routine')[0]?.position).toBeUndefined();
+  });
+});
+
+describe('shareFixNow, the hourly tick', () => {
+  it('sends a position update and never a check-in', async () => {
+    await session.operator.signOn('with the team', 4, 60);
+    published.length = 0;
+    expect(await api.shareFixNow({ lat: 10.1234567, lon: 20.7654321, at: NOW })).toBe('sent');
+    expect(sent('routine')).toEqual([]);
+    const [p] = sent('position');
+    expect((p?.position as Position).precision_m).toBe(500);
+  });
+
+  it('sends nothing when the member shares no position', async () => {
+    chosen = 'off';
+    await session.operator.signOn('with the team', 4, 60);
+    published.length = 0;
+    expect(await api.shareFixNow({ lat: 10, lon: 20 })).toBe('not-shared');
+    expect(published).toEqual([]);
+  });
+});
+
+describe('a check-in, said plainly', () => {
+  it('says when it went and when the next is due', async () => {
+    await session.operator.signOn('with the team', 4, 60);
+    const before = Math.floor(Date.now() / 1000);
+    await session.operator.routine();
+    expect(session.operator.lastCheckIn).toBeGreaterThanOrEqual(before);
+    expect(session.operator.checkInDue).toBe(session.operator.lastCheckIn! + 3600);
+  });
+
+  it('held for signal is not a failure, and survives the page closing', async () => {
+    await session.operator.signOn('with the team', 4, 60);
+    down = true;
+    await session.operator.routine();
+    expect(session.operator.heldCheckIn).not.toBeNull();
+    expect(session.operator.error).toBeNull();
+    const pressed = session.operator.heldCheckIn;
+    // The page closes (nothing is told: a closed page runs no code); a new one loads the same storage
+    // and picks the patrol back up.
+    vi.resetModules();
+    const again = await import('../session.svelte');
+    again.operator.resume();
+    expect(again.operator.heldCheckIn).toBe(pressed);
+    down = false;
+    again.operator.forget();
   });
 });

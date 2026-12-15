@@ -364,16 +364,22 @@ export function parseJoinLink(text: string): JoinLink {
 export const proofOf = (link: JoinLink): JoinProof => ({ mission: link.mission, token: link.token, proof: link.proof, usableUntil: link.usableUntil });
 
 /**
- * The short code a member reads aloud to whoever lets them in, and that the watch (or HQ) shows beside
- * them: the same eight characters on both sides, so the person admitting knows the key at the door is
- * the person in front of them or on the call. Normative, so any other system shows the same code:
- * the first four bytes of SHA-256 over the UTF-8 of `navcom-join-code-v1:<mission>:<member key>`, as
- * lower-case hex, split in two by a space.
+ * The code a member reads aloud to whoever lets them in, and that the watch (or HQ) shows beside them:
+ * the same eight **digits** on both sides, so the person admitting knows the key at the door is the
+ * person in front of them or on the call. Digits, because letters are misheard between languages.
+ * Normative, so any other system shows the same code: the first four bytes of SHA-256 over the UTF-8
+ * of `navcom-join-code-v1:<mission>:<member key>` (lower-case hex), read as a big-endian unsigned
+ * integer, modulo 100 000 000, zero-padded to eight digits, split four and four by a space.
  */
 export function joinCode(mission: string, member: string): string {
-  const hex = bytesToHex(sha256(utf8ToBytes(`navcom-join-code-v1:${mission}:${member.toLowerCase()}`))).slice(0, 8);
-  return `${hex.slice(0, 4)} ${hex.slice(4)}`;
+  const b = sha256(utf8ToBytes(`navcom-join-code-v1:${mission}:${member.toLowerCase()}`));
+  const n = ((b[0]! << 24) >>> 0) + (b[1]! << 16) + (b[2]! << 8) + b[3]!;
+  const digits = String(n % 100_000_000).padStart(8, '0');
+  return `${digits.slice(0, 4)} ${digits.slice(4)}`;
 }
+
+/** The code as a screen reader should say it: each digit apart, the two halves apart. */
+export const joinCodeSpoken = (code: string): string => code.split(' ').map((half) => half.split('').join(' ')).join(', ');
 
 /**
  * The never-published event an admission's signature is over: kind {@link KIND_JOIN_SIGNATURE},

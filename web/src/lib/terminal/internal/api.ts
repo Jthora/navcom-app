@@ -5,9 +5,11 @@
  *
  * - {@link onInternalTeam} — whether this phone is on an internal mission's team now.
  * - {@link internalTeam} — which mission, how often to check in, and until when; or null.
- * - {@link checkInNow} — send a check-in now, with a fix the caller read (or none). Sealed to the
- *   holders exactly as a tapped check-in is; rounded to what the member chose to share; held and
- *   retried by itself if no relay takes it.
+ * - {@link shareFixNow} — **the hourly tick**: tell the watch where the phone is, as a position update.
+ *   Never a check-in: the phone is not the person [invariant 3].
+ * - {@link checkInNow} — a check-in, **only from a person's tap** (the notification's *Check in*,
+ *   after unlocking). Sealed to the holders exactly as a tapped check-in on Status is; held and sent by
+ *   itself if no relay takes it.
  *
  * For the mission's sealed area and map (any device holding or joined to the mission):
  *
@@ -36,6 +38,25 @@ export function internalTeam(): { mission: string; cadenceMinutes: number; ends:
   return j ? { mission: j.id, cadenceMinutes: j.cadence, ends: j.ends, signedOn: operator.session !== null } : null;
 }
 
+/** Rounds a fix the caller read to what the member chose to share, or null if they share none. */
+function rounded(fix: { lat: number; lon: number; at?: number } | null | undefined) {
+  const p = precision();
+  const ok = fix && Number.isFinite(fix.lat) && Number.isFinite(fix.lon) && Math.abs(fix.lat) <= 90 && Math.abs(fix.lon) <= 180;
+  if (!ok || (p !== 'coarse' && p !== 'exact')) return null;
+  return { ...coarsen(fix.lat, fix.lon, p === 'coarse' ? 500 : 0), at: Math.floor(Number.isFinite(fix.at) ? (fix.at as number) : Date.now() / 1000) };
+}
+
+/**
+ * The hourly tick: where the phone is, sent to the watch as a position update and never as a check-in.
+ * `not-shared` when the member shares no position, whatever the caller read.
+ */
+export async function shareFixNow(fix: { lat: number; lon: number; at?: number }): Promise<'sent' | 'not-shared' | 'not-signed-on' | 'failed'> {
+  if (!operator.session) return 'not-signed-on';
+  const shared = rounded(fix);
+  if (!shared) return 'not-shared';
+  return (await operator.shareFix(shared)) ? 'sent' : 'failed';
+}
+
 export type CheckInOutcome =
   /** A relay took it. */
   | 'sent'
@@ -47,19 +68,13 @@ export type CheckInOutcome =
   | 'failed';
 
 /**
- * Sends a check-in now. `fix` is a position the caller read (latitude, longitude, and when it was
- * taken in unix seconds if known); `null` or nothing sends none. The fix is rounded to what the member
- * chose to share, and dropped if they share none: the caller cannot send more than they agreed to.
+ * A check-in, now: **only ever from a person's tap**, such as the notification's *Check in* after the
+ * phone is unlocked. `fix` is a position the caller read (and when it was taken, if known); `null` or
+ * nothing sends none. Rounded to what the member chose, and dropped if they share none.
  */
 export async function checkInNow(fix?: { lat: number; lon: number; at?: number } | null): Promise<CheckInOutcome> {
   if (!operator.session) return 'not-signed-on';
-  const p = precision();
-  const ok = fix && Number.isFinite(fix.lat) && Number.isFinite(fix.lon) && Math.abs(fix.lat) <= 90 && Math.abs(fix.lon) <= 180;
-  const shared =
-    ok && (p === 'coarse' || p === 'exact')
-      ? { ...coarsen(fix.lat, fix.lon, p === 'coarse' ? 500 : 0), at: Math.floor(Number.isFinite(fix.at) ? (fix.at as number) : Date.now() / 1000) }
-      : null;
-  await operator.routine(shared);
+  await operator.routine(rounded(fix));
   if (operator.heldCheckIn !== null) return 'held';
   return operator.error ? 'failed' : 'sent';
 }

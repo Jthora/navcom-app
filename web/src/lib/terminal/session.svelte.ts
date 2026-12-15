@@ -318,12 +318,23 @@ let fixSent: { lat: number; lon: number; precision_m: number; at: number } | nul
  * more recently than they were. In this page only: a wipe, a burn or a stand-down drops it unsent.
  */
 let heldCheckIn = $state<{ at: number; payload: SignalPayload } | null>(null);
+/**
+ * When their last check-in reached a relay, by when it was pressed (2026-12): so Status can say it went,
+ * and when the next is due. Wipeable, with the sign-on it belongs to; a new sign-on starts it again.
+ */
+let lastCheckIn = $state<number | null>(get<number>('wipeable', 'last_check_in'));
+function checkedIn(at: number): void {
+  lastCheckIn = at;
+  set('wipeable', 'last_check_in', at);
+}
 let checkInRetry: ReturnType<typeof setInterval> | null = null;
 let checkInSending = false;
 const CHECK_IN_RETRY_SECONDS = 30;
 
 function holdCheckIn(at: number, payload: SignalPayload): void {
   heldCheckIn = { at, payload };
+  // Kept with tonight's data, so closing the page does not lose it: it goes again once NavCom is open.
+  set('wipeable', 'held_check_in', { at, payload });
   if (checkInRetry) return;
   checkInRetry = setInterval(() => void sendHeldCheckIn(), CHECK_IN_RETRY_SECONDS * 1000);
   if (typeof window !== 'undefined') window.addEventListener('online', onlineAgain);
@@ -343,6 +354,8 @@ async function sendHeldCheckIn(): Promise<void> {
     await signal(targets(), identity.secretKey, watchAddress(config), 'routine', held.payload, held.at);
     if (heldCheckIn === held) {
       dropHeldCheckIn();
+      checkedIn(held.at);
+      error = null;
       overdue.clear();
     }
   } catch {
@@ -354,6 +367,8 @@ async function sendHeldCheckIn(): Promise<void> {
 
 function dropHeldCheckIn(): void {
   heldCheckIn = null;
+  // Only if one is kept: after a wipe, writing even an empty tier back would leave a trace of it.
+  if (get('wipeable', 'held_check_in') !== null) clearField('wipeable', 'held_check_in');
   if (checkInRetry) clearInterval(checkInRetry);
   checkInRetry = null;
   if (typeof window !== 'undefined') window.removeEventListener('online', onlineAgain);
@@ -589,6 +604,13 @@ export const operator = {
   get busy(): boolean { return busy; },
   /** When a check-in that has not gone yet was pressed, or null: it goes by itself once there is signal. */
   get heldCheckIn(): number | null { return heldCheckIn?.at ?? null; },
+  /** When their last check-in went, by when it was pressed, or null: none since signing on. */
+  get lastCheckIn(): number | null { return lastCheckIn; },
+  /** When the next check-in is due, or null when they chose not to check in. From the last one, or the sign-on. */
+  get checkInDue(): number | null {
+    if (!session || session.routineInterval === null) return null;
+    return (lastCheckIn ?? session.at) + session.routineInterval;
+  },
   get error(): string | null { return error; },
   get lastResponse(): ResponsePayload | null { return lastResponse; },
   get distress(): DistressPhase[] { return distressPhases; },
@@ -649,6 +671,8 @@ export const operator = {
     };
     // Wipeable: tonight's data. Panic wipe removes it; identity survives.
     set('wipeable', 'signon', session);
+    lastCheckIn = null;
+    clearField('wipeable', 'last_check_in');
 
     goOut();
   },
@@ -661,6 +685,8 @@ export const operator = {
    */
   resume() {
     if (!session || going) return;
+    const kept = get<{ at: number; payload: SignalPayload }>('wipeable', 'held_check_in');
+    if (kept && typeof kept.at === 'number' && !heldCheckIn) holdCheckIn(kept.at, kept.payload ?? {});
     followFix();
     goOut();
   },
@@ -817,8 +843,11 @@ export const operator = {
         throw e;
       }
     });
+    // Held for signal is not a failure: Status says it is waiting, and it goes by itself.
+    if (!r && heldCheckIn) error = null;
     if (r) {
       dropHeldCheckIn();
+      checkedIn(pressed);
       if (r !== 'posted') lastResponse = r;
       // This is one of the two things that answer the watch's *"you are past the time you
       // gave"* -- and it clears the overdue on the board too, so the screen and the board
@@ -921,6 +950,26 @@ export const operator = {
   },
 
   /**
+   * Where they are now, told to the watch as a `position`: **never a check-in** [invariant 3]. For a
+   * fix read some other way — the Android shell's hourly wake [`internal/api.ts` `shareFixNow`] —
+   * already rounded. A phone in a ditch, or in somebody else's pocket, keeps sending these; only a
+   * person's tap checks in, so the watch still sees that person past their time.
+   */
+  async shareFix(given: Position): Promise<boolean> {
+    if (!session) return false;
+    try {
+      const { config, identity } = ctx();
+      if (config.holders.length === 0) return false;
+      const relays = routineTo(watchTargets());
+      if (relays.length === 0) return false;
+      await signal(relays, identity.secretKey, watchAddress(config), 'position', { position: given });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  /**
    * A spot report to the watch [core `readSpot`]: sealed like a query, and nothing answers it. Returns
    * whether a relay took it; the caller keeps it to send later if not [`internal/spot.ts`].
    */
@@ -1003,6 +1052,8 @@ export const operator = {
     session = null;
     going = false;
     clearField('wipeable', 'signon');
+    lastCheckIn = null;
+    clearField('wipeable', 'last_check_in');
     // Home. Whatever the watch said about the window is spent, and it must not still be on
     // the screen next time this operator signs on. So is anything it passed on.
     overdue.clear();
@@ -1155,6 +1206,7 @@ export const operator = {
     notice.reset();
     session = null;
     going = false;
+    lastCheckIn = null;
     lastResponse = null;
     error = null;
     distressPhases = [];

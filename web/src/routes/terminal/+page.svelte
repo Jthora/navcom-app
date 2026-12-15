@@ -172,6 +172,7 @@
   let clock = $state<ClockRead>({ behind: false, behindSeconds: 0, behindDays: 0 });
 
   onMount(() => {
+    const checkInClock = setInterval(() => (nowSecs = Math.floor(Date.now() / 1000)), 30_000);
     team = joinedMission();
     if (team) void flushSpots().finally(() => (spotsKept = spotsWaiting()));
     // Removed before `identity` is assigned, so the pre-hydration link and the real Action are
@@ -223,6 +224,7 @@
     return () => {
       unwiped();
       clearInterval(aging);
+      clearInterval(checkInClock);
       pq.stop();
       watch.stop();
       presence.stop();
@@ -364,6 +366,10 @@
   }
 
   /** Whole minutes remaining. Negative reads as over, not as a smaller number. */
+  /** `14:05`, on this phone's clock. */
+  const clockOf = (s: number) => new Date(s * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  /** A clock for the check-in slot, so "due by" turns to "due since" without anything arriving. */
+  let nowSecs = $state(Math.floor(Date.now() / 1000));
   const remaining = $derived.by(() => {
     if (!session) return null;
     return Math.round((session.expectedUntil - Date.now() / 1000) / 60);
@@ -693,23 +699,34 @@
         {#if session.team}<Slot k="Team"><Readout value={session.team} verbatim tone="neutral" /></Slot>{/if}
         <Slot k="Check in">
           {#if operator.heldCheckIn !== null}
-            <!-- Pressed where nothing took it: it goes by itself, stamped when it was pressed. -->
+            <!-- Pressed where nothing took it: it goes by itself, stamped when it was pressed. Not a failure. -->
             <span data-check-in-held>
-              <Readout value="Waiting for signal" tone="warn" sub={`pressed ${new Date(operator.heldCheckIn * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}; it goes by itself`} />
+              <Readout value="Waiting for signal" tone="warn" sub={`pressed ${clockOf(operator.heldCheckIn)} · sends by itself while NavCom is open`} />
             </span>
           {:else if overdue.flagged}
             <!--
               The watch has actually said it, so this stops being the device's own arithmetic
-              and becomes a thing somebody sent. It is the only unasked message NavCom
-              delivers, it made no sound arriving, and it is not an alarm: being late is
-              ordinary, nothing else was told, and nothing escalates [invariant 3].
+              and becomes a thing somebody sent. It made no sound arriving, and it is not an alarm:
+              being late is ordinary, nothing else was told, and nothing escalates [invariant 3].
             -->
             <span data-nudged>
+              <Readout value="The watch asked" tone="warn" sub="check in now if you are still out" />
+            </span>
+          {:else if operator.lastCheckIn !== null && nowSecs - operator.lastCheckIn < 300}
+            <span data-check-in-sent>
+              <Readout value={`Sent ${clockOf(operator.lastCheckIn)}`} tone="good" sub={operator.checkInDue !== null ? `next by ${clockOf(operator.checkInDue)}` : null} />
+            </span>
+          {:else if operator.checkInDue !== null && nowSecs < operator.checkInDue}
+            <span data-check-in-due>
               <Readout
-                value="The watch nudged"
-                tone="warn"
-                sub="check in if you are still out, or stand down"
+                value={`Due by ${clockOf(operator.checkInDue)}`}
+                tone="neutral"
+                sub={`in ${Math.max(1, Math.round((operator.checkInDue - nowSecs) / 60))} min${operator.lastCheckIn !== null ? ` · last sent ${clockOf(operator.lastCheckIn)}` : ''}`}
               />
+            </span>
+          {:else if operator.checkInDue !== null}
+            <span data-check-in-due-since>
+              <Readout value={`Due since ${clockOf(operator.checkInDue)}`} tone="warn" sub="check in now" />
             </span>
           {:else if remaining !== null && remaining > 0}
             <Readout value="{remaining} min left" tone="good" sub="of what you declared" />
@@ -886,7 +903,8 @@
 
   {#if operator.error}
     <Slot k="Last action">
-      <Readout value="Failed" tone="alarm" />
+      <!-- Warn, never the alarm tone: the alarm is Distress's alone. The detail stays below. -->
+      <Readout value="Not sent" tone="warn" sub="no connection reached the watch, or see below" />
       <Why summary="What went wrong"><p class="error">{operator.error}</p></Why>
     </Slot>
   {/if}
