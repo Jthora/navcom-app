@@ -36,7 +36,7 @@ test.describe('the signature toggle', () => {
       expect(
         name.toLowerCase(),
         `${pass}: in ${mode} mode the accessible name should offer the other one`
-      ).toContain(mode === 'low' ? 'document' : 'low signature');
+      ).toContain(mode === 'low' ? 'day screen' : 'night screen');
 
       await button.click();
       await page.waitForTimeout(120);

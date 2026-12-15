@@ -2,6 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { blankDevice, seedDevice } from './device';
+import { distressFoot } from '../src/lib/terminal/distress-foot';
+import { TERMINAL_ROUTES } from '../src/lib/terminal/routes';
 
 /**
  * Reaching Distress before the JavaScript arrives.
@@ -45,14 +47,28 @@ function earlyDistressPages(): string[] {
     }
     pages.push('/' + segments.map((s) => `${s}/`).join(''));
   }
-  return pages.sort();
+  /*
+   * And every terminal screen the layout's strip covers [`distress-foot.ts`]: the layout carries the
+   * early copy for all of them, so they are read from the screens the offline cache names.
+   */
+  if (readFileSync(ROUTES + 'terminal/+layout.svelte', 'utf8').includes('id="distress-early"')) {
+    for (const route of TERMINAL_ROUTES) if (distressFoot(`/terminal/${route}`)) pages.push(`/terminal/${route}`);
+  }
+  return [...new Set(pages)].sort();
 }
 const PAGES = earlyDistressPages();
+/**
+ * The design-point cell takes up to a minute and a half a page. Run on the pages that carry their own
+ * early copy, and on one screen standing for the layout's strip, which is the same markup on each.
+ */
+const SLOW_CELL = new Set([...PAGES.filter((p) => !distressFoot(p)), '/terminal/map/']);
 
 test('the pages checked here include the two that promise Distress before the bundle', () => {
   // A floor, so that removing the early copy from one of them cannot quietly drop it from the loop
   // below: hooks.server.ts names both, and com.md §4 promises the landing page's.
   expect(PAGES).toEqual(expect.arrayContaining(['/', '/terminal/']));
+  // And the screens that had none until the layout drew it at their foot.
+  expect(PAGES).toEqual(expect.arrayContaining(['/terminal/map/', '/terminal/query/', '/terminal/watch/', '/terminal/setup/', '/terminal/wipe/']));
 });
 
 /** Whether the app has started on this page. */
@@ -209,7 +225,8 @@ for (const path of PAGES) {
       await page.goto(path);
       await page.waitForSelector('html[data-hydrated="true"]', { timeout: 15_000 });
 
-      await expect(page.locator('a[href="/terminal/distress/"]')).toHaveCount(1);
+      // The control, not a sentence's link to it: Assist and Practice name Distress in their words too.
+      await expect(page.locator('a[data-act][href="/terminal/distress/"]')).toHaveCount(1);
     });
 
     test('and it is on screen in every frame from first paint through hydration, the scripts held back', async ({ page, browserName }) => {
@@ -227,6 +244,7 @@ for (const path of PAGES) {
 
     test('and on the design-point cell, every byte of it slow', async ({ page, browserName }) => {
       test.skip(browserName !== 'chromium', 'network and CPU emulation are Chromium’s DevTools');
+      test.skip(!SLOW_CELL.has(path), 'the strip is the same markup on every screen: one stands for them');
       /*
        * Where the landing page failed, found writing this test on 2026-10-17 [invariant 2]. The
        * reveal ran at the end of the body, and the landing page is 158 kB, the region picker's

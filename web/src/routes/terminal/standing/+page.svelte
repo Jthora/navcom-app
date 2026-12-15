@@ -353,7 +353,8 @@
     align-content: center;
     justify-items: center;
     gap: .55rem;
-    padding: 2rem 1.25rem;
+    /* Clear of Distress at the foot, which stays over this as it does over every screen. */
+    padding: 2rem 1.25rem calc(2rem + var(--distress-foot, 0px));
     text-align: center;
   }
   .present-scope {
