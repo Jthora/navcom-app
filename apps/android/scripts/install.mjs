@@ -6,16 +6,47 @@
  *   ANDROID_SERIAL=R9AR7003A2J npm run install-apk
  *
  * The device must have USB debugging on and this computer allowed. `-r` keeps what the app already
- * holds on the device across an update: a persona made in it survives a reinstall.
+ * holds on the device across an update: a persona made in it survives a reinstall. **Only an update
+ * signed with the same key does**: a build signed with another key is refused by Android, and the only
+ * way past that is an uninstall, which erases the app's storage, the persona with it. Make a Backup code
+ * from inside the app first.
+ *
+ *   npm run install-apk:release          the release build, for a member's phone
+ *
+ * `--release` installs `app-release.apk`, prints its signing certificate's SHA-256 so it can be matched
+ * against the one members already have, and refuses an APK that is debuggable: on a debuggable build
+ * anybody with a cable can read the app's storage, keys included.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const APK = fileURLToPath(new URL('../android/app/build/outputs/apk/debug/app-debug.apk', import.meta.url));
+const RELEASE = process.argv.includes('--release');
+const APK = fileURLToPath(
+  new URL(RELEASE ? '../android/app/build/outputs/apk/release/app-release.apk' : '../android/app/build/outputs/apk/debug/app-debug.apk', import.meta.url)
+);
 if (!existsSync(APK)) {
-  console.error('[install] no debug build: run `npm run apk` first.');
+  console.error(RELEASE ? '[install] no release build: run `npm run apk:release` first.' : '[install] no debug build: run `npm run apk` first.');
   process.exit(1);
+}
+if (RELEASE) {
+  // The newest build-tools the SDK has: aapt2 to read the manifest, apksigner to read the certificate.
+  const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
+  const tools = sdk && existsSync(join(sdk, 'build-tools')) ? readdirSync(join(sdk, 'build-tools')).sort().at(-1) : null;
+  if (!tools) {
+    console.error('[install] --release reads the APK with the SDK build-tools: set ANDROID_HOME.');
+    process.exit(1);
+  }
+  const bt = join(sdk, 'build-tools', tools);
+  const badging = execFileSync(join(bt, 'aapt2'), ['dump', 'badging', APK], { encoding: 'utf8' });
+  if (/^application-debuggable/m.test(badging)) {
+    console.error('[install] refused: this APK is debuggable, and a member only ever gets one that is not.');
+    process.exit(1);
+  }
+  const certs = execFileSync('java', ['-jar', join(bt, 'lib', 'apksigner.jar'), 'verify', '--print-certs', APK], { encoding: 'utf8' });
+  const sha = certs.match(/certificate SHA-256 digest: ([0-9a-f]+)/i)?.[1];
+  console.log(`[install] signed by ${sha ?? 'an unreadable certificate'}`);
 }
 const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8' }).trim();
 const attached = adb('devices')

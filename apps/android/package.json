@@ -7,7 +7,12 @@
     "stage": "node scripts/stage.mjs",
     "sync": "npm run stage && cap sync android",
     "apk": "npm run sync && cd android && ./gradlew assembleDebug",
-    "install-apk": "node scripts/install.mjs"
+    "install-apk": "node scripts/install.mjs",
+    "sync:release": "node scripts/stage.mjs --without-tiles && cap sync android",
+    "apk:release": "npm run sync:release && cd android && ./gradlew assembleRelease",
+    "install-apk:release": "node scripts/install.mjs --release",
+    "test": "node --test scripts/*.test.mjs && node scripts/check-manifest.mjs",
+    "test:jvm": "cd android && ./gradlew testDebugUnitTest"
   },
   "dependencies": {
     "@capacitor/android": "8.5.3",
