@@ -335,7 +335,7 @@
     </form>
     <p class="note"><a href="/terminal/backup/" data-backup-link>Back up your profile</a></p>
     <!-- Making a profile turns the terminal dim: said once, here, so it never reads as broken. -->
-    <p class="note" data-signature-explained>Dimmed for night use. Document mode is one tap away.</p>
+    <p class="note" data-signature-explained>Dimmed for night. In daylight, tap Day screen at the bottom.</p>
   {:else}
     <form onsubmit={makeIdentity}>
       <label for="callsign">Your name</label>

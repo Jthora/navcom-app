@@ -28,6 +28,7 @@
   import { onDestroy } from 'svelte';
   import { pulse } from '$lib/terminal/haptic';
   import type { Tone } from '$lib/terminal/panel';
+  import { holdFor } from '$lib/terminal/hold';
 
   let {
     label,
@@ -58,7 +59,6 @@
   let fill = $state(0);
   let holding = $state(false);
   let frame: number | null = null;
-  let done: ReturnType<typeof setTimeout> | null = null;
   let started: number | null = null;
 
   /*
@@ -70,13 +70,33 @@
    * fail on a phone in low power mode, which is the phone this is written for.
    *
    * So the deadline is a `setTimeout` that does not care whether anything was painted, and the
-   * frame loop only moves the bar.
+   * frame loop only moves the bar. The timer is `$lib/terminal/hold`, where a test can hold it.
    */
   function tick() {
     if (started === null) return;
     fill = Math.min(1, (Date.now() - started) / hold);
     frame = requestAnimationFrame(tick);
   }
+
+  const timer = holdFor({
+    ms: () => hold,
+    onstart: () => {
+      pulse('tap');
+      holding = true;
+      started = Date.now();
+      frame = requestAnimationFrame(tick);
+    },
+    onend: (complete) => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+      started = null;
+      holding = false;
+      fill = 0;
+      // The threshold fired. Told to the hand, so nobody has to look down to know the hold took.
+      if (complete) pulse('committed');
+    },
+    fire: () => onfire?.()
+  });
 
   function press() {
     if (disabled) return;
@@ -85,24 +105,17 @@
       pulse('tap');
       return;
     }
-    pulse('tap');
-    holding = true;
-    started = Date.now();
-    frame = requestAnimationFrame(tick);
-    done = setTimeout(() => release(true), hold);
+    timer.press();
   }
 
-  function release(complete = false) {
-    if (frame !== null) cancelAnimationFrame(frame);
-    if (done !== null) clearTimeout(done);
-    frame = null;
-    done = null;
-    started = null;
-    holding = false;
-    fill = 0;
-    // The threshold fired. Told to the hand, so nobody has to look down to know the hold took.
-    if (complete) pulse('committed');
-    if (complete) onfire?.();
+  /** Space or Enter holds a hold, from a keyboard or a switch. A tap control keeps the browser's own. */
+  function keydown(e: KeyboardEvent) {
+    if (!hold || disabled) return;
+    if (timer.keydown(e)) e.preventDefault();
+  }
+  function keyup(e: KeyboardEvent) {
+    if (!hold) return;
+    if (timer.keyup(e)) e.preventDefault();
   }
 
   // Found in robustness audit: this component had no unmount cleanup at all. A hold armed
@@ -112,7 +125,7 @@
   // a watch, where a fire nobody is looking at the screen for is not a small thing.
   onDestroy(() => {
     if (frame !== null) cancelAnimationFrame(frame);
-    if (done !== null) clearTimeout(done);
+    timer.dispose();
   });
 </script>
 
@@ -132,9 +145,12 @@
     oncontextmenu={(e) => hold && e.preventDefault()}
     onpointerdown={press}
     onclick={() => !hold && !disabled && onfire?.()}
-    onpointerup={() => hold && release()}
-    onpointerleave={() => hold && release()}
-    onpointercancel={() => hold && release()}
+    onpointerup={() => hold && timer.release()}
+    onpointerleave={() => hold && timer.release()}
+    onpointercancel={() => hold && timer.release()}
+    onkeydown={keydown}
+    onkeyup={keyup}
+    onblur={() => hold && timer.release()}
   >
     {#if hold}<span class="nc-act-fill"></span>{/if}
     <span class="nc-act-label">{holding ? holdingLabel : label}</span>

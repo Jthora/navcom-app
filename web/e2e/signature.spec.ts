@@ -93,12 +93,13 @@ test.describe('low signature', () => {
     await open(page, '/terminal/');
 
     // The control names where it takes you, not where you are.
+    // Named as a person would say it: a day screen and a night screen, not modes.
     const toggle = page.locator('[data-signature-toggle]');
-    await expect(toggle).toHaveText(/document/i);
+    await expect(toggle).toHaveText(/day screen/i);
     await toggle.click();
-    await expect(toggle).toHaveText(/low signature/i);
+    await expect(toggle).toHaveText(/night screen/i);
     await toggle.click();
-    await expect(toggle).toHaveText(/document/i);
+    await expect(toggle).toHaveText(/day screen/i);
   });
 
   test('survives being put away and taken out again', async ({ page }) => {
@@ -165,8 +166,8 @@ test.describe('what it does before anybody has chosen', () => {
 
     const said = page.locator('[data-signature-explained]');
     await expect(said).toBeVisible();
-    await expect(said).toContainText(/dimmed for night use/i);
-    await expect(said).toContainText(/document mode is one tap\s+away/i);
+    await expect(said).toContainText(/dimmed for night/i);
+    await expect(said).toContainText(/in daylight, tap day screen at the bottom/i);
   });
 
   test('and somebody who asked their device for more contrast is left alone', async ({ page }) => {

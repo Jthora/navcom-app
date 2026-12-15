@@ -15,9 +15,12 @@
   import { page } from '$app/state';
   import { notice } from '$lib/terminal/notice.svelte';
   import { overdue } from '$lib/terminal/overdue.svelte';
-  import { get } from '$lib/terminal/storage';
+  import { get, onWipe } from '$lib/terminal/storage';
   import { loadConfig } from '$lib/terminal/config';
   import { apply, setSignature, signature } from '$lib/terminal/signature';
+  import { sending } from '$lib/terminal/sending.svelte';
+  import { screenOn } from '$lib/terminal/screen-on.svelte';
+  import { distressFoot } from '$lib/terminal/distress-foot';
   // Every terminal page hears a wipe or a burn in another tab, or one it slept through in the
   // back-forward cache, and lets go of tonight as the wiping page did [invariant 5].
   import '$lib/terminal/wiped-elsewhere';
@@ -25,6 +28,53 @@
   let sig = $state<'low' | 'document'>('document');
   /** Minutes, for the notice line's age: an hour old, it dims, and stays where it was. */
   let nowS = $state(Math.floor(Date.now() / 1000));
+
+  /**
+   * Distress at the foot of every screen but Status and Distress itself [`distress-foot.ts`].
+   *
+   * From the address, so it is in the prerendered page; shown only on a device with an operator, by
+   * the script inside it before the bundle and by `reveal` after.
+   */
+  const footed = $derived(distressFoot(page.url.pathname));
+  /** Somebody is on this device: the same test as the script that shows the strip early. */
+  const someone = (): boolean => !!get('accruing', 'secret');
+  let operatorHere = $state(someone());
+  /*
+   * Read again on every screen, so a profile made on Setup, or a burn, shows on the next one.
+   * `page.url` is read only to make this run when the screen changes.
+   */
+  $effect(() => {
+    void page.url.pathname;
+    operatorHere = someone();
+  });
+  /*
+   * And, while nobody is on this device, once a second: a profile made on the screen somebody is
+   * standing on (Setup, or joining a team, where they wait to be let in) shows Distress there, not
+   * only on the next screen. Stops the moment somebody is.
+   */
+  $effect(() => {
+    if (!footed || operatorHere) return;
+    const looking = setInterval(() => (operatorHere = someone()), 1000);
+    return () => clearInterval(looking);
+  });
+
+  /**
+   * Shows or hides the strip by its `hidden` attribute, and nothing else.
+   *
+   * The strip's markup is static, so hydration claims it whole and never undoes what the early
+   * script did; this keeps it right afterwards, and on a screen reached without a reload.
+   */
+  function reveal(node: HTMLElement, on: boolean) {
+    node.hidden = !on;
+    return { update: (next: boolean) => void (node.hidden = !next) };
+  }
+
+  /*
+   * The screen kept on while this phone is sending a Distress, on whichever screen it is: the
+   * retrying is timers in this page, and an iPhone locks itself after 30 seconds by default, which
+   * stops them. Let go the moment the sending stops, for whatever reason [`screen-on.svelte.ts`].
+   */
+  $effect(() => screenOn.keep('distress', sending.distress));
 
   /**
    * Marks the terminal as interactive.
@@ -61,10 +111,13 @@
      */
     if (get('wipeable', 'signon') !== null && loadConfig() !== null) overdue.start();
     const ticking = setInterval(() => (nowS = Math.floor(Date.now() / 1000)), 60_000);
+    // A burn takes the operator with it: the strip goes with them, on this screen and not the next.
+    const unWipe = onWipe(() => (operatorHere = someone()));
     document.documentElement.dataset.hydrated = 'true';
     return () => {
       saving.stop();
       clearInterval(ticking);
+      unWipe();
     };
   });
 </script>
@@ -78,6 +131,23 @@
 </svelte:head>
 
 <div class="terminal">
+  <!--
+    Distress, first in the document and on every screen but Status and Distress itself, in a strip
+    along the foot that nothing covers [`distress-foot.ts`]. The same place on every screen, so a
+    hand finds it without looking for it.
+
+    Prerendered hidden. The script `hooks.server.ts` puts inside it shows it as it is parsed, before
+    the bundle, on a device with an operator; `reveal` keeps it right after that. Static markup
+    matched to `Action`'s own link, so it is a working link before anything has run. It only opens
+    the Distress screen: sending there is still a hold [invariant 3].
+  -->
+  {#if footed}
+    <section id="distress-early" class="distress-foot" aria-label="Distress" data-distress-foot hidden use:reveal={operatorHere}>
+      <a class="nc-act" data-act data-tone="alarm" href="/terminal/distress/">
+        <span class="nc-act-label">Distress</span>
+      </a>
+    </section>
+  {/if}
   <!--
     A first automated accessibility pass (axe-core) against this app, run this session,
     found every screen's content sitting outside any landmark region — nothing here was ever
@@ -112,12 +182,12 @@
     <button
       class="signature"
       data-signature-toggle
-      aria-label={sig === 'low' ? 'Switch to document mode' : 'Switch to low signature'}
+      aria-label={sig === 'low' ? 'Switch to the day screen (brighter)' : 'Switch to the night screen (dim amber)'}
       onclick={() => {
         sig = sig === 'low' ? 'document' : 'low';
         setSignature(sig);
       }}
-    >{sig === 'low' ? 'Document' : 'Low signature'}</button>
+    >{sig === 'low' ? 'Day screen' : 'Night screen'}</button>
 
     <!--
       What the watch told everybody out, on every screen but Status, which shows it whole. Fixed in
@@ -179,6 +249,40 @@
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--t-muted);
+  }
+
+  /*
+   * Distress along the foot, over everything, as on the landing page [com.md §4]. As wide as the
+   * screen's column, so a laptop's Watch screen does not get a red bar from edge to edge.
+   */
+  .distress-foot {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 30;
+    height: 4.1rem;
+    padding: 0.3rem 0.75rem;
+    background: var(--t-ground);
+    border-top: 1px solid var(--t-line-strong);
+  }
+  .distress-foot .nc-act {
+    max-width: 27.8rem;
+    min-height: 100%;
+    margin-inline: auto;
+  }
+  /*
+   * With the strip showing, what was at the foot sits above it: the signature toggle, the watch's
+   * line, and the clearance every screen keeps under its last control. `--distress-foot` is for a
+   * screen with something fixed of its own to clear it by. `:has()`, as on the landing page, so it
+   * holds from the first paint, before anything has run.
+   */
+  .terminal:has(.distress-foot:not([hidden])) {
+    --distress-foot: 4.1rem;
+    padding-block-end: calc(4rem + var(--distress-foot));
+  }
+  .terminal:has(.distress-foot:not([hidden])) .signature,
+  .terminal:has(.distress-foot:not([hidden])) .watch-notice {
+    inset-block-end: calc(var(--distress-foot) + 0.5rem);
   }
 
   .terminal {
