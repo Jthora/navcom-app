@@ -307,6 +307,16 @@ export const CAPABILITIES: Capability[] = [
     requires: ['identity']
   },
   {
+    name: 'Joining a private team',
+    screen: 'terminal/join/',
+    // One link or QR code from whoever holds the team's watch (an internal mission). Its join controls
+    // are made from what the link carries, which is in the fragment and never in the page: opened
+    // with none, as here, the screen says the link is missing and points back to NavCom.
+    claims: ['Join your team'],
+    control: '[data-join-bad] a[href="/terminal/"]',
+    requires: []
+  },
+  {
     name: 'Being on call',
     screen: 'terminal/on-call/',
     // Somebody agreeing to be interrupted is told when, before the button (2026-11-01).
