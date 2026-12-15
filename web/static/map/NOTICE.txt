@@ -16,8 +16,9 @@ Street tiles  /tiles/<area>-20261103.pmtiles
   Protomaps basemaps: https://github.com/protomaps/basemaps (BSD-3-Clause)
 
 Fonts  /map/fonts/
-  Noto Sans Regular, Medium and Italic, as glyph ranges 0-255, 256-511 and 8192-8447,
-  from https://github.com/protomaps/basemaps-assets
+  Noto Sans Regular, Medium and Italic, as glyph ranges 0-255, 256-511, 512-767, 1024-1279 and
+  8192-8447, from https://github.com/protomaps/basemaps-assets (512-767 and 1024-1279, for
+  Latin Extended-B and Cyrillic, read there 2026-12-15)
   Copyright 2022 The Noto Project Authors, under the SIL Open Font License 1.1: fonts/OFL.txt
 
 Sprites  /map/sprites/v4/
