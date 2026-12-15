@@ -19,7 +19,9 @@
   const p = $derived(precision());
   const shares = $derived(p === 'coarse' || p === 'exact');
   /** What it runs at once on, which a debug build's test gap can shorten; otherwise the sign-on's interval. */
-  const minutes = $derived(s?.running && s.cadenceMin ? s.cadenceMin : cadenceMinutes(operator.session?.routineInterval));
+  const minutes = $derived(
+    s?.running && s.cadenceMin ? s.cadenceMin : s?.testMinutes ? s.testMinutes : cadenceMinutes(operator.session?.routineInterval)
+  );
   const every = $derived(minutes % 60 === 0 ? (minutes === 60 ? 'every hour' : `every ${minutes / 60} hours`) : minutes === 1 ? 'every minute' : `every ${minutes} minutes`);
   /** A watch held on phones or laptops: a box shows no fix on any screen, so there is nothing to share with. */
   const held = $derived(operator.session !== null && (loadConfig()?.holders.length ?? 0) > 0);
