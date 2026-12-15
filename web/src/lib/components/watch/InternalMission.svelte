@@ -9,7 +9,7 @@
    */
   import { onMount } from 'svelte';
   import encodeQR from '@paulmillr/qr';
-  import { joinCode, openHandOff, type HandOff } from '@navcom/core';
+  import { joinCode, joinCodeSpoken, openHandOff, type HandOff } from '@navcom/core';
   import { Why } from '$lib/components/panel';
   import { board } from '$lib/terminal/board.svelte';
   import { loadIdentity } from '$lib/terminal/identity';
@@ -19,10 +19,8 @@
     addMember,
     closeMission,
     deletedAt,
-    exportForHolder,
     forgetMission,
     heldMissions,
-    importFromHolder,
     MissionError,
     openMission,
     purgeExpired,
@@ -33,6 +31,7 @@
   import { fixState, lastKnownOf, type LastKnown } from '$lib/terminal/internal/last-known';
   import { raiseHandOff, raiseText } from '$lib/terminal/internal/raise';
   import { spotsHeard } from '$lib/terminal/internal/watch-side';
+  import { handOverText, takeOver } from '$lib/terminal/internal/handover';
 
   let { relays, holders, holderName }: { relays: string[]; holders: string[]; holderName: string } = $props();
 
@@ -109,7 +108,7 @@
   function importIt() {
     error = null;
     try {
-      importFromHolder(fromHolder);
+      takeOver(fromHolder);
       fromHolder = '';
       refresh();
     } catch (e) {
@@ -157,6 +156,15 @@
     if (!mission) return;
     letIn(mission.id, e.pubkey, holderName || 'a holder');
     night.note(`Let in ${e.callsign}`);
+    refresh();
+  }
+  /** Not the person who read the numbers: their link is closed at once, and nothing of theirs is kept. */
+  let closedFor = $state<string | null>(null);
+  function notThem(e: RosterEntry) {
+    if (!mission) return;
+    removeMember(mission.id, e.pubkey);
+    night.note(`Turned away a key at the door as ${e.callsign}`);
+    closedFor = e.callsign;
     refresh();
   }
   let confirmRemove = $state<string | null>(null);
@@ -274,7 +282,7 @@
     </Why>
     {#if error}<p class="error">{error}</p>{/if}
     <button onclick={start} disabled={!label.trim()} data-im-start>Start the private team</button>
-    <Why summary="From the other person on watch">
+    <Why summary="Taking over from the other person on watch">
       <label for="im-import">What they copied for you</label>
       <textarea id="im-import" bind:value={fromHolder} rows="2" spellcheck="false"></textarea>
       <button onclick={importIt} disabled={!fromHolder.trim()}>Add it</button>
@@ -311,11 +319,18 @@
       {@const r = recordOf(e.pubkey)}
       {@const d = due(r, mission)}
       {@const fs = r ? fixState(r, nowS, mission.cadence * 60) : 'unknown'}
+      {@const door = joinCode(mission.id, e.pubkey)}
       <div class="member" data-im-member>
-        <p><strong>{e.callsign}</strong> · code <span class="code">{joinCode(mission.id, e.pubkey)}</span></p>
         {#if e.mark === 'waiting'}
-          <p data-im-waiting>Waiting to be let in. Ask them to read you their code, and check it matches.</p>
-          <button onclick={() => admit(e)} data-im-let-in>Let in</button>
+          <p data-im-waiting><strong>{e.callsign} is at the door</strong> · code <span class="code" aria-label={joinCodeSpoken(door)}>{door}</span></p>
+          <p>Let {e.callsign} in only if {e.callsign} read you these same numbers just now.</p>
+          <button onclick={() => admit(e)} data-im-let-in>Let {e.callsign} in</button>
+          <button onclick={() => notThem(e)} data-im-not-them>Not them</button>
+        {:else}
+          <p><strong>{e.callsign}</strong>{#if e.admittedBy} · let in by {e.admittedBy}{/if}</p>
+        {/if}
+        {#if !r || r.viaHandover}
+          <p data-im-not-heard><strong>Not heard on this laptop</strong> · {r?.checkedInAt != null ? `last check-in ${timeOf(r.checkedInAt)}, from the handover` : 'ask the last holder'}</p>
         {/if}
         <p>
           Last check-in: {r?.checkedInAt != null ? `${ago(nowS - r.checkedInAt)} ago, at ${timeOf(r.checkedInAt)}` : 'none yet'}
@@ -369,12 +384,17 @@
       <p class="note">Kept only while this screen is open, for twelve hours at most.</p>
     {/if}
 
+    {#if closedFor}
+      <p data-im-closed-link>{closedFor}'s link is closed. Make a new one if it was really {closedFor}.</p>
+    {/if}
+
     {#if marked.length > 0}
       <h3>Heard, not on the team</h3>
       <ul class="plain" data-im-marked>
         {#each marked as e (e.pubkey)}
           <li>
             {e.callsign} · code <span class="code">{joinCode(mission.id, e.pubkey)}</span> · {MARK_WORDS[e.mark!]}
+            {#if e.mark === 'removed'}<span class="note">(link closed)</span>{/if}
             <button onclick={() => admit(e)}>Let in anyway</button>
           </li>
         {/each}
@@ -391,13 +411,14 @@
     {/if}
     {#if error}<p class="error">{error}</p>{/if}
 
-    <Why summary="For the other person on watch">
-      <p>They need this watch's key already. Then this adds the team to their device.</p>
+    <Why summary="Handing over to the other person on watch">
+      <p>They need this watch's key already. This copies the team, who was let in, and everyone's last check-in to their laptop.</p>
+      <p>Handing over? Keep holding until the next holder's board shows everyone out.</p>
       {#if exported}
         <textarea readonly rows="3" spellcheck="false">{exported}</textarea>
         <button onclick={() => exported && copy('export', exported)}>{copied === 'export' ? 'Copied' : 'Copy it'}</button>
       {:else}
-        <button onclick={() => mission && (exported = exportForHolder(mission.id))}>Show it</button>
+        <button onclick={() => mission && (exported = handOverText(mission.id))}>Show it</button>
       {/if}
     </Why>
 
@@ -449,6 +470,8 @@
   }
   .code {
     font-family: ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 1.3em;
   }
   .plain {
     padding-left: 1.1em;

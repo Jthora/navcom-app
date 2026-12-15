@@ -34,6 +34,8 @@ export interface LastKnown {
   stoppedSharingAt: number | null;
   /** The last time anything from them was heard. */
   heardAt: number;
+  /** True while this record came from another holder's laptop at handover and nothing was heard here since. */
+  viaHandover?: boolean;
 }
 
 /** A signal's type, as the board read it: `on-station`, `routine`, `position`, a `distress`, and the rest. */
@@ -92,7 +94,7 @@ export function noteHeard(
   const records = lastKnownOf(missionId);
   const was = records.find((r) => r.member === member);
   const next: LastKnown = was
-    ? { ...was, callsign, heardAt: Math.max(was.heardAt, said) }
+    ? { ...was, callsign, heardAt: Math.max(was.heardAt, said), viaHandover: false }
     : { member, callsign, checkedInAt: null, fix: null, fixAt: null, stoppedSharingAt: null, heardAt: said };
 
   if (type === 'routine' || type === 'on-station') {
@@ -130,4 +132,16 @@ export function forgetLastKnown(missionId: string, member?: string): void {
 export function fixState(record: Pick<LastKnown, 'fix' | 'fixAt'>, now: number, intervalSeconds: number): 'unknown' | 'fresh' | 'stale' {
   if (!record.fix || record.fixAt === null) return 'unknown';
   return now - record.fixAt > intervalSeconds ? 'stale' : 'fresh';
+}
+
+/** Folds another holder's records in at handover: the newer of each kept, marked as from the handover. */
+export function mergeLastKnown(missionId: string, theirs: LastKnown[]): void {
+  const mine = lastKnownOf(missionId);
+  const byKey = new Map(mine.map((r) => [r.member, r]));
+  for (const t of theirs) {
+    if (!t || typeof t.member !== 'string') continue;
+    const m = byKey.get(t.member);
+    if (!m || t.heardAt > m.heardAt) byKey.set(t.member, { ...t, fix: t.fix && isValidPosition(t.fix) ? clean(t.fix) : null, viaHandover: true });
+  }
+  keep(missionId, [...byKey.values()]);
 }

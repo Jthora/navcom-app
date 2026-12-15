@@ -202,3 +202,21 @@ describe('nothing publishes around the pool', () => {
     expect(offenders, 'something can publish without the send guard').toEqual([]);
   });
 });
+
+describe('the Map link while a private team is open', () => {
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>).localStorage;
+  });
+
+  it('goes to this app’s own map, never to another server', async () => {
+    vi.resetModules();
+    installStorage();
+    const storage = await import('../storage');
+    const { mapLink } = await import('../fix');
+    const p = { lat: 10.5, lon: 20.5, precision_m: 500 };
+    expect(mapLink(p)).toContain('openstreetmap.org');
+    expect(mapLink(p)).toContain('#map=15/');
+    storage.set('wipeable', 'internal_joined', { id: 'ab'.repeat(16), visibility: 'internal' });
+    expect(mapLink(p)).toBe('/terminal/map/');
+  });
+});

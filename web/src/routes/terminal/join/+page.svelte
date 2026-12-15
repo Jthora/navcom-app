@@ -17,13 +17,13 @@
    */
   import { onMount } from 'svelte';
   import { replaceState } from '$app/navigation';
-  import { joinCode, JoinLinkError, parseJoinLink, type JoinLink } from '@navcom/core';
+  import { joinCode, joinCodeSpoken, JoinLinkError, parseJoinLink, type JoinLink } from '@navcom/core';
   import { createIdentity, loadIdentity, setCallsign } from '$lib/terminal/identity';
   import { askToKeep } from '$lib/terminal/persist';
   import { ConfigError, loadConfig, saveConfig } from '$lib/terminal/config';
   import { setPrecision } from '$lib/terminal/position.svelte';
   import { operator } from '$lib/terminal/session.svelte';
-  import { keepJoined } from '$lib/terminal/internal/mission';
+  import { joinedMission, keepJoined } from '$lib/terminal/internal/mission';
 
   let link = $state<JoinLink | null>(null);
   let step = $state<'reading' | 'bad' | 'ask' | 'joining' | 'done' | 'not-now'>('reading');
@@ -33,6 +33,10 @@
   let otherWatch = $state(false);
   let code = $state('');
   let nextBy = $state('');
+  /** Who the member reads the numbers to: the people on watch, by the names the link gave. */
+  let admitters = $state('');
+  let since = $state(0);
+  let nowS = $state(Math.floor(Date.now() / 1000));
 
   /** A name to start from, so joining needs no typing at all. Changeable before Join. */
   const NAMES = ['Kite', 'Wren', 'Heron', 'Lark', 'Swift', 'Tern', 'Finch', 'Plover', 'Linnet', 'Merlin', 'Robin', 'Sparrow'];
@@ -53,24 +57,35 @@
         history.replaceState(history.state, '', location.pathname);
       }
     }
+    const tick = setInterval(() => (nowS = Math.floor(Date.now() / 1000)), 30_000);
+    // Opened again with no link, after joining: back to the same numbers, which nothing else shows twice.
+    const joined = joinedMission();
+    const me = loadIdentity();
+    if (!text && joined && me) {
+      code = joinCode(joined.id, me.pubkey);
+      admitters = list(joined.holderNames);
+      since = joined.joinedAt;
+      step = 'done';
+      return () => clearInterval(tick);
+    }
     try {
       link = parseJoinLink(text);
     } catch (e) {
       problem = e instanceof JoinLinkError ? e.message : 'That link could not be read. Ask for a new one.';
       step = 'bad';
-      return;
+      return () => clearInterval(tick);
     }
     if (link.usableUntil < Date.now() / 1000) {
       problem = `This link stopped working on ${day(link.usableUntil)}. Ask for a new one.`;
       step = 'bad';
-      return;
+      return () => clearInterval(tick);
     }
-    const me = loadIdentity();
     named = !!me?.callsign;
     name = me?.callsign ?? suggestion();
     const saved = loadConfig();
     otherWatch = !!saved && saved.pubkey !== link.pubkey;
     step = 'ask';
+    return () => clearInterval(tick);
   });
 
   async function join(share: 'coarse' | 'exact' | 'off') {
@@ -96,6 +111,8 @@
       const hours = Math.min(Math.max((link.ends - now) / 3600, 1), 30 * 24);
       await operator.signOn('with the team', hours, link.cadence, null);
       code = joinCode(link.mission, me.pubkey);
+      admitters = list(link.holderNames);
+      since = now;
       nextBy = time(now + link.cadence * 60);
       step = 'done';
     } catch (e) {
@@ -174,9 +191,15 @@
   </section>
 {:else if step === 'done'}
   <section data-join-done>
-    <p><strong>You're on.</strong> Next check-in by {nextBy}. Open NavCom and tap <strong>Check in</strong>.</p>
-    <p>Read this code to whoever invited you, so they can let you in:</p>
-    <p class="code" data-join-code>{code}</p>
+    <h2>Almost in</h2>
+    <p>Read these numbers to {admitters || 'the person who invited you'}:</p>
+    <p class="code" data-join-code aria-label={joinCodeSpoken(code)}>{code}</p>
+    <p>They see the same numbers on their screen. When they match, they let you in.</p>
+    <p class="note">Not with them? Call them and read the numbers. Never send the link to anyone.</p>
+    <p data-join-waiting><strong>Waiting for {admitters || 'them'}</strong> · {Math.max(0, Math.round((nowS - since) / 60))} min so far · keep NavCom open</p>
+    {#if nextBy}
+      <p>Meanwhile you're signed on. Next check-in by {nextBy}: open NavCom and tap <strong>Check in</strong>.</p>
+    {/if}
     {#if operator.error}
       <p class="note">The watch hasn't heard you yet: {operator.error} Your next check-in will try again.</p>
     {/if}
@@ -193,7 +216,8 @@
   }
   .code {
     font-family: ui-monospace, monospace;
-    font-size: 1.6em;
+    font-variant-numeric: tabular-nums;
+    font-size: 2.2rem;
     letter-spacing: 0.08em;
   }
   button {

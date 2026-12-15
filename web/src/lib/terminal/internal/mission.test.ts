@@ -348,3 +348,38 @@ describe('spot reports on the watch', () => {
     expect([...store.values()].join('')).not.toContain('road closed');
   });
 });
+
+describe('turning somebody away at the door', () => {
+  it('closes their link: whoever uses it next is shown, marked, and not at the door', () => {
+    const mission = start();
+    const a = member(mission.id);
+    const stranger = publicKeyOf(newSecretKey());
+    signOn(stranger, a.proof, NOW + 60);
+    roster.removeMember(mission.id, stranger);
+    signOn(a.pubkey, a.proof, NOW + 120);
+    expect(roster.rosterOf(mission.id).find((e) => e.pubkey === a.pubkey)?.mark).toBe('link-used');
+  });
+});
+
+describe('a change of shift', () => {
+  it('carries the roster and the latest check-ins across, sealed, marked as from the handover', async () => {
+    const handover = await import('./handover');
+    const mission = start();
+    const a = member(mission.id);
+    signOn(a.pubkey, a.proof, NOW);
+    roster.letIn(mission.id, a.pubkey, 'Heron');
+    side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 60, { lat: -40.1, lon: -130.4, precision_m: 500 });
+    const text = handover.handOverText(mission.id);
+    expect(text).not.toContain(LABEL);
+    expect(text).not.toContain('Kite');
+    // The incoming laptop: same watch key, its own identity, nothing heard yet.
+    store.clear();
+    storage.set('accruing', 'secret', secretToHex(newSecretKey()));
+    storage.set('accruing', 'watch_secret', secretToHex(watchSecret));
+    const theirs = handover.takeOver(text);
+    expect(roster.onTeam(theirs.id, a.pubkey)).toBe(true);
+    expect(lastKnown.lastKnownOf(theirs.id)[0]).toMatchObject({ checkedInAt: NOW + 60, viaHandover: true });
+    side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 3600, null);
+    expect(lastKnown.lastKnownOf(theirs.id)[0]).toMatchObject({ checkedInAt: NOW + 3600, viaHandover: false });
+  });
+});

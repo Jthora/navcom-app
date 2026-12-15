@@ -41,7 +41,8 @@ describe('a row on the watch’s board', () => {
   it('pins a shared fix with how precise and how old it is', () => {
     const pin = floorPin(entry({ position: { lat: 40.7505, lon: -73.9934, precision_m: 500 }, position_at: NOW - 180 }), NOW);
     expect(pin?.label).toBe('Map · within 500 m · 3 min ago');
-    expect(pin?.href).toBe('https://www.openstreetmap.org/?mlat=40.7505&mlon=-73.9934#map=17/40.7505/-73.9934');
+    // A 500 m cell, so not at street level, where a pin reads as a doorway (the UX review's P0-9, 2026-12).
+    expect(pin?.href).toBe('https://www.openstreetmap.org/?mlat=40.7505&mlon=-73.9934#map=15/40.7505/-73.9934');
   });
 });
 

@@ -99,8 +99,8 @@ export function admit(mission: HeldMission, from: string, callsign: string, join
   const was = entries.find((e) => e.pubkey === from);
   const verdict = checkJoinProof(mission.watch, join, mission.id, at);
   const print = verdict === 'ok' || verdict === 'expired' ? tokenPrint((join as JoinProof).token) : null;
-  const usedByOther =
-    print !== null && entries.some((e) => e.pubkey !== from && e.print === print && (e.mark === null || e.mark === 'waiting'));
+  // Used once is used: by a key let in, at the door, or turned away (which closes the link).
+  const usedByOther = print !== null && entries.some((e) => e.pubkey !== from && e.print === print);
 
   let mark: Mark | null;
   if (was?.mark === 'removed') mark = 'removed';
@@ -163,4 +163,19 @@ export function removeMember(missionId: string, pubkey: string): void {
 /** Whether a join link made here has been used, and by whom: the key at the door or let in with its print. */
 export function usedBy(missionId: string, print: string): RosterEntry | null {
   return (all()[missionId] ?? []).find((e) => e.print === print && (e.mark === null || e.mark === 'waiting')) ?? null;
+}
+
+/** Rank of a mark when two laptops disagree: a removal stands, then let in, then at the door, then the rest. */
+const RANK = (m: Mark | null): number => (m === 'removed' ? 3 : m === null ? 2 : m === 'waiting' ? 1 : 0);
+
+/** Folds another holder's roster into this one at handover: each key once, the stronger state kept. */
+export function mergeRoster(missionId: string, theirs: RosterEntry[]): void {
+  const mine = all()[missionId] ?? [];
+  const byKey = new Map(mine.map((e) => [e.pubkey, e]));
+  for (const t of theirs) {
+    if (!t || typeof t.pubkey !== 'string') continue;
+    const m = byKey.get(t.pubkey);
+    byKey.set(t.pubkey, !m || RANK(t.mark) > RANK(m.mark) ? { ...t, lastSignOn: Math.max(t.lastSignOn, m?.lastSignOn ?? 0) } : m);
+  }
+  save(missionId, [...byKey.values()]);
 }

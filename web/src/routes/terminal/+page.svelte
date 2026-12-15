@@ -33,7 +33,7 @@
   import { hostOf } from '$lib/terminal/heard-copy';
   import { forgetJoined, joinedMission, type JoinedMission } from '$lib/terminal/internal/mission';
   import { flushSpots, sendSpot, spotOf, spotsWaiting } from '$lib/terminal/internal/spot';
-  import { SPOT_TAGS, type SpotTag } from '@navcom/core';
+  import { SPOT_TAGS, joinCode, joinCodeSpoken, type SpotTag } from '@navcom/core';
 
   const s = $derived(watch.state);
   /**
@@ -957,6 +957,10 @@
   <section class="act" data-internal-team>
     <h2>Your team</h2>
     <p>You're on a private team. While you are, nothing about you is posted publicly.</p>
+    {#if identity}
+      {@const doorCode = joinCode(team.id, identity.pubkey)}
+      <p>Your numbers for the door: <a href="/terminal/join/" class="door-code" aria-label={joinCodeSpoken(doorCode)} data-door-code>{doorCode}</a></p>
+    {/if}
     <p class="note">Check in every {team.cadence} minutes until {new Date(team.ends * 1000).toLocaleDateString([], { day: 'numeric', month: 'long' })}.</p>
     {#if session}
       <Why summary="Send a spot report">
