@@ -42,7 +42,7 @@
  *   and the liaison's name, the area reference and the map reference, each or `null`.
  */
 
-import { finalizeEvent, getEventHash, verifyEvent } from 'nostr-tools/pure';
+import { finalizeEvent, getEventHash, getPublicKey as getPublicKeyHex, verifyEvent } from 'nostr-tools/pure';
 import { hkdf } from '@noble/hashes/hkdf';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, hexToBytes, randomBytes, utf8ToBytes } from '@noble/hashes/utils';
@@ -362,3 +362,56 @@ export function parseJoinLink(text: string): JoinLink {
 
 /** What the member's sign-on carries for this link. */
 export const proofOf = (link: JoinLink): JoinProof => ({ mission: link.mission, token: link.token, proof: link.proof, usableUntil: link.usableUntil });
+
+/**
+ * The short code a member reads aloud to whoever lets them in, and that the watch (or HQ) shows beside
+ * them: the same eight characters on both sides, so the person admitting knows the key at the door is
+ * the person in front of them or on the call. Normative, so any other system shows the same code:
+ * the first four bytes of SHA-256 over the UTF-8 of `navcom-join-code-v1:<mission>:<member key>`, as
+ * lower-case hex, split in two by a space.
+ */
+export function joinCode(mission: string, member: string): string {
+  const hex = bytesToHex(sha256(utf8ToBytes(`navcom-join-code-v1:${mission}:${member.toLowerCase()}`))).slice(0, 8);
+  return `${hex.slice(0, 4)} ${hex.slice(4)}`;
+}
+
+/**
+ * The never-published event an admission's signature is over: kind {@link KIND_JOIN_SIGNATURE},
+ * `pubkey` the admitting key, `created_at` 0, no tags, `content` the JSON array
+ * `"navcom-join-admit-v1"`, the watch's address, the mission id, the member's key.
+ */
+export function admissionEvent(admitter: string, watch: string, mission: string, member: string) {
+  return {
+    kind: KIND_JOIN_SIGNATURE,
+    pubkey: admitter.toLowerCase(),
+    created_at: 0,
+    tags: [] as string[][],
+    content: JSON.stringify(['navcom-join-admit-v1', watch.toLowerCase(), mission, member.toLowerCase()])
+  };
+}
+
+const ADMIT = 'navcom-admit:1:';
+
+/**
+ * A letting-in, made by the key a mission names as able to admit (HQ's): `navcom-admit:1:<mission>:<member>:<admitter>:<signature>`.
+ * It carries no name and no place, so it can be handed to a holder any way at all.
+ */
+export function makeAdmission(admitterSecret: Uint8Array, watch: string, mission: string, member: string): string {
+  if (!HEX32.test(mission) || !isPubkey(member.toLowerCase()) || !isPubkey(watch.toLowerCase())) throw new JoinLinkError('That admission names no mission or no member.');
+  const signed = finalizeEvent(admissionEvent(getPublicKeyHex(admitterSecret), watch, mission, member), admitterSecret);
+  return `${ADMIT}${mission}:${member.toLowerCase()}:${signed.pubkey}:${signed.sig}`;
+}
+
+/** The member an admission lets in, if it is for this watch and mission and signed by this admitter; else null. */
+export function readAdmission(text: string, watch: string, mission: string, admitter: string): string | null {
+  const t = text.trim();
+  if (!t.startsWith(ADMIT)) return null;
+  const [m, member, by, sig] = t.slice(ADMIT.length).split(':');
+  if (m !== mission || !member || !isPubkey(member) || by !== admitter.toLowerCase() || !sig || !SIG_HEX.test(sig)) return null;
+  try {
+    const event = admissionEvent(by, watch, mission, member);
+    return verifyEvent({ ...event, id: getEventHash(event), sig }) ? member : null;
+  } catch {
+    return null;
+  }
+}

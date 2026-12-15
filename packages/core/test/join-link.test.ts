@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex } from '@noble/hashes/utils';
 import {
   JoinLinkError,
   KIND_JOIN_SIGNATURE,
   checkJoinProof,
+  joinCode,
   joinLink,
   joinTokenEvent,
+  makeAdmission,
+  readAdmission,
   looksLikeJoinLink,
   looksLikeWatchCode,
   makeHandOff,
@@ -190,5 +195,35 @@ describe('a hand-off to the liaison', () => {
     const other = getPublicKey(generateSecretKey());
     const parts = text.split(':');
     expect(() => openHandOff([parts[0], parts[1], other, ...parts.slice(3)].join(':'), liaisonSecret)).toThrow();
+  });
+});
+
+describe('letting a member in', () => {
+  const mission = newMissionId();
+  const member = getPublicKey(generateSecretKey());
+  const hqSecret = generateSecretKey();
+  const hq = getPublicKey(hqSecret);
+
+  it('shows the same short code to the member and to whoever lets them in, pinned to its bytes', () => {
+    expect(joinCode(mission, member)).toMatch(/^[0-9a-f]{4} [0-9a-f]{4}$/);
+    expect(joinCode(mission, member.toUpperCase())).toBe(joinCode(mission, member));
+    expect(joinCode(newMissionId(), member)).not.toBe(joinCode(mission, member));
+    expect(joinCode('00'.repeat(16), '11'.repeat(32))).toBe(
+      (() => {
+        const h = bytesToHex(sha256(new TextEncoder().encode(`navcom-join-code-v1:${'00'.repeat(16)}:${'11'.repeat(32)}`))).slice(0, 8);
+        return `${h.slice(0, 4)} ${h.slice(4)}`;
+      })()
+    );
+  });
+
+  it('accepts a letting-in only from the admitting key, for this watch, mission and member', () => {
+    const text = makeAdmission(hqSecret, watch, mission, member);
+    expect(readAdmission(text, watch, mission, hq)).toBe(member);
+    expect(readAdmission(text, watch, newMissionId(), hq)).toBeNull();
+    expect(readAdmission(text, getPublicKey(generateSecretKey()), mission, hq)).toBeNull();
+    expect(readAdmission(text, watch, mission, getPublicKey(generateSecretKey()))).toBeNull();
+    const forged = makeAdmission(generateSecretKey(), watch, mission, member);
+    expect(readAdmission(forged, watch, mission, hq)).toBeNull();
+    expect(readAdmission(text.replace(member, getPublicKey(generateSecretKey())), watch, mission, hq)).toBeNull();
   });
 });

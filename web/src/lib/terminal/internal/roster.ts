@@ -3,7 +3,11 @@
  *
  * **Joining is the sign-on.** A member's sign-on carries the one-time token from their join link with
  * the watch's signature over it [core `join-link.ts`], so any holder that hears it can check it,
- * whether or not that holder made the link. The first key to use a token is on the roster.
+ * whether or not that holder made the link. The first key to use a token is on the roster, **waiting at
+ * the door** until somebody lets them in: a holder's tap once the member has read them their short code
+ * [core `joinCode`], or a letting-in signed by the key the mission names for that (HQ's) [core
+ * `readAdmission`]. The operator's decision, 15 Dec: the link brings them to the door, a person admits.
+ * While they wait, their check-ins show and their latest is kept, as for anybody out on the team's link.
  *
  * **Nobody is hidden.** A sign-on from a key with no token, with a token somebody else already used,
  * with one past its time, or from somebody a holder removed, is kept here **marked**, so the screen
@@ -15,11 +19,14 @@
  * on or off a list. A holder removes somebody by their own tap, and the member leaves by theirs.
  */
 
-import { checkJoinProof, tokenPrint, type JoinProof } from '@navcom/core';
+import { checkJoinProof, readAdmission, tokenPrint, type JoinProof } from '@navcom/core';
 import { clearField, get, set } from '../storage';
 import { FIELDS, type HeldMission } from './mission';
+import { forgetLastKnown } from './last-known';
 
 export type Mark =
+  /** A good link, used first by this key: at the door until somebody lets them in. */
+  | 'waiting'
   /** Signed on to this watch with no join link for this mission. */
   | 'no-link'
   /** Their link was already used by another key. */
@@ -38,12 +45,16 @@ export interface RosterEntry {
   print: string | null;
   joinedAt: number;
   lastSignOn: number;
-  /** Null: on the team. Anything else: heard, shown, and not on it. */
+  /** Null: on the team. `waiting`: at the door. Anything else: heard, shown, and not on it. */
   mark: Mark | null;
+  /** Who let them in, and when: a holder by name, or `HQ`. */
+  admittedBy?: string;
+  admittedAt?: number;
 }
 
 /** What each mark reads as, in plain words. */
 export const MARK_WORDS: Record<Mark, string> = {
+  waiting: 'waiting to be let in',
   'no-link': 'signed on without a join link',
   'link-used': 'used a link somebody else had already used',
   'link-expired': 'used a link after its time ran out',
@@ -69,9 +80,14 @@ export function rosterOf(missionId: string): RosterEntry[] {
   return [...(all()[missionId] ?? [])].sort((a, b) => Number(a.mark !== null) - Number(b.mark !== null) || a.joinedAt - b.joinedAt);
 }
 
-/** Whether this key is on the team: on the roster and unmarked. */
+/** Whether this key is on the team: let in, and not removed. */
 export function onTeam(missionId: string, pubkey: string): boolean {
   return (all()[missionId] ?? []).some((e) => e.pubkey === pubkey && e.mark === null);
+}
+
+/** Whether the watch keeps this key's latest check-in: on the team, or at the door with a good link. */
+export function keptFor(missionId: string, pubkey: string): boolean {
+  return (all()[missionId] ?? []).some((e) => e.pubkey === pubkey && (e.mark === null || e.mark === 'waiting'));
 }
 
 /**
@@ -83,14 +99,15 @@ export function admit(mission: HeldMission, from: string, callsign: string, join
   const was = entries.find((e) => e.pubkey === from);
   const verdict = checkJoinProof(mission.watch, join, mission.id, at);
   const print = verdict === 'ok' || verdict === 'expired' ? tokenPrint((join as JoinProof).token) : null;
-  const usedByOther = print !== null && entries.some((e) => e.pubkey !== from && e.print === print && e.mark === null);
+  const usedByOther =
+    print !== null && entries.some((e) => e.pubkey !== from && e.print === print && (e.mark === null || e.mark === 'waiting'));
 
   let mark: Mark | null;
   if (was?.mark === 'removed') mark = 'removed';
   else if (was?.mark === null) mark = null;
+  else if (was?.mark === 'waiting') mark = 'waiting';
   else if (usedByOther) mark = 'link-used';
-  // Past its time only matters the first time: a member already on the team signs on again with it.
-  else if (verdict === 'ok' || (verdict === 'expired' && was?.print === print && was !== undefined)) mark = null;
+  else if (verdict === 'ok') mark = 'waiting';
   else if (verdict === 'expired') mark = 'link-expired';
   else if (join !== undefined && verdict === 'not-signed') mark = 'link-not-valid';
   else mark = 'no-link';
@@ -101,14 +118,41 @@ export function admit(mission: HeldMission, from: string, callsign: string, join
     print: was?.print ?? print,
     joinedAt: was?.joinedAt ?? at,
     lastSignOn: at,
-    mark
+    mark,
+    ...(was?.admittedBy ? { admittedBy: was.admittedBy, admittedAt: was.admittedAt } : {})
   };
   save(mission.id, [...entries.filter((e) => e.pubkey !== from), entry]);
   return entry;
 }
 
+/**
+ * Lets somebody in: a holder's tap, after the member read them their code, or a letting-in from the
+ * mission's admitting key. Anybody heard can be let in — a member whose link a stranger used first
+ * included — because the person admitting is the check.
+ */
+export function letIn(missionId: string, pubkey: string, by: string, at: number = Math.floor(Date.now() / 1000)): boolean {
+  const entries = all()[missionId] ?? [];
+  if (!entries.some((e) => e.pubkey === pubkey)) return false;
+  save(
+    missionId,
+    entries.map((e) => (e.pubkey === pubkey ? { ...e, mark: null, admittedBy: by.slice(0, 48), admittedAt: at } : e))
+  );
+  return true;
+}
+
+/**
+ * A letting-in from the mission's admitting key, as text handed to a holder. Returns the member let in,
+ * or null if it is not one for this mission, from that key, for somebody this watch has heard.
+ */
+export function letInWith(mission: HeldMission, text: string): string | null {
+  if (!mission.admitter) return null;
+  const member = readAdmission(text, mission.watch, mission.id, mission.admitter);
+  return member && letIn(mission.id, member, 'HQ') ? member : null;
+}
+
 /** A holder's tap: off the team, and nothing more kept of where they were. Their signals still show. */
 export function removeMember(missionId: string, pubkey: string): void {
+  forgetLastKnown(missionId, pubkey);
   const entries = all()[missionId] ?? [];
   save(
     missionId,
@@ -116,7 +160,7 @@ export function removeMember(missionId: string, pubkey: string): void {
   );
 }
 
-/** Whether a join link made here has been used, and by whom: the first unmarked key with its print. */
+/** Whether a join link made here has been used, and by whom: the key at the door or let in with its print. */
 export function usedBy(missionId: string, print: string): RosterEntry | null {
-  return (all()[missionId] ?? []).find((e) => e.print === print && e.mark === null) ?? null;
+  return (all()[missionId] ?? []).find((e) => e.print === print && (e.mark === null || e.mark === 'waiting')) ?? null;
 }

@@ -10,7 +10,7 @@
 
 import type { Position } from '@navcom/core';
 import { openMission, purgeExpired } from './mission';
-import { admit, onTeam } from './roster';
+import { admit, keptFor } from './roster';
 import { noteHeard } from './last-known';
 
 /** A signal's type, as the board read it: `on-station`, `routine`, `position`, a `distress`, and the rest. */
@@ -29,7 +29,7 @@ export function internalHeard(type: Signal, from: string, callsign: string, payl
     const mission = openMission();
     if (!mission) return;
     if (type === 'on-station') admit(mission, from, callsign, payload.join, said);
-    if (onTeam(mission.id, from)) noteHeard(mission.id, from, callsign, type, payload, said, fix);
+    if (keptFor(mission.id, from)) noteHeard(mission.id, from, callsign, type, payload, said, fix);
   } catch (e) {
     console.error('[internal] could not note a signal for the mission:', e);
   }

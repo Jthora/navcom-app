@@ -62,6 +62,8 @@ export interface HeldMission {
   holderNames: string[];
   /** The one person who may give a member's last check-in to the police. */
   liaison?: { name: string; pubkey?: string };
+  /** The key whose signed letting-in admits a member at the door (HQ's), where there is one. */
+  admitter?: string;
   /** Opaque references to the mission's sealed bundles (an area, a map pack). */
   area?: string;
   map?: string;
@@ -133,6 +135,8 @@ export interface StartInput {
   holderNames: string[];
   liaisonName?: string;
   liaisonKey?: string;
+  /** HQ's key, 64 hex, if HQ lets people in. */
+  admitter?: string;
   area?: string;
   map?: string;
 }
@@ -151,6 +155,8 @@ export function startMission(input: StartInput, at: number = now()): HeldMission
   }
   const liaisonKey = input.liaisonKey?.trim().toLowerCase();
   if (liaisonKey && !isPubkey(liaisonKey)) throw new MissionError('The liaison’s key is 64 hexadecimal characters, from their own NavCom.');
+  const admitter = input.admitter?.trim().toLowerCase();
+  if (admitter && !isPubkey(admitter)) throw new MissionError('HQ’s key is 64 hexadecimal characters.');
   const liaisonName = input.liaisonName?.trim();
   if (liaisonName && !withinLimit(liaisonName, CALLSIGN_MAX)) throw new MissionError('Keep the liaison’s name short.');
   const mission: HeldMission = {
@@ -167,6 +173,7 @@ export function startMission(input: StartInput, at: number = now()): HeldMission
     keepDays: input.keepDays ?? 7,
     holderNames: names,
     ...(liaisonName ? { liaison: { name: liaisonName, ...(liaisonKey ? { pubkey: liaisonKey } : {}) } } : {}),
+    ...(admitter ? { admitter } : {}),
     ...(input.area?.trim() ? { area: input.area.trim() } : {}),
     ...(input.map?.trim() ? { map: input.map.trim() } : {}),
     links: []
@@ -176,7 +183,7 @@ export function startMission(input: StartInput, at: number = now()): HeldMission
 }
 
 /** Changes what a held mission says, for links made from now on. Links already made keep what they said. */
-export function updateMission(id: string, change: Partial<Pick<HeldMission, 'holderNames' | 'liaison' | 'area' | 'map' | 'ends'>>): HeldMission {
+export function updateMission(id: string, change: Partial<Pick<HeldMission, 'holderNames' | 'liaison' | 'admitter' | 'area' | 'map' | 'ends'>>): HeldMission {
   const all = heldAll();
   const m = all[id];
   if (!m) throw new MissionError('That mission is not on this device.');

@@ -1,0 +1,338 @@
+/**
+ * An internal mission on the devices holding its watch: the link, the door, the roster, the latest
+ * check-in kept sealed, its deletion, the hand-off, and the label that never leaves. Synthetic data
+ * only: generated keys, example relays, made-up callsigns, and a fix in open ocean.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  joinCode,
+  makeAdmission,
+  newSecretKey,
+  openHandOff,
+  parseJoinLink,
+  proofOf,
+  publicKeyOf,
+  secretToHex,
+  type JoinProof
+} from '@navcom/core';
+
+const LABEL = 'SYNTHETIC-LABEL-7Q';
+const RELAYS = ['wss://relay.example'];
+const NOW = 1_900_000_000;
+const DAY = 86_400;
+
+function installStorage() {
+  const store = new Map<string, string>();
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+    clear: () => store.clear(),
+    get length() {
+      return store.size;
+    },
+    key: (i: number) => [...store.keys()][i] ?? null
+  };
+  return store;
+}
+
+let store: Map<string, string>;
+let m: typeof import('./mission');
+let roster: typeof import('./roster');
+let lastKnown: typeof import('./last-known');
+let side: typeof import('./watch-side');
+let raise: typeof import('./raise');
+let storage: typeof import('../storage');
+
+const holderSecret = newSecretKey();
+const holder = publicKeyOf(holderSecret);
+const watchSecret = newSecretKey();
+const liaisonSecret = newSecretKey();
+const hqSecret = newSecretKey();
+
+beforeEach(async () => {
+  vi.resetModules();
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW * 1000);
+  store = installStorage();
+  storage = await import('../storage');
+  storage.set('accruing', 'secret', secretToHex(holderSecret));
+  storage.set('accruing', 'callsign', 'Heron');
+  storage.set('accruing', 'watch_secret', secretToHex(watchSecret));
+  m = await import('./mission');
+  roster = await import('./roster');
+  lastKnown = await import('./last-known');
+  side = await import('./watch-side');
+  raise = await import('./raise');
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  delete (globalThis as Record<string, unknown>).localStorage;
+});
+
+function start(over: Partial<import('./mission').StartInput> = {}) {
+  return m.startMission(
+    {
+      label: LABEL,
+      ends: NOW + 7 * DAY,
+      holderNames: ['Heron'],
+      liaisonName: 'Plover',
+      liaisonKey: publicKeyOf(liaisonSecret),
+      admitter: publicKeyOf(hqSecret),
+      ...over
+    },
+    NOW
+  );
+}
+
+/** A member: their key, and the proof their sign-on carries from a link made for them. */
+function member(missionId: string) {
+  const secret = newSecretKey();
+  const link = m.addMember(missionId, 'for a friend', { relays: RELAYS, holders: [holder] }, NOW);
+  return { secret, pubkey: publicKeyOf(secret), proof: proofOf(parseJoinLink(link.url)), url: link.url, print: link.print };
+}
+
+const signOn = (from: string, join: JoinProof | undefined, said: number, extra: Record<string, unknown> = {}) =>
+  side.internalHeard('on-station', from, 'Kite', { area: 'with the team', share_position: false, ...(join ? { join } : {}), ...extra }, said, null);
+
+describe('a mission and its links', () => {
+  it('is internal, and the only visibility it has', () => {
+    const mission = start();
+    expect(mission.visibility).toBe('internal');
+    expect(m.internalActive()).toBe(true);
+  });
+
+  it('puts its label in no link, and keeps only a print of each token', () => {
+    const mission = start();
+    const { url, print } = member(mission.id);
+    expect(url).not.toContain(LABEL);
+    expect(parseJoinLink(url).usableUntil).toBe(NOW + 72 * 3600);
+    const held = m.heldMissions()[0]!;
+    expect(held.links.map((l) => l.print)).toEqual([print]);
+    expect(JSON.stringify(held.links)).not.toContain(parseJoinLink(url).token);
+  });
+
+  it('allows one open mission per watch, and none without a watch', () => {
+    start();
+    expect(() => start()).toThrow(/already open/);
+    storage.clearField('accruing', 'watch_secret');
+    expect(() => m.startMission({ label: 'x', ends: NOW + DAY, holderNames: ['Heron'] }, NOW)).toThrow(/watch on this device/);
+  });
+
+  it('goes to the other holder sealed to the watch key, and opens nowhere else', () => {
+    const mission = start();
+    const text = m.exportForHolder(mission.id);
+    expect(text).not.toContain(LABEL);
+    m.forgetMission(mission.id);
+    expect(m.importFromHolder(text).label).toBe(LABEL);
+    storage.set('accruing', 'watch_secret', secretToHex(newSecretKey()));
+    expect(() => m.importFromHolder(text)).toThrow(/another watch/);
+  });
+
+  it('hands the mission key and bundle references to whoever asks by id, and nothing for another id', async () => {
+    const mission = start({ area: 'ab'.repeat(32) });
+    const api = await import('./api');
+    expect(api.getMissionKey(mission.id)).toHaveLength(32);
+    expect(api.getMissionSubkey(mission.id, 'area')).toHaveLength(32);
+    expect(api.getMissionBundle(mission.id)).toEqual({ area: 'ab'.repeat(32), map: null });
+    expect(api.getMissionKey('cd'.repeat(16))).toBeNull();
+    expect(api.currentMissionId()).toBe(mission.id);
+  });
+});
+
+describe('the door and the roster', () => {
+  it('holds a good link at the door until somebody lets them in', () => {
+    const mission = start();
+    const a = member(mission.id);
+    signOn(a.pubkey, a.proof, NOW + 60);
+    expect(roster.rosterOf(mission.id)[0]).toMatchObject({ pubkey: a.pubkey, mark: 'waiting' });
+    expect(roster.onTeam(mission.id, a.pubkey)).toBe(false);
+    expect(roster.letIn(mission.id, a.pubkey, 'Heron')).toBe(true);
+    expect(roster.onTeam(mission.id, a.pubkey)).toBe(true);
+  });
+
+  it('lets in with HQ’s signed word, and with nobody else’s', () => {
+    const mission = start();
+    const a = member(mission.id);
+    signOn(a.pubkey, a.proof, NOW + 60);
+    expect(roster.letInWith(mission, makeAdmission(newSecretKey(), mission.watch, mission.id, a.pubkey))).toBeNull();
+    expect(roster.letInWith(mission, makeAdmission(hqSecret, mission.watch, mission.id, a.pubkey))).toBe(a.pubkey);
+    expect(roster.rosterOf(mission.id)[0]).toMatchObject({ mark: null, admittedBy: 'HQ' });
+  });
+
+  it('uses each link once: a second key with it is shown, and marked', () => {
+    const mission = start();
+    const a = member(mission.id);
+    const stranger = publicKeyOf(newSecretKey());
+    signOn(a.pubkey, a.proof, NOW + 60);
+    signOn(stranger, a.proof, NOW + 120);
+    expect(roster.rosterOf(mission.id).find((e) => e.pubkey === stranger)?.mark).toBe('link-used');
+  });
+
+  it('marks, and never hides, a sign-on with no link, a forged one, or one past its time', () => {
+    const mission = start();
+    const none = publicKeyOf(newSecretKey());
+    signOn(none, undefined, NOW + 60);
+    const forged = member(mission.id);
+    signOn(forged.pubkey, { ...forged.proof, proof: 'ab'.repeat(64) }, NOW + 60);
+    const late = member(mission.id);
+    signOn(late.pubkey, late.proof, late.proof.usableUntil + 1);
+    const marks = Object.fromEntries(roster.rosterOf(mission.id).map((e) => [e.pubkey, e.mark]));
+    expect(marks).toEqual({ [none]: 'no-link', [forged.pubkey]: 'link-not-valid', [late.pubkey]: 'link-expired' });
+  });
+
+  it('keeps somebody let in on the team when they sign on again after their link’s time', () => {
+    const mission = start();
+    const a = member(mission.id);
+    signOn(a.pubkey, a.proof, NOW + 60);
+    roster.letIn(mission.id, a.pubkey, 'Heron');
+    signOn(a.pubkey, a.proof, a.proof.usableUntil + DAY);
+    expect(roster.onTeam(mission.id, a.pubkey)).toBe(true);
+  });
+
+  it('is checked statelessly, so a holder who made no link admits the same way', () => {
+    const mission = start();
+    const a = member(mission.id);
+    m.updateMission(mission.id, {});
+    // Another holder's device: the mission handed over, with none of this device's link prints.
+    const text = m.exportForHolder(mission.id);
+    store.clear();
+    storage.set('accruing', 'secret', secretToHex(newSecretKey()));
+    storage.set('accruing', 'watch_secret', secretToHex(watchSecret));
+    const theirs = m.importFromHolder(text);
+    signOn(a.pubkey, a.proof, NOW + 60);
+    expect(roster.rosterOf(theirs.id)[0]?.mark).toBe('waiting');
+  });
+});
+
+describe('the latest check-in, kept', () => {
+  const fix = { lat: -40.123, lon: -130.456, precision_m: 500 };
+
+  function onTeam() {
+    const mission = start();
+    const a = member(mission.id);
+    signOn(a.pubkey, a.proof, NOW);
+    roster.letIn(mission.id, a.pubkey, 'Heron');
+    return { mission, a };
+  }
+
+  it('keeps one record per member, the newest, sealed so no coordinate is in the stored text', () => {
+    const { mission, a } = onTeam();
+    side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 3600, { ...fix, at: NOW + 3500 });
+    side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 7200, null);
+    const records = lastKnown.lastKnownOf(mission.id);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({ checkedInAt: NOW + 7200, fixAt: NOW + 3500, fix });
+    const raw = [...store.values()].join('');
+    expect(raw).not.toContain('40.123');
+    expect(raw).not.toContain('130.456');
+  });
+
+  it('takes a fix’s own time, never later than the signal it came in', () => {
+    const { mission, a } = onTeam();
+    side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 600, { ...fix, at: NOW + 9999 });
+    expect(lastKnown.lastKnownOf(mission.id)[0]?.fixAt).toBe(NOW + 600);
+  });
+
+  it('marks a fix stale past one check-in interval, and unknown when there is none', () => {
+    const { mission, a } = onTeam();
+    side.internalHeard('position', a.pubkey, 'Kite', {}, NOW, fix);
+    const r = lastKnown.lastKnownOf(mission.id)[0]!;
+    expect(lastKnown.fixState(r, NOW + 3599, 3600)).toBe('fresh');
+    expect(lastKnown.fixState(r, NOW + 3601, 3600)).toBe('stale');
+    expect(lastKnown.fixState({ fix: null, fixAt: null }, NOW, 3600)).toBe('unknown');
+  });
+
+  it('keeps the last fix, marked, once they stop sharing', () => {
+    const { mission, a } = onTeam();
+    side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 60, fix);
+    signOn(a.pubkey, a.proof, NOW + 120, { share_position: false });
+    expect(lastKnown.lastKnownOf(mission.id)[0]).toMatchObject({ fix, stoppedSharingAt: NOW + 120 });
+  });
+
+  it('keeps nothing for a key that is not on the roster, nor for one removed', () => {
+    const { mission, a } = onTeam();
+    const stranger = publicKeyOf(newSecretKey());
+    signOn(stranger, undefined, NOW + 60);
+    side.internalHeard('routine', stranger, 'Rook', {}, NOW + 120, fix);
+    expect(lastKnown.lastKnownOf(mission.id).map((r) => r.member)).toEqual([a.pubkey]);
+    roster.removeMember(mission.id, a.pubkey);
+    side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 180, fix);
+    expect(lastKnown.lastKnownOf(mission.id)).toEqual([]);
+  });
+
+  it('is gone with a panic wipe', async () => {
+    const { mission, a } = onTeam();
+    side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 60, fix);
+    storage.panicWipe();
+    expect(lastKnown.lastKnownOf(mission.id)).toEqual([]);
+    expect(m.heldMissions()).toEqual([]);
+  });
+
+  it('is deleted once the mission has been closed for its keeping, and not before', () => {
+    const { mission, a } = onTeam();
+    side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 60, fix);
+    m.closeMission(mission.id, NOW + DAY);
+    expect(m.internalActive()).toBe(false);
+    expect(m.purgeExpired(NOW + DAY + 7 * DAY - 1)).toBe(0);
+    expect(lastKnown.lastKnownOf(mission.id)).toHaveLength(1);
+    expect(m.purgeExpired(NOW + DAY + 7 * DAY)).toBe(1);
+    expect(lastKnown.lastKnownOf(mission.id)).toEqual([]);
+    expect(roster.rosterOf(mission.id)).toEqual([]);
+    expect([...store.values()].join('')).not.toContain(mission.id);
+  });
+
+  it('stops noting anything once the mission is closed', () => {
+    const { mission, a } = onTeam();
+    m.closeMission(mission.id, NOW + 10);
+    side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 60, fix);
+    expect(lastKnown.lastKnownOf(mission.id)[0]?.fix ?? null).toBeNull();
+  });
+});
+
+describe('Raise', () => {
+  it('prepares words for on-call with every age, and a hand-off only the liaison opens', () => {
+    const mission = start();
+    const a = member(mission.id);
+    signOn(a.pubkey, a.proof, NOW);
+    roster.letIn(mission.id, a.pubkey, 'Heron');
+    side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 60, { lat: -40.1, lon: -130.4, precision_m: 500 });
+    const r = lastKnown.lastKnownOf(mission.id)[0]!;
+    const later = NOW + 3 * 3600;
+    const text = raise.raiseText(mission, r, 'Heron', later);
+    expect(text).toMatch(/Last check-in: .*\(3 h ago\)/);
+    expect(text).toMatch(/within about 500 m/);
+    expect(text).toMatch(/STALE, call first/);
+    expect(text).not.toContain(LABEL);
+    const handOff = raise.raiseHandOff(mission, r, holderSecret, 'Heron', later)!;
+    expect(handOff).not.toContain('Kite');
+    const opened = openHandOff(handOff, liaisonSecret);
+    expect(opened.holder).toBe(holder);
+    expect(opened.handOff).toMatchObject({ visibility: 'liaison', member: { callsign: 'Kite' }, checkedInAt: NOW + 60 });
+    expect(JSON.stringify(opened.handOff)).not.toContain(LABEL);
+  });
+
+  it('is reached by nothing but a person: no module calls it on a timer or from the board', () => {
+    const sources = import.meta.glob(['../**/*.ts', '../../../routes/**/*.svelte', '../../components/**/*.svelte'], {
+      eager: true,
+      query: '?raw',
+      import: 'default'
+    }) as Record<string, string>;
+    const callers = Object.entries(sources)
+      .filter(([path, src]) => !path.includes('.test.') && !/(^|\/)raise\.ts$/.test(path) && /raiseText|raiseHandOff/.test(src))
+      .map(([path]) => path);
+    // Only a screen, behind a button.
+    expect(callers.filter((p) => !p.endsWith('.svelte'))).toEqual([]);
+    for (const [path, src] of Object.entries(sources)) {
+      if (!callers.includes(path)) continue;
+      expect(src, path).not.toMatch(/setInterval\([^)]*raise|setTimeout\([^)]*raise/i);
+    }
+  });
+
+  it('shows the same code at the door as the member’s phone does', () => {
+    const mission = start();
+    const a = member(mission.id);
+    expect(joinCode(mission.id, a.pubkey)).toMatch(/^[0-9a-f]{4} [0-9a-f]{4}$/);
+  });
+});
