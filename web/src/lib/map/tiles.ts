@@ -13,13 +13,16 @@
  * file from navcom.app a range at a time. Their provenance is in `/map/NOTICE.txt`.
  *
  * Kept in a cache of their own, outside the Wipeable tier: a public map of a city, nothing of
- * anybody's, so a panic wipe leaves it [invariant 5], and a burn takes it with every other cache.
+ * anybody's, so a panic wipe leaves it [invariant 5], and a burn takes it with every other cache. A new
+ * release leaves it where it is [`caches.ts`].
  *
  * **A new extract takes a new name.** `vercel.json` serves `/tiles/` as immutable for a year, so a
  * phone that has not saved the streets reads tiles it already fetched from its own cache rather than
  * asking again for each one on a congested cell; a file changed under the same name would never reach
  * it. Each name carries the day it was built, and `map.test.ts` holds the two together.
  */
+import { STREETS_CACHE } from './caches';
+
 export interface StreetArea {
   id: string;
   /** What the person reading the screen calls it. */
@@ -50,7 +53,7 @@ export const STREET_AREAS: readonly StreetArea[] = [
 /** What all of them cover together, said where somebody is outside it. */
 export const STREETS_COVER = 'New York City and the New Jersey side';
 
-const CACHE = 'navcom-streets';
+const CACHE = STREETS_CACHE;
 
 type Point = { lat: number; lon: number };
 

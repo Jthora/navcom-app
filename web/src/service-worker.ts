@@ -39,6 +39,7 @@ import { TERMINAL_ROUTES } from '$lib/terminal/routes';
 import { noticeFor, showPage } from '$lib/terminal/page-notice';
 import { savedPage } from '$lib/terminal/offline-page';
 import { BUILT_COMMIT } from '$lib/built';
+import { KEPT_ACROSS_RELEASES, MAP_CACHE, isMapAsset, isMapEngine } from '$lib/map/caches';
 
 const CACHE = `navcom-terminal-${version}`;
 
@@ -112,15 +113,14 @@ const isLayerData = (f: string) => f.startsWith(`${base}/grid/zsp/`) || f === `$
 /**
  * The live map's streets: its tiles, and the fonts and sprites their labels are drawn with (2026-11-03).
  * Only somebody who opens the map pays for them, so they are never precached: the tiles are saved for
- * the night by the map screen, and the fonts and sprites cached on first use, in the site cache.
+ * the night by the map screen, and the fonts and sprites kept on first use, in the map's own cache.
  */
 const isStreetData = (f: string) => f.startsWith(`${base}/map/`) || f.endsWith('.pmtiles');
-/**
- * The live map's engine and its worker, emitted under their own names: 1.6 MB a phone that never opens
- * the map would otherwise fetch on every install. Kept the first time somebody opens the map instead,
- * so it works with no signal from then on.
+/*
+ * The live map's engine and its worker are emitted under their own names: 1.6 MB a phone that never
+ * opens the map would otherwise fetch on every install. Kept the first time somebody opens the map
+ * instead, so it works with no signal from then on [isMapEngine, $lib/map/caches].
  */
-const isMapEngine = (f: string) => /\/_app\/immutable\/assets\/maplibre-gl(-worker)?\.[^/]+\.mjs$/.test(f);
 
 const SHELL = [
   ...build.filter((f) => !isMapEngine(f)),
@@ -273,15 +273,67 @@ async function carryAreasForward(): Promise<void> {
   }
 }
 
+/**
+ * What this release names that the map draws with: its engine, by the hashed name this build emitted,
+ * and the glyphs and sprites among its static files. Anything else in the map's cache is an older
+ * release's and goes.
+ */
+const MAP_NAMED = new Set([...build, ...files].filter((f) => isMapAsset(f, base)));
+
+/**
+ * Keeps what the map draws with across a release [$lib/map/caches].
+ *
+ * **A deploy used to delete the saved streets, and the engine and glyphs with them.** Activate dropped
+ * every cache but the current two: `navcom-streets` with the extracts an operator saved for the night,
+ * the versioned terminal cache with the engine, and the site cache with the label glyphs. One visit on
+ * hotel wifi after any push to `main`, and the map was the radar alone, and nothing said so
+ * (`worker-keeps.test.ts` ran the old handler and watched all three go).
+ *
+ * So the engine and the glyphs live in a cache of their own that outlives a version, and a phone
+ * coming from a release that kept them in the versioned caches has them carried across first, before
+ * those caches are dropped. Only what this release names is carried or kept: an engine upgrade leaves
+ * no 1.6 MB of the last one behind.
+ */
+async function keepMapAssets(): Promise<void> {
+  try {
+    const kept = await caches.open(MAP_CACHE);
+    for (const name of await caches.keys()) {
+      if (name === MAP_CACHE || KEPT_ACROSS_RELEASES.includes(name)) continue;
+      try {
+        const old = await caches.open(name);
+        for (const request of await old.keys()) {
+          const path = new URL(request.url).pathname;
+          if (!MAP_NAMED.has(path) || (await kept.match(request))) continue;
+          const hit = await old.match(request);
+          if (hit) await kept.put(request, hit);
+        }
+      } catch {
+        // One unreadable old cache must not stop the rest, or the release activating at all.
+      }
+    }
+    for (const request of await kept.keys()) {
+      if (!MAP_NAMED.has(new URL(request.url).pathname)) await kept.delete(request);
+    }
+  } catch {
+    // A full disk or a refused cache: the map asks the network again, which is what it did before.
+  }
+}
+
 sw.addEventListener('activate', (event) => {
   event.waitUntil(
     carryAreasForward()
+      .then(keepMapAssets)
       .then(() => caches.keys())
-      // Both current caches survive; every older one is dropped whole. Dropping the previous
-      // SITE cache IS the public site's invalidation — a new deploy means a new version string
-      // means the next visit refills from the network, with nothing to reason about.
+      // Both current caches survive, with the ones that outlive a release; every older one is dropped
+      // whole. Dropping the previous SITE cache IS the public site's invalidation — a new deploy means
+      // a new version string means the next visit refills from the network, with nothing to reason
+      // about.
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE && k !== SITE).map((k) => caches.delete(k)))
+        Promise.all(
+          keys
+            .filter((k) => k !== CACHE && k !== SITE && !KEPT_ACROSS_RELEASES.includes(k))
+            .map((k) => caches.delete(k))
+        )
       )
       .then(() => sw.clients.claim())
   );
@@ -443,6 +495,24 @@ sw.addEventListener('fetch', (event) => {
   if (url.origin !== location.origin) return;
   if (isNeverCached(url.pathname)) return;
 
+  // What the map draws with: from its own cache once kept, kept the first time it is fetched, and left
+  // there across releases [keepMapAssets].
+  if (isMapAsset(url.pathname, base)) {
+    event.respondWith(
+      caches.open(MAP_CACHE).then((kept) =>
+        kept.match(request).then(
+          (hit) =>
+            hit ??
+            fetch(request).then((response) => {
+              if (response.ok && response.type === 'basic') void kept.put(request, response.clone()).catch(() => undefined);
+              return response;
+            })
+        )
+      )
+    );
+    return;
+  }
+
   /*
    * A public document: served from cache if this build already fetched it, otherwise fetched
    * and kept.
@@ -489,24 +559,6 @@ sw.addEventListener('fetch', (event) => {
           return response;
         })
         .catch(() => caches.match(request).then((hit) => hit ?? offline(request)))
-    );
-    return;
-  }
-
-  // The map's engine: from the cache once kept, and kept the first time it is fetched.
-  if (isMapEngine(url.pathname)) {
-    event.respondWith(
-      caches.match(request).then(
-        (hit) =>
-          hit ??
-          fetch(request).then((response) => {
-            if (response.ok) {
-              const copy = response.clone();
-              void caches.open(CACHE).then((c) => c.put(request, copy));
-            }
-            return response;
-          })
-      )
     );
     return;
   }
