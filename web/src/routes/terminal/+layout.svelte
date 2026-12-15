@@ -47,6 +47,16 @@
     void page.url.pathname;
     operatorHere = someone();
   });
+  /*
+   * And, while nobody is on this device, once a second: a profile made on the screen somebody is
+   * standing on (Setup, or joining a team, where they wait to be let in) shows Distress there, not
+   * only on the next screen. Stops the moment somebody is.
+   */
+  $effect(() => {
+    if (!footed || operatorHere) return;
+    const looking = setInterval(() => (operatorHere = someone()), 1000);
+    return () => clearInterval(looking);
+  });
 
   /**
    * Shows or hides the strip by its `hidden` attribute, and nothing else.

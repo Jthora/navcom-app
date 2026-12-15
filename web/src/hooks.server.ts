@@ -92,7 +92,10 @@ const MARKER = '<!--navcom-bootstrap-->';
  */
 const REVEAL =
   "<script>try{if(JSON.parse(localStorage.getItem('navcom.accruing')).secret)document.getElementById('distress-early').hidden=false}catch(e){}</script>";
-/** The prerendered early copy through its own closing tag: a section on `/`, a div on `/terminal/`. */
+/**
+ * The prerendered early copy through its own closing tag: a section on `/` and at the foot of every other
+ * terminal screen [`distress-foot.ts`], a div on `/terminal/`.
+ */
 const EARLY = /(<(section|div)\b[^>]*\bid="distress-early"[^>]*>[\s\S]*?)(<\/\2>)/;
 
 /**
