@@ -107,8 +107,8 @@ public class NavcomSharingPlugin extends Plugin implements SharingHub.Listener {
     private void begin(PluginCall call) {
         final Context c = getContext();
         final Long asked = number(call, "cadenceMin");
-        final int test = DebugInterval.get(c);
-        // A debug build may be given a short gap over adb, for a test that cannot wait an hour [DebugInterval].
+        final int test = DebugHooks.minutes(c);
+        // A debug build may be given a short gap over adb, for a test that cannot wait an hour [DebugHooks].
         final int minutes = SharingSchedule.clampMinutes(test > 0 ? test : asked == null ? SharingSchedule.DEFAULT_MINUTES : asked.intValue(), SharingService.debuggable(c));
         final Long dueS = number(call, "nextDueAt");
         try {
@@ -300,7 +300,7 @@ public class NavcomSharingPlugin extends Plugin implements SharingHub.Listener {
         o.put("maker", Build.MANUFACTURER == null ? "" : Build.MANUFACTURER.toLowerCase(Locale.ROOT));
         final boolean debuggable = SharingService.debuggable(c);
         o.put("minMinutes", debuggable ? SharingSchedule.MIN_MINUTES_DEBUG : SharingSchedule.MIN_MINUTES);
-        o.put("testMinutes", DebugInterval.get(c));
+        o.put("testMinutes", DebugHooks.minutes(c));
         return o;
     }
 

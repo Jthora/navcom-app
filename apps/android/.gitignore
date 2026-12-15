@@ -1,2 +1,5 @@
 node_modules/
 www/
+device-check-*.log
+device-relay.out
+device-relay-summary.json

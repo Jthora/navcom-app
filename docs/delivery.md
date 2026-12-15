@@ -112,6 +112,29 @@ the app on the Distress screen, over the lock. They open it; the hold sends, as 
 Over the lock the app is that screen and nothing else: any other page puts it back behind the lock, and
 unlocking ends the exemption, so a locked phone shows nobody the rest. The other two are not built.
 
+**Where you are, to the watch, with the screen off (2026-12), built and not yet run on a device.** A
+browser freezes at its last fix once the screen is off, so a member sharing roughly is a blip that stops
+moving the moment their phone is in a pocket. In the app, a tap on Status, after the words saying what it
+does, starts a foreground service of type location (`app.navcom.sharing`). Android shows its
+notification, *Sharing with your watch*, the whole time, with **Check in** and **Stop** on it. Once an
+interval, the lead before the next check-in falls due, it takes one fix and hands it to the page. The page
+rounds it as the person chose at sign-on, seals it to the watch's holders and sends it as a `position`:
+the same signal the page's own fix beat sends, never a check-in. A phone sending a fix proves the phone,
+not the person, and a missed check-in still raises nothing by itself (invariant 3). No key and no sealing
+lives in Java, and no place is written to disk. A restart never starts it again; swiped away, it ends; both
+leave a note saying so. It is an optional extra: the browser and an hourly tap stay complete without it.
+
+**A join link opens the app** when it is installed: `https://navcom.app/terminal/join/` only, with its
+fragment and nothing else. Android opens it without asking once navcom.app serves the app's
+`assetlinks.json`, which is a deploy, so until then a member turns it on once under the app's *Open by
+default*.
+
+**Nothing goes into a backup** (`allowBackup="false"` and data extraction rules): the page's storage holds
+the keys, and Auto Backup would have copied it to a cloud account. A panic wipe and a burn reach the
+app's own side too (`app.navcom.device`). `npm run apk:release` builds without the saved street tiles of
+one city, for people who do not patrol there, and refuses to build unsigned; its key lives outside every
+repository. `npm test` in `apps/android` checks the manifest as it ships.
+
 Two things differ from the site, and both are said here so nobody mistakes them for bugs:
 
 - **Its own storage.** An installed app is not the browser, so it does not share the browser's

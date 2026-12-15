@@ -23,7 +23,7 @@ public final class SharingSchedule {
 
     /** The shortest gap in an ordinary build: shorter is a battery drain, not a watch. */
     public static final int MIN_MINUTES = 15;
-    /** A debug build may go down to this, for a test that cannot wait an hour [DebugInterval]. */
+    /** A debug build may go down to this, for a test that cannot wait an hour [DebugHooks]. */
     public static final int MIN_MINUTES_DEBUG = 1;
     /** The longest: past this the watch reads every fix as old anyway. */
     public static final int MAX_MINUTES = 240;

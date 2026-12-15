@@ -19,7 +19,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import app.navcom.device.NavcomDevicePlugin;
-import app.navcom.sharing.DebugInterval;
+import app.navcom.sharing.DebugHooks;
 import app.navcom.sharing.NavcomSharingPlugin;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
@@ -136,7 +136,8 @@ public class MainActivity extends BridgeActivity {
         openDistress(getIntent());
         openJoin(getIntent());
         checkIn(getIntent());
-        DebugInterval.fromIntent(this, getIntent());
+        DebugHooks.fromIntent(this, getIntent());
+        openForTest(getIntent());
         ServiceWorkerController.getInstance().setServiceWorkerClient(
             new ServiceWorkerClient() {
                 @Override
@@ -155,7 +156,19 @@ public class MainActivity extends BridgeActivity {
         openDistress(intent);
         openJoin(intent);
         checkIn(intent);
-        DebugInterval.fromIntent(this, intent);
+        DebugHooks.fromIntent(this, intent);
+        openForTest(intent);
+    }
+
+    /** A debug build only: the terminal page a test on the device asked for [DebugHooks]. */
+    private void openForTest(Intent intent) {
+        final String path = DebugHooks.pageToOpen(this, intent);
+        if (path == null) return;
+        final Intent read = new Intent(intent);
+        read.removeExtra(DebugHooks.EXTRA_OPEN);
+        setIntent(read);
+        final WebView view = bridge.getWebView();
+        view.post(() -> view.loadUrl(bridge.getLocalUrl() + path));
     }
 
     /**
