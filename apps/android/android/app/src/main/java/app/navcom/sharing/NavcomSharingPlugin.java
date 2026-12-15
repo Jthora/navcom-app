@@ -112,7 +112,8 @@ public class NavcomSharingPlugin extends Plugin implements SharingHub.Listener {
         final int minutes = SharingSchedule.clampMinutes(test > 0 ? test : asked == null ? SharingSchedule.DEFAULT_MINUTES : asked.intValue(), SharingService.debuggable(c));
         final Long dueS = number(call, "nextDueAt");
         try {
-            SharingService.start(c, minutes, call.getString("precision", "coarse"), dueS == null ? 0 : dueS * 1000L);
+            // With a test gap, the page's hour-away check-in is not waited for: the first fix comes at once.
+            SharingService.start(c, minutes, call.getString("precision", "coarse"), dueS == null || test > 0 ? 0 : dueS * 1000L);
         } catch (RuntimeException e) {
             call.reject("Android didn't let NavCom start sharing: " + e.getMessage(), "start-refused");
             return;

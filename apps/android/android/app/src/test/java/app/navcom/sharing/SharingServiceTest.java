@@ -13,6 +13,7 @@ import android.app.Application;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.Intent;
+import android.location.LocationManager;
 import androidx.test.core.app.ApplicationProvider;
 import app.navcom.MainActivity;
 import java.util.ArrayList;
@@ -101,6 +102,7 @@ public class SharingServiceTest {
         SharingService.sourceForTest = fixes;
         SharingService.clockForTest = () -> now;
         ShadowAlarmManager.setCanScheduleExactAlarms(true);
+        shadowOf(app.getSystemService(LocationManager.class)).setLocationEnabled(true);
         SharingState.forget(app);
         SharingHub.get().takePending();
         SharingHub.get().attach(page);
@@ -252,6 +254,16 @@ public class SharingServiceTest {
         assertEquals(SharingState.NO_FIX, SharingState.load(app).lastOutcome);
         assertEquals(T0 + 65 * M, alarm().getTriggerAtMs());
         assertTrue(text(shown()).startsWith("No location at 14:55"));
+    }
+
+    @Test
+    public void locationTurnedOffIsSaidAsSuch() {
+        final ServiceController<SharingService> c = started(60, "coarse", 0);
+        shadowOf(app.getSystemService(LocationManager.class)).setLocationEnabled(false);
+        fixes.next = null;
+        tickAt(c, T0 + 55 * M);
+        assertEquals(SharingState.LOCATION_OFF, SharingState.load(app).lastOutcome);
+        assertTrue(text(shown()).startsWith("Location is off on this phone"));
     }
 
     @Test
