@@ -189,6 +189,21 @@ export const KIND_CREW_EVENT = 1913;
 export const KIND_CREW_STATEMENT = 20917;
 
 /**
+ * **Never published.** The kind of the events whose signatures make an internal mission's join link:
+ * the watch key vouching for one link, and for the one-time token inside it [`events/join-link.ts`].
+ * Its own kind, so neither signature can be mistaken for one on anything the watch publishes.
+ * Ephemeral like `20916`, so one published by mistake leaves nothing stored.
+ */
+export const KIND_JOIN_SIGNATURE = 20918;
+
+/**
+ * **Never published.** A holder's signed hand-off of one member's last check-in, made for an internal
+ * mission's single liaison and sealed to the liaison's key [`events/handoff.ts`]. It travels only by a
+ * person's hand: copied or shown as a code, never sent to a relay.
+ */
+export const KIND_HANDOFF = 20919;
+
+/**
  * Ephemeral kinds (20000–29999) are not expected to be stored by relays. That is
  * load-bearing rather than incidental: the board must never become a queryable history
  * [C27].
@@ -257,7 +272,15 @@ export const SIGNAL_TYPES = [
    * its position says the phone is on; whether the person is all right is never read from that
    * [invariant 3, `declined.md`].
    */
-  'position'
+  'position',
+  /**
+   * A spot report for an internal mission's watch (2026-12, the operator's decision 31): a few words
+   * from a closed list about a place, optional short text, and a position only when the member presses
+   * for it, rounded to about 500 m. Sealed like a query. **Never about a person**: the list has no word
+   * for one [invariant 1]. Nothing answers it. Its `t` tag says to a relay that one was sent, and when,
+   * as a query's does.
+   */
+  'spot'
 ] as const;
 export type SignalType = (typeof SIGNAL_TYPES)[number];
 

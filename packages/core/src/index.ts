@@ -21,6 +21,8 @@ export * from './events/invite.js';
 export * from './events/retire.js';
 export * from './events/response.js';
 export * from './events/watch-code.js';
+export * from './events/join-link.js';
+export * from './events/handoff.js';
 export * from './board.js';
 export * from './log.js';
 export * from './drill.js';

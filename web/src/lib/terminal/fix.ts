@@ -14,6 +14,7 @@
  */
 import type { Position } from '@navcom/core';
 import { ago } from './heard-copy';
+import { internalActive } from './internal/mission';
 
 /** The coordinates, to read out or paste: six places for an exact fix, four for a rounded one. */
 export function coordinates(p: Position): string {
@@ -31,7 +32,14 @@ export function fixAge(at: number, now: number): string {
   return `${ago(now - at)} ago`;
 }
 
-/** The pin, on OpenStreetMap, zoomed to street level. */
+/**
+ * Where *Map* goes. While a private team is open on this device, this app's own map, so no member's
+ * position is handed to anybody else's server (2026-12, the UX review's P0-9). Otherwise the pin on
+ * OpenStreetMap: at street level for an exact fix, and zoomed out for a rounded one, which a street
+ * view would pin far more precisely than it is.
+ */
 export function mapLink(p: Position): string {
-  return `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=17/${p.lat}/${p.lon}`;
+  if (internalActive()) return '/terminal/map/';
+  const zoom = p.precision_m > 0 ? 15 : 17;
+  return `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lon}#map=${zoom}/${p.lat}/${p.lon}`;
 }

@@ -38,6 +38,7 @@ import { pool } from './pool';
 import { sendRoutine } from './refusing.svelte';
 import { subscribeLive } from './subscribe';
 import { isHidden } from '../hidden';
+import { internalActive } from './internal/mission';
 
 /**
  * How often *"out tonight"* is republished.
@@ -359,7 +360,9 @@ export async function withdrawPublished(): Promise<{ took: number; of: number }>
  * publishing something.
  */
 export async function announceListed(): Promise<void> {
-  if (!listed()) return;
+  // On an internal team nothing about this person is posted publicly: not even built, let alone sent
+  // (the send guard would refuse it anyway) [`internal/guard.ts`].
+  if (!listed() || internalActive()) return;
   const secret = contactKey();
   const card = myCard();
   const urls = relays();

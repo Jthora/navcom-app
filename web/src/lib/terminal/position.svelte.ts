@@ -126,7 +126,10 @@ export const position = {
       (fix) => {
         live = true;
         const none = last === null;
-        last = coarsen(fix.coords.latitude, fix.coords.longitude, METRES[p]);
+        // With the moment the phone took it, so a fix kept while the phone was locked reaches the watch
+        // with its own age rather than the age of whatever it rides on [invariant 7].
+        const at = Number.isFinite(fix.timestamp) ? Math.floor(fix.timestamp / 1000) : Math.floor(Date.now() / 1000);
+        last = { ...coarsen(fix.coords.latitude, fix.coords.longitude, METRES[p]), at };
         if (none && firstFix) {
           const told = firstFix;
           firstFix = null;

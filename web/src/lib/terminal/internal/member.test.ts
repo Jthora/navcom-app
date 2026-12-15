@@ -1,0 +1,246 @@
+/**
+ * A member's phone on an internal team: what its sign-on carries, what stopping sharing sends, and
+ * what a check-in from the Android shell's hourly wake sends. One stand-in relay, synthetic keys.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Event } from 'nostr-tools/core';
+import type { Filter } from 'nostr-tools/filter';
+import {
+  KIND_SIGNAL,
+  joinLink,
+  newJoinToken,
+  newMissionId,
+  newMissionKey,
+  newSecretKey,
+  openFromGroup,
+  parseJoinLink,
+  publicKeyOf,
+  type Position
+} from '@navcom/core';
+
+const ME = newSecretKey();
+const MY = publicKeyOf(ME);
+const HOLDER = newSecretKey();
+const HOLDER_PUB = publicKeyOf(HOLDER);
+const WATCH = newSecretKey();
+const WATCH_PUB = publicKeyOf(WATCH);
+const NOW = 1_900_000_000;
+const MISSION_KEY = newMissionKey();
+
+let config: { pubkey: string; relays: string[]; holders: string[] } | null = null;
+let fix: Position | null = null;
+let chosen: 'off' | 'coarse' | 'exact' = 'coarse';
+
+vi.mock('../identity', () => ({ loadIdentity: () => ({ secretKey: ME, pubkey: MY, callsign: 'Kite' }) }));
+vi.mock('../config', () => ({ loadConfig: () => config, storedWatch: () => config }));
+vi.mock('../pq.svelte', () => ({ kemKeys: () => ({}) }));
+vi.mock('../position.svelte', async () => {
+  const actual = await vi.importActual<typeof import('../position.svelte')>('../position.svelte');
+  return {
+    coarsen: actual.coarsen,
+    position: {
+      get current() {
+        return fix;
+      },
+      start: () => {},
+      stop: () => {
+        fix = null;
+      },
+      whenFirstFix: () => {}
+    },
+    precision: () => chosen,
+    setPrecision: (p: typeof chosen) => {
+      chosen = p;
+    }
+  };
+});
+
+type Handlers = { onevent: (e: Event) => void; oneose?: () => void; onclose?: (r: unknown) => void };
+const published: Event[] = [];
+let down = false;
+const bus = {
+  subscribeMany: (_u: string[], _f: Filter, h: Handlers) => (queueMicrotask(() => h.oneose?.()), { close() {} }),
+  subscribeMap: (_r: unknown[], h: Handlers) => (queueMicrotask(() => h.oneose?.()), { close() {} }),
+  publish: (urls: string[], event: Event) => {
+    if (down) return urls.map(() => Promise.reject(new Error('no signal')));
+    published.push(event);
+    return urls.map(() => Promise.resolve('ok'));
+  },
+  close: () => {}
+};
+vi.mock('../pool', () => ({ pool: () => bus }));
+
+const sent = (type: string) =>
+  published
+    .filter((e) => e.kind === KIND_SIGNAL && e.tags.some((t) => t[0] === 't' && t[1] === type))
+    .map((e) => openFromGroup<Record<string, unknown>>(HOLDER, MY, e.content));
+
+function installStorage() {
+  const store = new Map<string, string>();
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+    clear: () => store.clear(),
+    get length() {
+      return store.size;
+    },
+    key: (i: number) => [...store.keys()][i] ?? null
+  };
+}
+
+let session: typeof import('../session.svelte');
+let api: typeof import('./api');
+
+beforeEach(async () => {
+  vi.resetModules();
+  installStorage();
+  published.length = 0;
+  down = false;
+  fix = null;
+  chosen = 'coarse';
+  config = { pubkey: WATCH_PUB, relays: ['wss://relay.example'], holders: [HOLDER_PUB] };
+  session = await import('../session.svelte');
+  api = await import('./api');
+  const m = await import('./mission');
+  const link = parseJoinLink(
+    joinLink(
+      {
+        pubkey: WATCH_PUB,
+        relays: ['wss://relay.example'],
+        holders: [HOLDER_PUB],
+        mission: newMissionId(),
+        key: MISSION_KEY,
+        token: newJoinToken(),
+        usableUntil: NOW + 3 * 86400,
+        cadence: 60,
+        grace: 30,
+        precision: 'coarse',
+        ends: NOW + 7 * 86400,
+        keepDays: 7,
+        holderNames: ['Heron']
+      },
+      WATCH,
+      NOW
+    )
+  );
+  m.keepJoined(link, NOW);
+});
+
+afterEach(() => {
+  session.operator.forget();
+  delete (globalThis as Record<string, unknown>).localStorage;
+});
+
+describe('a member on an internal team', () => {
+  it('is on the team, and says so to whoever asks', () => {
+    expect(api.onInternalTeam()).toBe(true);
+    expect(api.internalTeam()).toMatchObject({ cadenceMinutes: 60, signedOn: false });
+  });
+
+  it('carries the join proof on every sign-on to that watch, and never the mission key', async () => {
+    fix = { lat: 10, lon: 20, precision_m: 500 };
+    await session.operator.signOn('with the team', 4, 60);
+    const [payload] = sent('on-station');
+    expect(payload?.join).toMatchObject({ token: expect.stringMatching(/^[0-9a-f]{32}$/) });
+    expect(JSON.stringify(published)).not.toContain(MISSION_KEY);
+    expect(JSON.stringify(sent('on-station'))).not.toContain(MISSION_KEY);
+  });
+
+  it('carries none to another watch', async () => {
+    config = { pubkey: publicKeyOf(newSecretKey()), relays: ['wss://relay.example'], holders: [HOLDER_PUB] };
+    await session.operator.signOn('elsewhere', 2, 60);
+    expect(sent('on-station')[0]?.join).toBeUndefined();
+  });
+
+  it('stops sharing in one tap: the watch is told once, and no position goes after it', async () => {
+    fix = { lat: 10, lon: 20, precision_m: 500 };
+    await session.operator.signOn('with the team', 4, 60);
+    published.length = 0;
+    await session.operator.stopSharing();
+    expect(chosen).toBe('off');
+    const told = sent('on-station');
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ share_position: false, position: null });
+    expect(session.operator.session).not.toBeNull();
+    await session.operator.routine();
+    expect(sent('routine')[0]?.position).toBeUndefined();
+    expect(sent('position')).toEqual([]);
+  });
+});
+
+describe('checkInNow, for the Android shell’s hourly wake', () => {
+  it('sends nothing when not signed on', async () => {
+    expect(await api.checkInNow({ lat: 10.1234567, lon: 20.7654321 })).toBe('not-signed-on');
+    expect(published).toEqual([]);
+  });
+
+  it('rounds the fix to what the member chose, and keeps the time it was taken', async () => {
+    await session.operator.signOn('with the team', 4, 60);
+    expect(await api.checkInNow({ lat: 10.1234567, lon: 20.7654321, at: NOW - 30 })).toBe('sent');
+    const position = sent('routine')[0]?.position as Position;
+    expect(position.precision_m).toBe(500);
+    expect(position.lat).not.toBe(10.1234567);
+    expect(position.at).toBe(NOW - 30);
+  });
+
+  it('sends no position when the member shares none, whatever the caller read', async () => {
+    chosen = 'off';
+    await session.operator.signOn('with the team', 4, 60);
+    expect(await api.checkInNow({ lat: 10.1234567, lon: 20.7654321 })).toBe('sent');
+    expect(sent('routine')[0]?.position).toBeUndefined();
+  });
+
+  it('checks in with no fix when given none', async () => {
+    await session.operator.signOn('with the team', 4, 60);
+    expect(await api.checkInNow(null)).toBe('sent');
+    expect(sent('routine')).toHaveLength(1);
+    expect(sent('routine')[0]?.position).toBeUndefined();
+  });
+});
+
+describe('shareFixNow, the hourly tick', () => {
+  it('sends a position update and never a check-in', async () => {
+    await session.operator.signOn('with the team', 4, 60);
+    published.length = 0;
+    expect(await api.shareFixNow({ lat: 10.1234567, lon: 20.7654321, at: NOW })).toBe('sent');
+    expect(sent('routine')).toEqual([]);
+    const [p] = sent('position');
+    expect((p?.position as Position).precision_m).toBe(500);
+  });
+
+  it('sends nothing when the member shares no position', async () => {
+    chosen = 'off';
+    await session.operator.signOn('with the team', 4, 60);
+    published.length = 0;
+    expect(await api.shareFixNow({ lat: 10, lon: 20 })).toBe('not-shared');
+    expect(published).toEqual([]);
+  });
+});
+
+describe('a check-in, said plainly', () => {
+  it('says when it went and when the next is due', async () => {
+    await session.operator.signOn('with the team', 4, 60);
+    const before = Math.floor(Date.now() / 1000);
+    await session.operator.routine();
+    expect(session.operator.lastCheckIn).toBeGreaterThanOrEqual(before);
+    expect(session.operator.checkInDue).toBe(session.operator.lastCheckIn! + 3600);
+  });
+
+  it('held for signal is not a failure, and survives the page closing', async () => {
+    await session.operator.signOn('with the team', 4, 60);
+    down = true;
+    await session.operator.routine();
+    expect(session.operator.heldCheckIn).not.toBeNull();
+    expect(session.operator.error).toBeNull();
+    const pressed = session.operator.heldCheckIn;
+    // The page closes (nothing is told: a closed page runs no code); a new one loads the same storage
+    // and picks the patrol back up.
+    vi.resetModules();
+    const again = await import('../session.svelte');
+    again.operator.resume();
+    expect(again.operator.heldCheckIn).toBe(pressed);
+    down = false;
+    again.operator.forget();
+  });
+});

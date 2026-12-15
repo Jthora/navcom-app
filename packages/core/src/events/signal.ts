@@ -12,11 +12,18 @@ import { sealToWatch, type WatchtowerAddress } from '../crypto/group.js';
 import { AREA_MAX, TEXT_MAX, withinLimit } from '../limits.js';
 import type { SecretKey } from '../crypto/keys.js';
 import { KIND_DISTRESS, KIND_SIGNAL, tagRecipient, tagSignalType, type SignalType } from './kinds.js';
+import type { JoinProof } from './join-link.js';
 
 export interface Position {
   lat: number;
   lon: number;
   precision_m: number;
+  /**
+   * When the phone took this fix, in unix seconds, where it says (2026-12). Optional and additive: a
+   * fix kept while a phone was locked can ride on a later check-in, and without its own time the watch
+   * read it as that check-in's [invariant 7]. A reader takes the earlier of this and the signal's time.
+   */
+  at?: number;
 }
 
 export interface OnStationPayload {
@@ -48,6 +55,12 @@ export interface OnStationPayload {
   routine_interval: number | null;
   share_position: boolean;
   position: Position | null;
+  /**
+   * The one-time token an internal mission's join link carried, with the watch's signature over it
+   * [`join-link.ts`]: how any holder puts this key on the mission's roster. Sealed with the rest, never
+   * in the clear. Absent on every sign-on that is not through a join link.
+   */
+  join?: JoinProof;
 }
 
 export interface QueryPayload {
@@ -161,7 +174,62 @@ export interface WakeOthersPayload {
   distress_id: string;
 }
 
+/**
+ * What a spot report may say: words about places and passage, and nothing about a person. A
+ * placeholder list until the operator writes the mission's own; a reader refuses any other word.
+ */
+export const SPOT_TAGS = [
+  'road closed',
+  'road open',
+  'crossing open',
+  'crossing closed',
+  'long queue',
+  'checkpoint',
+  'aid point open',
+  'shelter open',
+  'fuel here',
+  'no phone signal',
+  'flooding',
+  'snow or ice'
+] as const;
+export type SpotTag = (typeof SPOT_TAGS)[number];
+export const SPOT_TEXT_MAX = 280;
+
+export interface SpotPayload {
+  visibility: 'internal';
+  tags: SpotTag[];
+  text?: string;
+  /** Only when the member pressed for it, and rounded before it left the phone. */
+  position?: Position;
+  /** When they saw it, in unix seconds. */
+  seen_at: number;
+}
+
+/** A spot report as a reader takes it, or null: any other visibility, word or shape is refused whole. */
+export function readSpot(value: unknown): SpotPayload | null {
+  if (value === null || typeof value !== 'object') return null;
+  const p = value as Record<string, unknown>;
+  if (p.visibility !== 'internal' || !Array.isArray(p.tags) || p.tags.length === 0 || p.tags.length > SPOT_TAGS.length) return null;
+  if (!p.tags.every((t) => (SPOT_TAGS as readonly unknown[]).includes(t))) return null;
+  if (p.text !== undefined && (typeof p.text !== 'string' || p.text.length > SPOT_TEXT_MAX)) return null;
+  if (typeof p.seen_at !== 'number' || !Number.isFinite(p.seen_at)) return null;
+  const pos = p.position as Record<string, unknown> | undefined;
+  const okPos =
+    pos === undefined ||
+    (typeof pos === 'object' && pos !== null && [pos.lat, pos.lon, pos.precision_m].every((n) => typeof n === 'number' && Number.isFinite(n)) &&
+      Math.abs(pos.lat as number) <= 90 && Math.abs(pos.lon as number) <= 180 && (pos.precision_m as number) >= 0);
+  if (!okPos) return null;
+  return {
+    visibility: 'internal',
+    tags: [...new Set(p.tags as SpotTag[])],
+    ...(typeof p.text === 'string' && p.text.trim() ? { text: p.text.trim() } : {}),
+    ...(pos ? { position: { lat: pos.lat as number, lon: pos.lon as number, precision_m: pos.precision_m as number } } : {}),
+    seen_at: p.seen_at
+  };
+}
+
 export type SignalPayload =
+  | SpotPayload
   | OnStationPayload
   | RoutinePayload
   | PositionPayload
@@ -196,6 +264,8 @@ export const RESPONSE_WINDOW: Record<SignalType | 'distress', number | null> = {
    * compete for attention with something that is not.
    */
   resupply: 600,
+  /** Nothing answers a spot report: it is information for the watch, never a request. */
+  spot: null,
   /**
    * Null, like Distress, for the opposite reason: a Distress has no window because nothing but a
    * person closes it; a position has none because it asks nothing and nothing answers it.

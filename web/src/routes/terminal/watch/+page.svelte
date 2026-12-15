@@ -24,6 +24,7 @@
   import { buildRetirement } from '@navcom/core';
   import { pool } from '$lib/terminal/pool';
   import ScanKey from '$lib/components/watch/ScanKey.svelte';
+  import InternalMission from '$lib/components/watch/InternalMission.svelte';
   import { watchCode } from '$lib/terminal/watch-code';
   import { watchRelays } from '$lib/terminal/relays';
   import { endorsersFor } from '$lib/terminal/standing';
@@ -553,6 +554,31 @@
     <button onclick={join}>Join</button>
   </section>
 {:else}
+  <!--
+    Its own section, above everything: the first thing under the heading, before the station panel,
+    the codes and the private team (the UX review's P0-4, 2026-12), so it is never a scroll away.
+
+    `20911` is a separate kind precisely so a client can prioritise it independently of
+    routine traffic [signals.spec.md]. This screen used to put it in one queue sorted by
+    arrival, coloured red and otherwise equal — so a hundred queries arriving first put a
+    Distress a hundred rows down the screen a watch reads when somebody is in trouble. Red is
+    not prioritisation if you have to scroll to find it.
+  -->
+  {#if board.distress.length > 0}
+    <section class="urgent">
+      <h2>Distress</h2>
+      {#if ringing}
+        <button data-silence onclick={() => (silenced = [...silenced, ...unanswered.map((w) => w.id)])} aria-keyshortcuts={ARIA_KEYS.silence} title={keyLabel('Q', mac)}>Silence</button>
+      {/if}
+      {#if board.distressDropped}
+        <p class="cost" data-distress-dropped>More Distress is arriving than this board will hold.</p>
+      {/if}
+      <ul class="board asks">
+        {#each board.distress as w (w.id)}{@render ask(w)}{/each}
+      </ul>
+    </section>
+  {/if}
+
   <!-- The state IS the heading here, which is what the section was titled before. -->
   <Panel label={board.onStation ? 'On station' : 'Off watch'} data-watch-post>
     {#snippet action()}
@@ -794,6 +820,10 @@
     {/if}
   </section>
 
+  {#if holderKey}
+    <InternalMission relays={watchRelays()} holders={[holderKey, ...otherHolders]} holderName={callsign ?? ''} />
+  {/if}
+
   <section class="act" data-retire>
     <h2>Somebody stopped holding it</h2>
     {#if retiredDone}
@@ -1001,29 +1031,6 @@
     </li>
   {/snippet}
 
-  <!--
-    Its own section, above everything.
-
-    `20911` is a separate kind precisely so a client can prioritise it independently of
-    routine traffic [signals.spec.md]. This screen used to put it in one queue sorted by
-    arrival, coloured red and otherwise equal — so a hundred queries arriving first put a
-    Distress a hundred rows down the screen a watch reads when somebody is in trouble. Red is
-    not prioritisation if you have to scroll to find it.
-  -->
-  {#if board.distress.length > 0}
-    <section class="urgent">
-      <h2>Distress</h2>
-      {#if ringing}
-        <button data-silence onclick={() => (silenced = [...silenced, ...unanswered.map((w) => w.id)])} aria-keyshortcuts={ARIA_KEYS.silence} title={keyLabel('Q', mac)}>Silence</button>
-      {/if}
-      {#if board.distressDropped}
-        <p class="cost" data-distress-dropped>More Distress is arriving than this board will hold.</p>
-      {/if}
-      <ul class="board asks">
-        {#each board.distress as w (w.id)}{@render ask(w)}{/each}
-      </ul>
-    </section>
-  {/if}
 
   <section>
     <h2>Waiting on you</h2>
