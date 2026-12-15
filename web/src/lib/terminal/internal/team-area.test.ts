@@ -59,7 +59,7 @@ async function joinWithArea(withTicket = true) {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     fetched.push(url);
-    return url === `${HOST}/a` ? new Response(sealed.sealed) : new Response('', { status: 404 });
+    return url === `${HOST}/a` ? new Response(new Uint8Array(sealed.sealed)) : new Response('', { status: 404 });
   });
   const link = parseJoinLink(
     joinLink(
