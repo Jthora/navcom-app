@@ -62,7 +62,7 @@
   "src/routes/terminal/card/+page.svelte": 32,
   "src/routes/terminal/directory/+page.svelte": 22,
   "src/routes/terminal/directory/[region]/+page.svelte": 152,
-  "src/routes/terminal/distress/+page.svelte": 144,
+  "src/routes/terminal/distress/+page.svelte": 198,
   "src/routes/terminal/find/+page.svelte": 115,
   "src/routes/terminal/funding/+page.svelte": 33,
   "src/routes/terminal/log/+page.svelte": 87,

@@ -191,8 +191,8 @@ export const CAPABILITIES: Capability[] = [
     name: 'Distress',
     screen: 'terminal/distress/',
     claims: [
-      // The retrying is timers in the page, so the one thing to do is keep it open.
-      'Keep this screen open'
+      // The retrying is timers in the page, so it goes while the page is open, and the page says so.
+      'while this screen is open'
     ],
     control: 'button.raise',
     requires: ['identity']

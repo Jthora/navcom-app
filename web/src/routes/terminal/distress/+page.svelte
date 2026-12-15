@@ -12,6 +12,10 @@
    *  - An agent is **never the sole responder** [invariant 5]. An agent answering is shown
    *    as "getting through", not as help. The watch's own escalation ladder is neither a
    *    person nor an agent, and is shown as the watch.
+   *
+   * Stopping is a hold too, as long as sending. The screen is kept lit while it sends, so it can
+   * be in a pocket lit, and a stop that was one tap could be made by the pocket. Sending is never
+   * made harder than it was: the same hold, from the same place.
    */
   import { onDestroy } from 'svelte';
   import { retiredWatch } from '$lib/terminal/config';
@@ -19,7 +23,9 @@
   import { heard } from '$lib/terminal/heard.svelte';
   import { HeardSlot } from '$lib/components/heard';
   import { pulse } from '$lib/terminal/haptic';
-  import { Slot, Elapsed, Readout } from '$lib/components/panel';
+  import { Slot, Elapsed, Readout, Action } from '$lib/components/panel';
+  import { screenOn } from '$lib/terminal/screen-on.svelte';
+  import { gotOut, yourStop } from '$lib/terminal/distress-stop.svelte';
   import {
     callLink,
     distressMessage,
@@ -63,10 +69,16 @@
    */
   let nowMs = $state(Date.now());
   let aging: ReturnType<typeof setInterval> | null = null;
+  /**
+   * Whether this browser can keep the screen lit, read after mount: the prerendered page says only
+   * what is true everywhere, and adds *it stays lit by itself* where it is.
+   */
+  let screenKept = $state(false);
 
   onMount(() => {
     hasWatch = operator.hasWatch;
     stranded = operator.watchStranded;
+    screenKept = screenOn.supported;
     retired = retiredWatch() !== null;
     mounted = true;
     aging = setInterval(() => (nowMs = Date.now()), 15_000);
@@ -161,6 +173,19 @@
   const nobodyAnswering = $derived(phases.some((p) => p.phase === 'nobody-answering'));
 
   /**
+   * This run ended because the person here held to stop it, and not some other way [`distress-stop`].
+   * Then the watch still sees it, and the words after it say so.
+   */
+  const stoppedHere = $derived(!operator.distressRunning && yourStop.was(operator.distressRaisedAt));
+  const reachedOut = $derived(gotOut(phases));
+
+  /** The stop, held. Recorded before it is made, so the words after it never show the old ones. */
+  function stopHere() {
+    yourStop.record(operator.distressRaisedAt);
+    operator.standDownDistress();
+  }
+
+  /**
    * Words from the watch, bounded.
    *
    * Anybody holding the watch key can put text here, and this is the screen nobody reads
@@ -207,6 +232,22 @@
     // at the screen to learn that the hold took.
     if (complete) pulse('committed');
     if (complete) operator.raiseDistress(text.trim());
+  }
+
+  /**
+   * Space or Enter holds it from a keyboard or a switch, as a finger does; the key's own repeat is the
+   * same press. It was pointer-only, so somebody who cannot use a touchscreen could not send.
+   */
+  const holdKey = (e: KeyboardEvent) => e.key === ' ' || e.key === 'Enter';
+  function keydown(e: KeyboardEvent) {
+    if (!holdKey(e)) return;
+    e.preventDefault();
+    if (!e.repeat && holdStart === null) press();
+  }
+  function keyup(e: KeyboardEvent) {
+    if (!holdKey(e)) return;
+    e.preventDefault();
+    release();
   }
 
   onDestroy(() => {
@@ -277,6 +318,30 @@
   <title>Distress · Field Terminal</title>
   <meta name="description" content="Raise distress." />
 </svelte:head>
+
+<!--
+  The hold that sends, once and again: the same control, the same time and the same code, so sending
+  again is never easier by accident in a pocket, and never harder than the first time.
+-->
+{#snippet sendHold(label: string, name: string, small: boolean)}
+  <!-- A hold rather than a tap: fast enough under stress, hard to do by accident in a pocket. -->
+  <button
+    class="raise"
+    class:small
+    aria-label={name}
+    style="--fill: {progress * 100}%"
+    oncontextmenu={(e) => e.preventDefault()}
+    onpointerdown={press}
+    onpointerup={() => release()}
+    onpointerleave={() => release()}
+    onpointercancel={() => release()}
+    onkeydown={keydown}
+    onkeyup={keyup}
+    onblur={() => release()}
+  >
+    <span>{progress > 0 ? 'Keep holding…' : label}</span>
+  </button>
+{/snippet}
 
 <header>
   <p class="eyebrow"><a href="/terminal/">← Status</a></p>
@@ -367,13 +432,6 @@
 {#if !operator.distressRunning && phases.length === 0}
   <section>
     <!--
-      "Keeps sending until a human answers" was true only while this page kept running: the
-      retrying lives in timers in this page, so closing it ends it, and a locked iPhone or a
-      backgrounded Android tab pauses or throttles it. Said here, before the hold, because it
-      changes what somebody should do with the phone after sending.
-    -->
-    <p>Keeps sending until a person answers. <strong>Keep this screen open.</strong></p>
-    <!--
       This paragraph is why `Why` belongs here and not around the person block above.
 
       The capability it backs is *"Your person, before the app loads"*, and `capabilities.test`
@@ -383,22 +441,23 @@
       app did. A `<details>` here still prerenders its contents, so the claim is in the page
       whether or not anybody opens it.
     -->
-    <label for="d">Anything you can say <span class="opt">optional</span></label>
-    <textarea id="d" bind:value={text} placeholder="two of them, heading east"></textarea>
+    <!-- One line, so the hold sits higher on a small phone. -->
+    <label for="d">Words, if you can <span class="opt">(optional)</span></label>
+    <input id="d" type="text" bind:value={text} placeholder="two of them, heading east" autocomplete="off" />
   </section>
 
-  <!-- A hold rather than a tap: fast enough under stress, hard to do by accident in a pocket. -->
-  <button
-    class="raise"
-    style="--fill: {progress * 100}%"
-    oncontextmenu={(e) => e.preventDefault()}
-    onpointerdown={press}
-    onpointerup={() => release()}
-    onpointerleave={() => release()}
-    onpointercancel={() => release()}
-  >
-    <span>{progress > 0 ? 'Keep holding…' : 'Hold to send'}</span>
-  </button>
+  {@render sendHold('Hold to send', 'Hold to send Distress', false)}
+
+  <!--
+    "Keeps sending until a human answers" was true only while this page kept running: the
+    retrying lives in timers in this page, so closing it ends it, and a locked iPhone or a
+    backgrounded Android tab pauses or throttles it. Below the hold, so the hold is higher;
+    still before anything is sent. The screen is kept lit while it sends, where the browser
+    can [`screen-on.svelte.ts`], and the sentence says so only there.
+  -->
+  <p class="cost" data-keeps-sending>
+    Keeps sending until a person answers, while this screen is open.{#if screenKept} It stays lit by itself.{/if}
+  </p>
 {/if}
 
 {#if phases.length > 0}
@@ -427,7 +486,25 @@
           <Elapsed since={Math.floor(operator.distressRaisedAt / 1000)} label="Raised" />
         </Slot>
       {/if}
-      <ol>
+      {#if operator.distressRunning}
+        <!--
+          Whether the screen will stay lit while this sends. An iPhone locks itself after 30 seconds by
+          default, and a locked page stops sending; a screen kept on by the browser does not lock.
+        -->
+        <Slot k="Screen">
+          <span data-distress-screen={screenOn.state}>
+            {#if screenOn.state === 'kept'}
+              <Readout value="Kept on" tone="good" />
+            {:else if screenOn.state === 'refused' || screenOn.state === 'unsupported'}
+              <Readout value="May sleep" tone="warn" sub="tap it now and then" />
+            {:else}
+              <Readout value="—" tone="cold" />
+            {/if}
+          </span>
+        </Slot>
+      {/if}
+      <!-- The newest attempt is said as it arrives, to somebody who cannot look at the screen. -->
+      <ol aria-live="polite" aria-relevant="additions">
         {#each phases as p, i (i)}
           <li class={p.phase}>{describe(p)}</li>
         {/each}
@@ -440,7 +517,7 @@
     this screen that changes what the operator should do next.
   -->
   {#if (watchSaidNobody || nobodyAnswering) && !acknowledged}
-    <section class="nobody" data-nobody-answering data-watch-exhausted={watchSaidNobody ? 'true' : undefined}>
+    <section class="nobody" role="alert" data-nobody-answering data-watch-exhausted={watchSaidNobody ? 'true' : undefined}>
       <h2>Nobody is coming</h2>
       {#if watchSaidNobody}
         <p><strong>The watch couldn't reach anyone.</strong> Assume no one is on their way.</p>
@@ -487,7 +564,7 @@
   {/if}
 
   {#if acknowledged}
-    <section class="answered">
+    <section class="answered" role="alert">
       <p><strong>{acknowledged.response.responder?.callsign ?? 'A human'}</strong> has it.</p>
       {#if acknowledged.response.text}<p>{acknowledged.response.text}</p>{/if}
       {#if acknowledged.by === 'watch-key'}
@@ -502,21 +579,40 @@
       <!--
         The panel header directly above already reads `Sending`, so "still going" was the
         third thing on the screen saying so. What is left is the part a readout cannot carry:
-        this does not time out — while this screen stays open and the phone stays awake.
+        this does not time out, and it goes only while NavCom is open.
       -->
-      <p class="cost"><strong>Keep this screen open.</strong></p>
-      <button class="stand-down" onclick={() => operator.standDownDistress()}>
-        Stand down — I am safe
-      </button>
+      <p class="cost"><strong>Keep NavCom open.</strong> Sending stops if it is closed.</p>
+      <!--
+        A hold, as long as sending's. The screen is lit in a pocket while this sends, and a stop
+        that was one tap could be made by the pocket.
+      -->
+      <div class="stand-down" data-stand-down>
+        <Action label="Hold to stop — I am safe" holdingLabel="Keep holding…" hold={HOLD_MS} tone="warn" onfire={stopHere} />
+      </div>
     </section>
   {:else}
     <section>
-      <p class="error" data-stopped>
-        <strong>Stopped. Nobody answered.</strong> Anyone already paged wasn't told it stopped.
-      </p>
-      <button class="raise small" onclick={() => operator.raiseDistress(text.trim())}>
-        Send again
-      </button>
+      {#if stoppedHere}
+        <!--
+          Stopped here, and only here: nothing goes to the watch, which still sees the Distress and
+          will try to reach them [invariant 2]. Said, so a mistaken Distress is followed by an
+          answer to whoever calls, not by silence.
+        -->
+        <div class="stopped" data-stopped="here" role="status">
+          <h2>Stopped on this phone.</h2>
+          {#if reachedOut}
+            <p><strong>The watch still sees your Distress.</strong> Someone on watch will try to reach you: answer them.</p>
+          {:else}
+            <p>No relay confirmed taking it. If the watch has it, someone will try to reach you: answer them.</p>
+          {/if}
+          <p class="cost">If it was a mistake, tell them with <a href="/terminal/query/">Query</a>.</p>
+        </div>
+      {:else}
+        <p class="error" data-stopped="ended">
+          <strong>Stopped. Nobody answered.</strong> Anyone already paged wasn't told it stopped.
+        </p>
+      {/if}
+      {@render sendHold('Hold to send again', 'Hold to send Distress again', true)}
     </section>
   {/if}
 {/if}
@@ -527,7 +623,7 @@
 
 <style>
   .opt { color: var(--t-faint); font-size: .8rem; }
-  textarea { margin-top: .4rem; }
+  input { margin-top: .4rem; }
 
   .raise {
     position: relative; overflow: hidden;
@@ -580,4 +676,8 @@
 
   .answered p { color: var(--t-ink); font-size: 1.1rem; }
   .stand-down { margin-top: .6rem; width: 100%; }
+  /* Not the alarm: the person is safe here. The watch's colour, because it is the watch that acts next. */
+  .stopped { border: 2px solid var(--t-oncall); background: var(--t-raised); padding: 1rem 1.1rem; margin-bottom: .8rem; }
+  .stopped h2 { color: var(--t-oncall); font-size: 1.1rem; letter-spacing: .02em; }
+  .stopped p { color: var(--t-ink); }
 </style>
