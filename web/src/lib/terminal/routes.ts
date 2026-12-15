@@ -37,5 +37,7 @@ export const TERMINAL_ROUTES = [
   'practice/',
   // Opened by a repeat page, which can arrive with no signal to fetch it. The page's address carries
   // a query, and the worker finds this saved copy by its path (`offline-page.ts`).
-  'wake/'
+  'wake/',
+  // Joining an internal team from one link: opened by a phone's camera, so carried like the rest.
+  'join/'
 ] as const;

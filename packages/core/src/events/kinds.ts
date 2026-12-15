@@ -272,7 +272,15 @@ export const SIGNAL_TYPES = [
    * its position says the phone is on; whether the person is all right is never read from that
    * [invariant 3, `declined.md`].
    */
-  'position'
+  'position',
+  /**
+   * A spot report for an internal mission's watch (2026-12, the operator's decision 31): a few words
+   * from a closed list about a place, optional short text, and a position only when the member presses
+   * for it, rounded to about 500 m. Sealed like a query. **Never about a person**: the list has no word
+   * for one [invariant 1]. Nothing answers it. Its `t` tag says to a relay that one was sent, and when,
+   * as a query's does.
+   */
+  'spot'
 ] as const;
 export type SignalType = (typeof SIGNAL_TYPES)[number];
 

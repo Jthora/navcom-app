@@ -27,7 +27,8 @@ import {
   type SignalPayload,
   type SignalType,
   type ReviewCheck,
-  type WatchStatePayload
+  type WatchStatePayload,
+  type SpotPayload
 } from '@navcom/core';
 
 import { loadConfig, storedWatch } from './config';
@@ -917,6 +918,20 @@ export const operator = {
         ? checkReview(response.review.escalation, [], identity.pubkey)
         : null
     };
+  },
+
+  /**
+   * A spot report to the watch [core `readSpot`]: sealed like a query, and nothing answers it. Returns
+   * whether a relay took it; the caller keeps it to send later if not [`internal/spot.ts`].
+   */
+  async sendSpot(payload: SpotPayload): Promise<boolean> {
+    try {
+      const { config, identity } = ctx();
+      await signal(targets(), identity.secretKey, watchAddress(config), 'spot', payload);
+      return true;
+    } catch {
+      return false;
+    }
   },
 
   /**

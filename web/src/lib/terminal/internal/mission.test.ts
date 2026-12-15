@@ -336,3 +336,15 @@ describe('Raise', () => {
     expect(joinCode(mission.id, a.pubkey)).toMatch(/^[0-9a-f]{4} [0-9a-f]{4}$/);
   });
 });
+
+describe('spot reports on the watch', () => {
+  it('keeps an internal one with the board, and refuses any other', () => {
+    start();
+    const from = publicKeyOf(newSecretKey());
+    side.internalHeard('spot', from, 'Kite', { visibility: 'internal', tags: ['road closed'], seen_at: NOW }, NOW, null);
+    side.internalHeard('spot', from, 'Kite', { visibility: 'public', tags: ['road closed'], seen_at: NOW }, NOW, null);
+    side.internalHeard('spot', from, 'Kite', { visibility: 'internal', tags: ['somebody seen'], seen_at: NOW }, NOW, null);
+    expect(side.spotsHeard(NOW).map((s) => s.spot.tags)).toEqual([['road closed']]);
+    expect([...store.values()].join('')).not.toContain('road closed');
+  });
+});

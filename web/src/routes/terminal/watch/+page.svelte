@@ -24,6 +24,7 @@
   import { buildRetirement } from '@navcom/core';
   import { pool } from '$lib/terminal/pool';
   import ScanKey from '$lib/components/watch/ScanKey.svelte';
+  import InternalMission from '$lib/components/watch/InternalMission.svelte';
   import { watchCode } from '$lib/terminal/watch-code';
   import { watchRelays } from '$lib/terminal/relays';
   import { endorsersFor } from '$lib/terminal/standing';
@@ -793,6 +794,10 @@
       </Slot>
     {/if}
   </section>
+
+  {#if holderKey}
+    <InternalMission relays={watchRelays()} holders={[holderKey, ...otherHolders]} holderName={callsign ?? ''} />
+  {/if}
 
   <section class="act" data-retire>
     <h2>Somebody stopped holding it</h2>

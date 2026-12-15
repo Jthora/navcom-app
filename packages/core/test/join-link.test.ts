@@ -11,6 +11,10 @@ import {
   joinTokenEvent,
   makeAdmission,
   readAdmission,
+  readSpot,
+  RESPONSE_WINDOW,
+  SIGNAL_TYPES,
+  SPOT_TAGS,
   looksLikeJoinLink,
   looksLikeWatchCode,
   makeHandOff,
@@ -225,5 +229,28 @@ describe('letting a member in', () => {
     const forged = makeAdmission(generateSecretKey(), watch, mission, member);
     expect(readAdmission(forged, watch, mission, hq)).toBeNull();
     expect(readAdmission(text.replace(member, getPublicKey(generateSecretKey())), watch, mission, hq)).toBeNull();
+  });
+});
+
+describe('a spot report', () => {
+  const ok = { visibility: 'internal', tags: ['road closed'], seen_at: 1, text: ' snow drift ' };
+
+  it('is read when it is internal and says only words from the list', () => {
+    expect(readSpot(ok)).toEqual({ visibility: 'internal', tags: ['road closed'], text: 'snow drift', seen_at: 1 });
+    expect(SIGNAL_TYPES).toContain('spot');
+    expect(RESPONSE_WINDOW.spot).toBeNull();
+  });
+
+  it('is refused whole for any other visibility, an unlisted word, or too much text', () => {
+    expect(readSpot({ ...ok, visibility: 'public' })).toBeNull();
+    expect(readSpot({ ...ok, visibility: undefined })).toBeNull();
+    expect(readSpot({ ...ok, tags: ['road closed', 'a person seen'] })).toBeNull();
+    expect(readSpot({ ...ok, tags: [] })).toBeNull();
+    expect(readSpot({ ...ok, text: 'x'.repeat(281) })).toBeNull();
+    expect(readSpot({ ...ok, position: { lat: 200, lon: 0, precision_m: 500 } })).toBeNull();
+  });
+
+  it('has no word in its list for a person', () => {
+    for (const t of SPOT_TAGS) expect(t).not.toMatch(/\b(person|people|man|woman|child|seen|missing|suspect|him|her)\b/i);
   });
 });

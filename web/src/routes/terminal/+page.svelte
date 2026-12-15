@@ -31,6 +31,9 @@
   import { loadContact } from '$lib/terminal/contact';
   import { distressRead } from '$lib/terminal/distress-read';
   import { hostOf } from '$lib/terminal/heard-copy';
+  import { forgetJoined, joinedMission, type JoinedMission } from '$lib/terminal/internal/mission';
+  import { flushSpots, sendSpot, spotOf, spotsWaiting } from '$lib/terminal/internal/spot';
+  import { SPOT_TAGS, type SpotTag } from '@navcom/core';
 
   const s = $derived(watch.state);
   /**
@@ -169,6 +172,8 @@
   let clock = $state<ClockRead>({ behind: false, behindSeconds: 0, behindDays: 0 });
 
   onMount(() => {
+    team = joinedMission();
+    if (team) void flushSpots().finally(() => (spotsKept = spotsWaiting()));
     // Removed before `identity` is assigned, so the pre-hydration link and the real Action are
     // never both on screen: this runs synchronously and Svelte applies the `{#if identity}`
     // update after.
@@ -257,6 +262,32 @@
   });
 
   const session = $derived(operator.session);
+  /** The private team this phone joined from a link, if any [`internal/mission.ts`]. Re-read on mount and after leaving. */
+  let team = $state<JoinedMission | null>(null);
+  let confirmLeaveTeam = $state(false);
+  /** A spot report: words from the list, a little text, and where they are only if they tick it. */
+  let spotTags = $state<SpotTag[]>([]);
+  let spotText = $state('');
+  let spotWhere = $state(false);
+  let spotSaid = $state<string | null>(null);
+  let spotsKept = $state(0);
+  async function reportSpot() {
+    const how = await sendSpot(spotOf(spotTags, spotText, spotWhere));
+    spotSaid = how === 'sent' ? 'Sent to the watch.' : 'No signal: kept on this phone, and sent when you next open NavCom with signal.';
+    spotsKept = spotsWaiting();
+    if (how === 'sent') {
+      spotTags = [];
+      spotText = '';
+      spotWhere = false;
+    }
+  }
+  /** Leaving the team: signed off, and the team's copy and key gone from this phone. It costs nothing [invariant 8]. */
+  async function leaveTeam() {
+    if (operator.session) await operator.standDown();
+    forgetJoined();
+    team = null;
+    confirmLeaveTeam = false;
+  }
 
   /*
    * The post you hold, which is what the panel opens onto [docs/design/panel.md P1].
@@ -765,6 +796,8 @@
                   : 'exactly'} · watch and peers only"
               />
             </span>
+            <!-- One tap, and they stay signed on: the watch is told once, and keeps the last fix marked. -->
+            <button type="button" data-stop-sharing disabled={operator.busy} onclick={() => operator.stopSharing()}>Stop sharing where I am</button>
           </Slot>
         {:else if position.denied}
           <Slot k="Position">
@@ -900,6 +933,36 @@
   </section>
 {/if}
 
+
+{#if team}
+  <!-- A private team, joined from a link: said plainly, with the way out beside it. -->
+  <section class="act" data-internal-team>
+    <h2>Your team</h2>
+    <p>You're on a private team. While you are, nothing about you is posted publicly.</p>
+    <p class="note">Check in every {team.cadence} minutes until {new Date(team.ends * 1000).toLocaleDateString([], { day: 'numeric', month: 'long' })}.</p>
+    {#if session}
+      <Why summary="Send a spot report">
+        <p class="note">About a place, never a person. Pick what you saw.</p>
+        {#each SPOT_TAGS as t (t)}
+          <label class="tick"><input type="checkbox" bind:group={spotTags} value={t} /> {t}</label>
+        {/each}
+        <label for="spot-text">More, if you need it</label>
+        <input id="spot-text" bind:value={spotText} maxlength="280" autocomplete="off" />
+        <label class="tick"><input type="checkbox" bind:checked={spotWhere} /> Add roughly where I am (about 500 m)</label>
+        <button type="button" data-spot-send disabled={spotTags.length === 0} onclick={reportSpot}>Send to the watch</button>
+        {#if spotSaid}<p>{spotSaid}</p>{/if}
+        {#if spotsKept > 0}<p class="note">{spotsKept} waiting for signal.</p>{/if}
+      </Why>
+    {/if}
+    {#if confirmLeaveTeam}
+      <p>Leaving signs you off and removes the team from this phone. It costs nothing.</p>
+      <button type="button" data-leave-team-confirm disabled={operator.busy} onclick={leaveTeam}>Leave the team</button>
+      <button type="button" onclick={() => (confirmLeaveTeam = false)}>Stay</button>
+    {:else}
+      <button type="button" data-leave-team onclick={() => (confirmLeaveTeam = true)}>Leave the team…</button>
+    {/if}
+  </section>
+{/if}
 
 {#if session}
   <nav class="nc-rail" data-rail="out" aria-label="While out">

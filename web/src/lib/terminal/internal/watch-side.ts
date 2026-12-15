@@ -8,7 +8,7 @@
  * board is where a `Distress` is read [invariant 2].
  */
 
-import type { Position } from '@navcom/core';
+import { readSpot, type Position, type SpotPayload } from '@navcom/core';
 import { openMission, purgeExpired } from './mission';
 import { admit, keptFor } from './roster';
 import { noteHeard } from './last-known';
@@ -17,6 +17,20 @@ import { noteHeard } from './last-known';
 type Signal = string;
 
 let purgedAt = 0;
+
+/**
+ * Spot reports heard while this page holds the board: in memory only, and gone with the board, a
+ * reload, or after twelve hours [anti-pattern: persist the board for history]. Anybody's is kept —
+ * a spot is about a place, never a person — and each says who sent it.
+ */
+const SPOT_SECONDS = 12 * 3600;
+let heardSpots: { from: string; callsign: string; spot: SpotPayload; heardAt: number }[] = [];
+export function spotsHeard(now: number = Math.floor(Date.now() / 1000)) {
+  return heardSpots.filter((s) => now - s.heardAt < SPOT_SECONDS);
+}
+export function forgetSpots(): void {
+  heardSpots = [];
+}
 
 export function internalHeard(type: Signal, from: string, callsign: string, payload: Record<string, unknown>, said: number, fix: Position | null): void {
   try {
@@ -28,6 +42,11 @@ export function internalHeard(type: Signal, from: string, callsign: string, payl
     }
     const mission = openMission();
     if (!mission) return;
+    if (type === 'spot') {
+      const spot = readSpot(payload);
+      if (spot) heardSpots = [{ from, callsign, spot, heardAt: now }, ...heardSpots.filter((s) => now - s.heardAt < SPOT_SECONDS)].slice(0, 100);
+      return;
+    }
     if (type === 'on-station') admit(mission, from, callsign, payload.join, said);
     if (keptFor(mission.id, from)) noteHeard(mission.id, from, callsign, type, payload, said, fix);
   } catch (e) {

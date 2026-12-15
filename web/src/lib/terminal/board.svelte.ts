@@ -1458,6 +1458,8 @@ function apply(
   // link, and each team member's latest check-in and fix. It changes nothing below, and nothing it does
   // can stop this [invariant 2].
   internalHeard(type, from, callsign, payload, said, fix);
+  // A spot report is for the mission's own list, kept above in memory with the board; it waits on nobody.
+  if (type === 'spot') return;
 
   if (type !== 'position') lastHeard[from] = { id: event.id, heardOn: [url] };
   // Heard now, not handed over from earlier: what the watch told everybody reaches them too. After
