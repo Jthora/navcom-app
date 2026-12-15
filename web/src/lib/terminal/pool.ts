@@ -1,4 +1,5 @@
 import { SimplePool } from 'nostr-tools/pool';
+import { refusal } from './internal/guard';
 
 /**
  * One relay connection per relay, for the whole app.
@@ -49,6 +50,18 @@ class AppPool extends SimplePool {
   override ensureRelay(...args: Parameters<SimplePool['ensureRelay']>): ReturnType<SimplePool['ensureRelay']> {
     if (this.burned) return Promise.reject(new Error(BURNED));
     return super.ensureRelay(...args);
+  }
+
+  /**
+   * Every publish in this app comes through here, so the send guard sits here: inside an internal
+   * mission, a public event is refused before any relay is dialled, each relay's promise saying why
+   * [`internal/guard.ts`]. A `Distress` is never refused.
+   */
+  override publish(...args: Parameters<SimplePool['publish']>): ReturnType<SimplePool['publish']> {
+    const [relays, event] = args;
+    const why = refusal(event);
+    if (why) return relays.map(() => Promise.reject(new Error(why)));
+    return super.publish(...args);
   }
 }
 

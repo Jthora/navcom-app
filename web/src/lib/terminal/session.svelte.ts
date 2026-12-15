@@ -40,7 +40,8 @@ import { coverOf, watchtowerAt, type Cover, type WatchtowerAddress } from '@navc
 import { presence } from './presence.svelte';
 import { kemKeys } from './pq.svelte';
 import { beatListed, stopListed } from './public.svelte';
-import { position, precision } from './position.svelte';
+import { position, precision, setPrecision } from './position.svelte';
+import { joinedMission } from './internal/mission';
 import { metresApart } from '$lib/console/position-once';
 import { overdue } from './overdue.svelte';
 import { passedOn } from './passed-on.svelte';
@@ -449,8 +450,19 @@ function onStationPayload(): OnStationPayload {
     expected_duration: Math.max(0, (session?.expectedUntil ?? now) - now),
     routine_interval: session?.routineInterval ?? null,
     share_position: position.current !== null,
-    position: position.current
+    position: position.current,
+    ...joinFor(loadConfig()?.pubkey)
   };
+}
+
+/**
+ * The token from an internal mission's join link, on every sign-on to that mission's watch, so a holder
+ * who was not there for the first one — a relief, a reloaded board — still puts this key on the roster.
+ * Sealed with the rest of the sign-on, to the holders only. Nothing, for any other watch.
+ */
+function joinFor(watch: string | undefined): { join?: NonNullable<OnStationPayload['join']> } {
+  const joined = joinedMission();
+  return joined && watch && joined.watch === watch ? { join: joined.proof } : {};
 }
 
 /**
@@ -614,7 +626,8 @@ export const operator = {
         expected_duration: Math.round(hours * 3600),
         routine_interval: routineMinutes === null ? null : routineMinutes * 60,
         share_position: position.current !== null,
-        position: position.current
+        position: position.current,
+        ...joinFor(loadConfig()?.pubkey)
       };
       const response = await run(() => tell('on-station', payload));
       // A watch that did not answer does not stop the patrol. It is reported, and the
@@ -785,9 +798,14 @@ export const operator = {
     return best() ?? { took, answer: null, from: null, error: null };
   },
 
-  async routine() {
+  /**
+   * A check-in. With no argument, where they are is this page's last fix, if they share it. `given` is
+   * a fix read some other way — the Android shell's hourly wake [`internal/api.ts` `checkInNow`] —
+   * already rounded to what they chose to share; `null` sends none.
+   */
+  async routine(given?: Position | null) {
     const pressed = Math.floor(Date.now() / 1000);
-    const payload = here();
+    const payload: SignalPayload = given === undefined ? here() : given ? { position: given } : {};
     const r = await ask(async () => {
       try {
         return await tell('routine', payload);
@@ -899,6 +917,23 @@ export const operator = {
         ? checkReview(response.review.escalation, [], identity.pubkey)
         : null
     };
+  },
+
+  /**
+   * Stops sharing where they are, in one tap, and stays signed on (2026-12).
+   *
+   * Sharing used to end only by standing down, wiping, or taking the permission away in the phone's
+   * settings. Now: the choice is set to off, the phone stops reading its position, nothing more is
+   * sent, and the watch is told once — a sign-on restated with sharing off, so its board shows the last
+   * fix as the last one, with when sharing stopped. Peers hear the same on their next heartbeat.
+   */
+  async stopSharing() {
+    setPrecision('off');
+    position.stop();
+    stopFixBeat();
+    if (!session) return;
+    void presence.announce(operator.presencePayload());
+    if (operator.hasWatch) await run(() => tell('on-station', onStationPayload()));
   },
 
   /**

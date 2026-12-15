@@ -85,6 +85,7 @@ import { routineTo, sendEach } from './refusing.svelte';
 import { subscribeLive, type LiveSubscription } from './subscribe';
 import { watchKey, watchPubkey } from './watch-key';
 import { night, waited } from './watch-night.svelte';
+import { internalHeard, shownHolder } from './internal/watch-side';
 
 /** How often watch state is republished. A stale state reads Dark, which is the point. */
 export const WATCH_BEAT_SECONDS = 120;
@@ -1385,7 +1386,8 @@ async function publishState(secret: Uint8Array, callsign: string, at: number, al
     buildWatchStateEvent(
       {
         state: 'station',
-        holder: callsign,
+        // A person holds it, said without their name while an internal mission is open here.
+        holder: shownHolder(callsign),
         holder_kind: 'human',
         // Nobody is on-call for a phone-held watch unless somebody said so. The node must
         // never assert reachability on anyone's behalf, and a squad has no node to.
@@ -1442,6 +1444,7 @@ function apply(
   const fix: Position | null = isValidPosition(payload.position) ? payload.position : null;
   const area = typeof payload.area === 'string' && payload.area.trim() ? payload.area.trim().slice(0, AREA_MAX) : null;
 
+
   if (type === 'on-station' || type === 'stood-down') {
     // Their clock, ordering their own two events. Anything older than what we have already
     // applied for this operator is a replay, and acting on it would make the board wrong in
@@ -1450,6 +1453,11 @@ function apply(
     if (applied !== undefined && applied >= now) return;
     stateAt[from] = now;
   }
+
+  // An internal mission held here notes it too, once a replay is ruled out: who signed on with a join
+  // link, and each team member's latest check-in and fix. It changes nothing below, and nothing it does
+  // can stop this [invariant 2].
+  internalHeard(type, from, callsign, payload, said, fix);
 
   if (type !== 'position') lastHeard[from] = { id: event.id, heardOn: [url] };
   // Heard now, not handed over from earlier: what the watch told everybody reaches them too. After
