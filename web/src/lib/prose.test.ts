@@ -37,6 +37,8 @@ function screens(): string[] {
   };
   walk(join(ROOT, 'src/routes'));
   walk(join(ROOT, 'src/lib/components'));
+  // The installed app's own screens: shown on Status inside the app only, and counted all the same.
+  walk(join(ROOT, 'src/lib/native'));
   return out.sort();
 }
 

@@ -34,6 +34,11 @@
   import { forgetJoined, joinedMission, type JoinedMission } from '$lib/terminal/internal/mission';
   import { flushSpots, sendSpot, spotOf, spotsWaiting } from '$lib/terminal/internal/spot';
   import { SPOT_TAGS, joinCode, joinCodeSpoken, type SpotTag } from '@navcom/core';
+  /*
+   * Sharing with the screen off, in the installed Android app only [`$lib/native/`]: loaded from the app
+   * alone, in a chunk of its own, so the web's Status carries none of it.
+   */
+  let NativeSharing = $state<typeof import('$lib/native/NativeSharing.svelte').default | null>(null);
 
   const s = $derived(watch.state);
   /**
@@ -184,6 +189,7 @@
         })
         .catch(() => {});
     }
+    if ('Capacitor' in window) void import('$lib/native/NativeSharing.svelte').then((m) => (NativeSharing = m.default));
     // Removed before `identity` is assigned, so the pre-hydration link and the real Action are
     // never both on screen: this runs synchronously and Svelte applies the `{#if identity}`
     // update after.
@@ -835,6 +841,7 @@
             <Readout value="No fix" tone="warn" sub="weak signal or indoors — not a permission problem" />
           </Slot>
         {/if}
+        {#if NativeSharing}<NativeSharing />{/if}
         <Why summary="At sign-on">
           <p>{session.toldAtSignOn}</p>
         </Why>

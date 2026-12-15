@@ -110,6 +110,12 @@
      * from tonight's sign-on itself, so the session's code stays out of every screen's first load.
      */
     if (get('wipeable', 'signon') !== null && loadConfig() !== null) overdue.start();
+    /*
+     * Inside the installed Android app only: its background fixes, its notification's Check in, and a wipe
+     * reaching its side, heard on every screen [`$lib/native/native-sharing.svelte.ts`]. A chunk of its
+     * own, fetched only there.
+     */
+    if ('Capacitor' in window) void import('$lib/native/native-sharing.svelte').then((m) => m.nativeSharing.init());
     const ticking = setInterval(() => (nowS = Math.floor(Date.now() / 1000)), 60_000);
     // A burn takes the operator with it: the strip goes with them, on this screen and not the next.
     const unWipe = onWipe(() => (operatorHere = someone()));
