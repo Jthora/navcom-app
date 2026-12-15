@@ -33,8 +33,8 @@ describe('sealing an area for a join', () => {
     const read = await openArea(area.sealed, area.key, { id: area.id, now: Date.parse('2026-06-01T00:00:00Z') });
     expect(read.ok).toBe(true);
     if (!read.ok) return;
-    expect(read.area.area.pack).toMatchObject({ from: 'https://blobs.example.net/9f2c', bytes: pack.sealed.length, bbox: [-14.4, -40.5, -13.7, -39.7], maxzoom: 14, built: '2026-01-02' });
-    expect(read.area.area.pack!.key).toBe(pack.key);
+    expect(read.area.area.pack).toMatchObject({ from: 'https://blobs.example.net/9f2c', bytes: pack!.sealed.length, bbox: [-14.4, -40.5, -13.7, -39.7], maxzoom: 14, built: '2026-01-02' });
+    expect(read.area.area.pack!.key).toBe(pack!.key);
     expect(read.area.area.pack!.key).not.toBe(area.key);
   });
 

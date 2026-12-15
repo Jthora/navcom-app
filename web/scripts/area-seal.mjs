@@ -47,12 +47,12 @@ export function pmtilesHeader(bytes) {
     throw new Error('not a PMTiles v3 archive');
   }
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const e7 = (at) => v.getInt32(at, true) / 1e7;
+  const e7 = (/** @type {number} */ at) => v.getInt32(at, true) / 1e7;
   return { minzoom: bytes[100], maxzoom: bytes[101], bbox: [e7(102), e7(106), e7(110), e7(114)] };
 }
 
 /**
- * @param {{ area: unknown, pack?: Uint8Array, packUrl?: string, budget?: number, built?: string, credit?: string }} input
+ * @param {{ area: any, pack?: Uint8Array, packUrl?: string, budget?: number, built?: string, credit?: string }} input
  */
 export async function sealForJoin(input) {
   const area = structuredClone(input.area);
@@ -83,23 +83,30 @@ export async function sealForJoin(input) {
 
 const LANG = /^[a-z]{2,3}$/;
 const MODES = ['road', 'rail', 'foot', 'bike', 'ferry'];
-const day = (x) => (typeof x === 'string' ? x.slice(0, 10) : Array.isArray(x) && typeof x[0] === 'string' ? x[0].slice(0, 10) : undefined);
-const hex = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const day = (/** @type {unknown} */ x) => (typeof x === 'string' ? x.slice(0, 10) : Array.isArray(x) && typeof x[0] === 'string' ? x[0].slice(0, 10) : undefined);
+const hex = (/** @type {number} */ n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-/** Names by language, the local one first: only two- or three-letter codes with text, and English from `name_en`. */
+/**
+ * Names by language, the local one first: only two- or three-letter codes with text, and English from `name_en`.
+ * @param {any} p
+ */
 function namesOf(p) {
+  /** @type {Record<string, string>} */
   const out = {};
   for (const [lang, name] of Object.entries(p.names ?? {})) if (LANG.test(lang) && typeof name === 'string' && name.trim()) out[lang] = name;
   if (typeof p.name_en === 'string' && p.name_en.trim() && !out.en) out.en = p.name_en;
   return out;
 }
-/** The local name, with the English one after it where it differs. */
+/**
+ * The local name, with the English one after it where it differs.
+ * @param {any} p
+ */
 function nameOf(p) {
   const local = typeof p.name_local === 'string' && p.name_local.trim() ? p.name_local : undefined;
   const en = typeof p.name_en === 'string' && p.name_en.trim() ? p.name_en : undefined;
   return local && en && local !== en ? `${local} · ${en}` : (local ?? en);
 }
-const codes = (x) => (Array.isArray(x) && x.length === 2 && x.every((c) => typeof c === 'string') ? x.map((c) => c.toLowerCase()) : undefined);
+const codes = (/** @type {unknown} */ x) => (Array.isArray(x) && x.length === 2 && x.every((c) => typeof c === 'string') ? x.map((c) => c.toLowerCase()) : undefined);
 
 /**
  * One area from layer files: their admin units, border lines and crossings, in the area format's own
@@ -132,7 +139,7 @@ export function areaFromLayers(layers, opts = {}) {
         props = { ...base, ...(between ? { between } : {}) };
       } else if (p.role === 'crossing') {
         const between = codes(p.between);
-        const modes = Array.isArray(p.modes_osm) ? p.modes_osm.filter((m) => MODES.includes(m)) : [];
+        const modes = Array.isArray(p.modes_osm) ? p.modes_osm.filter((/** @type {string} */ m) => MODES.includes(m)) : [];
         props = { ...base, names: namesOf(p), ...(between ? { between } : {}), ...(modes.length ? { modes } : {}) };
       }
       if (!props) {
@@ -158,6 +165,7 @@ export function areaFromLayers(layers, opts = {}) {
   return { area, leftOut };
 }
 
+/** @param {string} name */
 function arg(name) {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 ? process.argv[i + 1] : undefined;

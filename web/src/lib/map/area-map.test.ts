@@ -44,9 +44,9 @@ describe('place names: local first, English beneath (map decision 29)', () => {
     for (let i = 0; i < before.length; i++) {
       const b = before[i]!;
       const a = after[i]!;
-      const readsLanguage = b.type === 'symbol' && JSON.stringify(b.layout?.['text-field'] ?? null).includes('name:en');
+      const readsLanguage = b.type === 'symbol' && JSON.stringify((b.layout as Record<string, unknown> | undefined)?.['text-field'] ?? null).includes('name:en');
       if (!readsLanguage) expect(a).toBe(b);
-      else expect(JSON.stringify(a.layout!['text-field'])).not.toContain('"pgf:name"');
+      else expect(JSON.stringify((a.layout as Record<string, unknown>)['text-field'])).not.toContain('"pgf:name"');
     }
     // A region keeps its short code far out, and is named locally first once close enough.
     const region = after.find((l) => l.id === 'places_region')!;
