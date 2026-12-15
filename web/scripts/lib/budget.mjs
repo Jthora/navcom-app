@@ -474,10 +474,14 @@ export const MAP_LINES = {
         'line here, paid only by somebody who opens the map’s streets, never at first paint, mount or Deferred.'
     },
     data: {
-      limit: 166_720_326,
-      warn: 150_048_293,
-      measured: 138_933_605,
+      limit: 167_523_486,
+      warn: 150_771_137,
+      measured: 139_602_905,
       why:
+        'Re-derived 2026-12-15 at 139,602,905 B, from 138,933,605 B: label glyphs for two more ranges in each ' +
+        'of the three fonts, 512-767 (Latin Extended-B, with ș and ț) and 1024-1279 (Cyrillic), 669,300 B ' +
+        'together, so names written with them draw rather than drop letters. Added to the ' +
+        'measurement below by the six files’ sizes; not re-measured against a build. ' +
         'Measured 2026-11-03 at 138,933,605 B: six extracts of OpenStreetMap, zooms 0 to 15, from the ' +
         'Protomaps build of that day, for the five boroughs and the New Jersey side (the owner, 2026-11-03: ' +
         'all five covered, and New Jersey), 13 to 43 MB each, with Noto Sans glyphs for three fonts and ' +

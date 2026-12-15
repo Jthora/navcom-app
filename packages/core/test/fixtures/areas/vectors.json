@@ -1,0 +1,5579 @@
+{
+ "_about": "Synthetic mission areas for ein-area/0.1: a made-up island in the open ocean between two made-up jurisdictions, xa and xb. No real place, mission or person. Shared with every reader of the format: each `refused` entry must be refused, with a reason containing `why`.",
+ "valid": [
+  {
+   "type": "FeatureCollection",
+   "area": {
+    "format": "ein-area/0.1",
+    "id": "area:5e1f0c2a9b7d",
+    "built": "2026-01-02T03:04:05Z",
+    "valid_until": "2099-01-01T00:00:00Z",
+    "label": "Practice island",
+    "sources": [
+     {
+      "id": "synthetic",
+      "credit": "Drawn for the tests; no real place",
+      "read": "2026-01-02"
+     },
+     {
+      "id": "watch",
+      "credit": "Drawn by the watch",
+      "read": "2026-01-02"
+     }
+    ]
+   },
+   "features": [
+    {
+     "type": "Feature",
+     "id": "focus",
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         -14.0,
+         -40.2
+        ],
+        [
+         -13.8,
+         -40.2
+        ],
+        [
+         -13.8,
+         -40.0
+        ],
+        [
+         -14.0,
+         -40.0
+        ],
+        [
+         -14.0,
+         -40.2
+        ]
+       ]
+      ]
+     },
+     "properties": {
+      "role": "focus",
+      "source": "watch"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": "border",
+     "geometry": {
+      "type": "LineString",
+      "coordinates": [
+       [
+        -13.95,
+        -40.25
+       ],
+       [
+        -13.9,
+        -40.1
+       ],
+       [
+        -13.88,
+        -39.95
+       ]
+      ]
+     },
+     "properties": {
+      "role": "border",
+      "between": [
+       "xa",
+       "xb"
+      ],
+      "source": "synthetic"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": "crossing-1",
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -13.9012,
+       -40.1003
+      ]
+     },
+     "properties": {
+      "role": "crossing",
+      "names": {
+       "en": "North gate",
+       "xa": "Șanțul de nord",
+       "xb": "Північна брама"
+      },
+      "between": [
+       "xa",
+       "xb"
+      ],
+      "modes": [
+       "road",
+       "foot"
+      ],
+      "source": "synthetic",
+      "link": "https://example.org/crossing"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": "admin-xa",
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         -14.3,
+         -40.4
+        ],
+        [
+         -13.9,
+         -40.4
+        ],
+        [
+         -13.9,
+         -39.8
+        ],
+        [
+         -14.3,
+         -39.8
+        ],
+        [
+         -14.3,
+         -40.4
+        ]
+       ]
+      ]
+     },
+     "properties": {
+      "role": "admin",
+      "code": "xa-01",
+      "name": "West county",
+      "warn": [
+       "XA001"
+      ],
+      "source": "synthetic"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": "hospital",
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -14.05,
+       -40.05
+      ]
+     },
+     "properties": {
+      "role": "place",
+      "kind": "hospital",
+      "name": "Island hospital",
+      "source": "synthetic"
+     }
+    },
+    {
+     "type": "Feature",
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         -13.92,
+         -40.25
+        ],
+        [
+         -13.88,
+         -40.25
+        ],
+        [
+         -13.86,
+         -39.95
+        ],
+        [
+         -13.9,
+         -39.95
+        ],
+        [
+         -13.92,
+         -40.25
+        ]
+       ]
+      ]
+     },
+     "properties": {
+      "role": "caution",
+      "why": "state border strip",
+      "source": "synthetic"
+     }
+    },
+    {
+     "type": "Feature",
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -14.1,
+       -40.3
+      ]
+     },
+     "properties": {
+      "role": "hazard",
+      "issuer": "Synthetic weather office",
+      "issued": "2026-01-02T00:00:00Z",
+      "expires": "2026-01-03T00:00:00Z",
+      "words": "Snow",
+      "source": "synthetic"
+     }
+    }
+   ]
+  },
+  {
+   "type": "FeatureCollection",
+   "area": {
+    "format": "ein-area/0.1",
+    "id": "area:5e1f0c2a9b7d",
+    "built": "2026-01-02T03:04:05Z",
+    "valid_until": "2099-01-01T00:00:00Z",
+    "sources": [
+     {
+      "id": "synthetic",
+      "credit": "Drawn for the tests; no real place",
+      "read": "2026-01-02"
+     },
+     {
+      "id": "watch",
+      "credit": "Drawn by the watch",
+      "read": "2026-01-02"
+     }
+    ],
+    "visibility": "public"
+   },
+   "features": [
+    {
+     "type": "Feature",
+     "id": "focus",
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         -14.0,
+         -40.2
+        ],
+        [
+         -13.8,
+         -40.2
+        ],
+        [
+         -13.8,
+         -40.0
+        ],
+        [
+         -14.0,
+         -40.0
+        ],
+        [
+         -14.0,
+         -40.2
+        ]
+       ]
+      ]
+     },
+     "properties": {
+      "role": "focus",
+      "source": "watch"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": "border",
+     "geometry": {
+      "type": "LineString",
+      "coordinates": [
+       [
+        -13.95,
+        -40.25
+       ],
+       [
+        -13.9,
+        -40.1
+       ],
+       [
+        -13.88,
+        -39.95
+       ]
+      ]
+     },
+     "properties": {
+      "role": "border",
+      "between": [
+       "xa",
+       "xb"
+      ],
+      "source": "synthetic"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": "crossing-1",
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -13.9012,
+       -40.1003
+      ]
+     },
+     "properties": {
+      "role": "crossing",
+      "names": {
+       "en": "North gate",
+       "xa": "Șanțul de nord",
+       "xb": "Північна брама"
+      },
+      "between": [
+       "xa",
+       "xb"
+      ],
+      "modes": [
+       "road",
+       "foot"
+      ],
+      "source": "synthetic",
+      "link": "https://example.org/crossing"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": "admin-xa",
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         -14.3,
+         -40.4
+        ],
+        [
+         -13.9,
+         -40.4
+        ],
+        [
+         -13.9,
+         -39.8
+        ],
+        [
+         -14.3,
+         -39.8
+        ],
+        [
+         -14.3,
+         -40.4
+        ]
+       ]
+      ]
+     },
+     "properties": {
+      "role": "admin",
+      "code": "xa-01",
+      "name": "West county",
+      "warn": [
+       "XA001"
+      ],
+      "source": "synthetic"
+     }
+    },
+    {
+     "type": "Feature",
+     "id": "hospital",
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -14.05,
+       -40.05
+      ]
+     },
+     "properties": {
+      "role": "place",
+      "kind": "hospital",
+      "name": "Island hospital",
+      "source": "synthetic"
+     }
+    },
+    {
+     "type": "Feature",
+     "geometry": {
+      "type": "Polygon",
+      "coordinates": [
+       [
+        [
+         -13.92,
+         -40.25
+        ],
+        [
+         -13.88,
+         -40.25
+        ],
+        [
+         -13.86,
+         -39.95
+        ],
+        [
+         -13.9,
+         -39.95
+        ],
+        [
+         -13.92,
+         -40.25
+        ]
+       ]
+      ]
+     },
+     "properties": {
+      "role": "caution",
+      "why": "state border strip",
+      "source": "synthetic"
+     }
+    },
+    {
+     "type": "Feature",
+     "geometry": {
+      "type": "Point",
+      "coordinates": [
+       -14.1,
+       -40.3
+      ]
+     },
+     "properties": {
+      "role": "hazard",
+      "issuer": "Synthetic weather office",
+      "issued": "2026-01-02T00:00:00Z",
+      "expires": "2026-01-03T00:00:00Z",
+      "words": "Snow",
+      "source": "synthetic"
+     }
+    }
+   ]
+  }
+ ],
+ "expired": {
+  "type": "FeatureCollection",
+  "area": {
+   "format": "ein-area/0.1",
+   "id": "area:5e1f0c2a9b7d",
+   "built": "2026-01-02T03:04:05Z",
+   "valid_until": "2020-01-01T00:00:00Z",
+   "label": "Practice island",
+   "sources": [
+    {
+     "id": "synthetic",
+     "credit": "Drawn for the tests; no real place",
+     "read": "2026-01-02"
+    },
+    {
+     "id": "watch",
+     "credit": "Drawn by the watch",
+     "read": "2026-01-02"
+    }
+   ]
+  },
+  "features": [
+   {
+    "type": "Feature",
+    "id": "focus",
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -14.0,
+        -40.2
+       ],
+       [
+        -13.8,
+        -40.2
+       ],
+       [
+        -13.8,
+        -40.0
+       ],
+       [
+        -14.0,
+        -40.0
+       ],
+       [
+        -14.0,
+        -40.2
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "role": "focus",
+     "source": "watch"
+    }
+   },
+   {
+    "type": "Feature",
+    "id": "border",
+    "geometry": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       -13.95,
+       -40.25
+      ],
+      [
+       -13.9,
+       -40.1
+      ],
+      [
+       -13.88,
+       -39.95
+      ]
+     ]
+    },
+    "properties": {
+     "role": "border",
+     "between": [
+      "xa",
+      "xb"
+     ],
+     "source": "synthetic"
+    }
+   },
+   {
+    "type": "Feature",
+    "id": "crossing-1",
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      -13.9012,
+      -40.1003
+     ]
+    },
+    "properties": {
+     "role": "crossing",
+     "names": {
+      "en": "North gate",
+      "xa": "Șanțul de nord",
+      "xb": "Північна брама"
+     },
+     "between": [
+      "xa",
+      "xb"
+     ],
+     "modes": [
+      "road",
+      "foot"
+     ],
+     "source": "synthetic",
+     "link": "https://example.org/crossing"
+    }
+   },
+   {
+    "type": "Feature",
+    "id": "admin-xa",
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -14.3,
+        -40.4
+       ],
+       [
+        -13.9,
+        -40.4
+       ],
+       [
+        -13.9,
+        -39.8
+       ],
+       [
+        -14.3,
+        -39.8
+       ],
+       [
+        -14.3,
+        -40.4
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "role": "admin",
+     "code": "xa-01",
+     "name": "West county",
+     "warn": [
+      "XA001"
+     ],
+     "source": "synthetic"
+    }
+   },
+   {
+    "type": "Feature",
+    "id": "hospital",
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      -14.05,
+      -40.05
+     ]
+    },
+    "properties": {
+     "role": "place",
+     "kind": "hospital",
+     "name": "Island hospital",
+     "source": "synthetic"
+    }
+   },
+   {
+    "type": "Feature",
+    "geometry": {
+     "type": "Polygon",
+     "coordinates": [
+      [
+       [
+        -13.92,
+        -40.25
+       ],
+       [
+        -13.88,
+        -40.25
+       ],
+       [
+        -13.86,
+        -39.95
+       ],
+       [
+        -13.9,
+        -39.95
+       ],
+       [
+        -13.92,
+        -40.25
+       ]
+      ]
+     ]
+    },
+    "properties": {
+     "role": "caution",
+     "why": "state border strip",
+     "source": "synthetic"
+    }
+   },
+   {
+    "type": "Feature",
+    "geometry": {
+     "type": "Point",
+     "coordinates": [
+      -14.1,
+      -40.3
+     ]
+    },
+    "properties": {
+     "role": "hazard",
+     "issuer": "Synthetic weather office",
+     "issued": "2026-01-02T00:00:00Z",
+     "expires": "2026-01-03T00:00:00Z",
+     "words": "Snow",
+     "source": "synthetic"
+    }
+   }
+  ]
+ },
+ "refused": [
+  {
+   "why": "would put a person on the map",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -14,
+         -40.1
+        ],
+        [
+         -13.9,
+         -40.1
+        ]
+       ]
+      },
+      "properties": {
+       "role": "route",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "would put a person on the map",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14,
+        -40.1
+       ]
+      },
+      "properties": {
+       "role": "last_seen",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "would put a person on the map",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14,
+        -40.1
+       ]
+      },
+      "properties": {
+       "role": "subject",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "would put a person on the map",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14,
+        -40.1
+       ]
+      },
+      "properties": {
+       "role": "objective",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "would put a person on the map",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -14,
+         -40.1
+        ],
+        [
+         -13.9,
+         -40.1
+        ]
+       ]
+      },
+      "properties": {
+       "role": "track",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "is not an area role",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14,
+        -40.1
+       ]
+      },
+      "properties": {
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "is not something an area may carry",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic",
+       "note": "anything"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "is not something an area may carry",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch",
+       "centre": [
+        -13.9,
+        -40.1
+       ]
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "a place is a",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "accommodation",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "never a pin",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.801,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "covers at least",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.02
+         ],
+         [
+          -13.98,
+          -40.02
+         ],
+         [
+          -13.98,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.02
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "a focus is never a Point",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9,
+        -40.1
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "links are https only",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "http://example.org/x"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "names a declared source",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "nobody"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "names a declared source",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ]
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "never more public than its area",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic",
+       "visibility": "public"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "only an internal area carries a label",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ],
+     "visibility": "public"
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "random hex",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:practice-island",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "not a mission area",
+   "area": {
+    "type": "FeatureCollection",
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "format",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/9",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ]
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "why": "is not something an area may carry",
+   "area": {
+    "type": "FeatureCollection",
+    "area": {
+     "format": "ein-area/0.1",
+     "id": "area:5e1f0c2a9b7d",
+     "built": "2026-01-02T03:04:05Z",
+     "valid_until": "2099-01-01T00:00:00Z",
+     "label": "Practice island",
+     "sources": [
+      {
+       "id": "synthetic",
+       "credit": "Drawn for the tests; no real place",
+       "read": "2026-01-02"
+      },
+      {
+       "id": "watch",
+       "credit": "Drawn by the watch",
+       "read": "2026-01-02"
+      }
+     ],
+     "owner": "x"
+    },
+    "features": [
+     {
+      "type": "Feature",
+      "id": "focus",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.0,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.2
+         ],
+         [
+          -13.8,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.0
+         ],
+         [
+          -14.0,
+          -40.2
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "focus",
+       "source": "watch"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "border",
+      "geometry": {
+       "type": "LineString",
+       "coordinates": [
+        [
+         -13.95,
+         -40.25
+        ],
+        [
+         -13.9,
+         -40.1
+        ],
+        [
+         -13.88,
+         -39.95
+        ]
+       ]
+      },
+      "properties": {
+       "role": "border",
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "crossing-1",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -13.9012,
+        -40.1003
+       ]
+      },
+      "properties": {
+       "role": "crossing",
+       "names": {
+        "en": "North gate",
+        "xa": "Șanțul de nord",
+        "xb": "Північна брама"
+       },
+       "between": [
+        "xa",
+        "xb"
+       ],
+       "modes": [
+        "road",
+        "foot"
+       ],
+       "source": "synthetic",
+       "link": "https://example.org/crossing"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "admin-xa",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -14.3,
+          -40.4
+         ],
+         [
+          -13.9,
+          -40.4
+         ],
+         [
+          -13.9,
+          -39.8
+         ],
+         [
+          -14.3,
+          -39.8
+         ],
+         [
+          -14.3,
+          -40.4
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "admin",
+       "code": "xa-01",
+       "name": "West county",
+       "warn": [
+        "XA001"
+       ],
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "id": "hospital",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.05,
+        -40.05
+       ]
+      },
+      "properties": {
+       "role": "place",
+       "kind": "hospital",
+       "name": "Island hospital",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Polygon",
+       "coordinates": [
+        [
+         [
+          -13.92,
+          -40.25
+         ],
+         [
+          -13.88,
+          -40.25
+         ],
+         [
+          -13.86,
+          -39.95
+         ],
+         [
+          -13.9,
+          -39.95
+         ],
+         [
+          -13.92,
+          -40.25
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "role": "caution",
+       "why": "state border strip",
+       "source": "synthetic"
+      }
+     },
+     {
+      "type": "Feature",
+      "geometry": {
+       "type": "Point",
+       "coordinates": [
+        -14.1,
+        -40.3
+       ]
+      },
+      "properties": {
+       "role": "hazard",
+       "issuer": "Synthetic weather office",
+       "issued": "2026-01-02T00:00:00Z",
+       "expires": "2026-01-03T00:00:00Z",
+       "words": "Snow",
+       "source": "synthetic"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}
