@@ -18,8 +18,12 @@ import android.webkit.ServiceWorkerController;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import app.navcom.device.NavcomDevicePlugin;
+import app.navcom.sharing.DebugInterval;
+import app.navcom.sharing.NavcomSharingPlugin;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import com.getcapacitor.PluginHandle;
 
 /**
  * NavCom, served from the device: the site's own static build, bundled by Capacitor.
@@ -48,11 +52,22 @@ import com.getcapacitor.BridgeWebViewClient;
  * which closed the app from wherever it was, Com open over the map among them. With nothing left to
  * step back to, it leaves the app as any other app does. Over the lock, a step back off the Distress
  * screen puts the app behind the lock, like opening anything else there.
+ *
+ * **Sharing with the watch, with the screen off** (2026-12): {@link NavcomSharingPlugin} and its
+ * service. The notification's **Check in** opens this activity with {@link #ACTION_CHECK_IN}, through
+ * the unlock, and the page sends the check-in as the Status button does: a person pressed it.
+ *
+ * **A join link opens here** when it is tapped anywhere on the phone [JoinLinks]: the on-device join
+ * page, with the link's fragment and nothing else. The link is never logged, and is taken off the intent
+ * once read so a recreated activity does not open it again.
  */
 public class MainActivity extends BridgeActivity {
 
     /** Opens on the Distress screen, over the lock screen. */
     public static final String ACTION_DISTRESS = "app.navcom.DISTRESS";
+    /** Opened by the sharing notification's Check in, after the unlock. */
+    public static final String ACTION_CHECK_IN = "app.navcom.CHECK_IN";
+    private static final String STATUS_PATH = "/terminal/";
     private static final String DISTRESS_PATH = "/terminal/distress/";
 
     /** Shown over the lock screen, for the Distress screen only. */
@@ -80,6 +95,9 @@ public class MainActivity extends BridgeActivity {
         // Declared over the lock in the manifest, since a locked phone's tile can open nothing that is
         // not; turned off here, before anything is drawn, for every launch that is not a Distress.
         showOverLock(getIntent() != null && ACTION_DISTRESS.equals(getIntent().getAction()));
+        // Registered before the bridge starts, as Capacitor requires of a plugin the app carries itself.
+        registerPlugin(NavcomSharingPlugin.class);
+        registerPlugin(NavcomDevicePlugin.class);
         super.onCreate(savedInstanceState);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(bridge.getWebView(), NO_SERVICE_WORKER, Collections.singleton("*"));
@@ -116,6 +134,9 @@ public class MainActivity extends BridgeActivity {
         });
         ContextCompat.registerReceiver(this, unlocked, new IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_NOT_EXPORTED);
         openDistress(getIntent());
+        openJoin(getIntent());
+        checkIn(getIntent());
+        DebugInterval.fromIntent(this, getIntent());
         ServiceWorkerController.getInstance().setServiceWorkerClient(
             new ServiceWorkerClient() {
                 @Override
@@ -132,6 +153,39 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         openDistress(intent);
+        openJoin(intent);
+        checkIn(intent);
+        DebugInterval.fromIntent(this, intent);
+    }
+
+    /**
+     * A join link: the on-device join page, with the link's fragment. Only the fragment is carried, which
+     * is all the link format has [JoinLinks]. Never logged; taken off the intent once read.
+     */
+    private void openJoin(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
+        final String path = JoinLinks.localPath(intent.getDataString());
+        setIntent(new Intent(intent).setData(null));
+        if (path == null) return;
+        final WebView view = bridge.getWebView();
+        view.post(() -> view.loadUrl(bridge.getLocalUrl() + path));
+    }
+
+    /**
+     * The sharing notification's Check in, through the unlock: the page is told, and sends it as the
+     * Status button does. Status is opened if another page is showing, so the person sees it go.
+     */
+    private void checkIn(Intent intent) {
+        if (intent == null || !ACTION_CHECK_IN.equals(intent.getAction())) return;
+        setIntent(new Intent(intent).setAction(Intent.ACTION_MAIN));
+        final PluginHandle handle = bridge.getPlugin("NavcomSharing");
+        if (handle != null) ((NavcomSharingPlugin) handle.getInstance()).checkInTapped(System.currentTimeMillis());
+        final WebView view = bridge.getWebView();
+        view.post(() -> {
+            final String url = view.getUrl();
+            final String path = url == null ? null : Uri.parse(url).getPath();
+            if (path == null || !path.equals(STATUS_PATH)) view.loadUrl(bridge.getLocalUrl() + STATUS_PATH);
+        });
     }
 
     @Override

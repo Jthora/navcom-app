@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+      No backup and no device-to-device copy: the page's storage holds the keys, and Auto Backup would copy
+      it to the member's cloud account, and a phone-switching tool to a new phone [data_extraction_rules].
+    -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -35,6 +41,20 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
 
+            <!--
+              A join link tapped anywhere on the phone opens here, on the device's own join page, with the
+              link's fragment and nothing else [JoinLinks]. Only the join page is claimed: every other
+              navcom.app link still opens the browser. Android opens it here without asking once
+              navcom.app publishes this app's assetlinks.json; until then, Android may ask, or the member
+              turns it on under the app's "Open by default".
+            -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="navcom.app" android:pathPrefix="/terminal/join/" />
+            </intent-filter>
+
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
 
         </activity>
@@ -50,6 +70,25 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!--
+          Where you are, to your watch, every interval with the screen off [SharingService]. Started only by a
+          tap; an ongoing notification with Stop on it the whole time. Not exported: nothing outside the app
+          can start, stop or read it.
+        -->
+        <service
+            android:name=".sharing.SharingService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <!-- After a restart: says sharing stopped, and never starts it again by itself [SharingBoot]. -->
+        <receiver
+            android:name=".sharing.SharingBoot"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -67,4 +106,29 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Scanning a code another device shows: a peer's, a watch's, a backup. Asked for only when somebody taps Scan. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!--
+      Where you are, for the watch: asked for only when somebody chooses to share. The page rounds it to about
+      500 m unless they chose exact. No background location: sharing with the screen off runs as a foreground
+      service the person started, with its notification showing the whole time.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- The sharing notification, with Stop on it. Asked for when sharing starts. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Awake for at most ninety seconds an interval: one fix, and the page's send of it. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- The interval's alarm, on time with the screen off. A sideloaded build, so no store policy applies. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <!-- Only to say, after a restart, that sharing stopped [SharingBoot]. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Android's own one-question dialog to let NavCom run unrestricted by battery saving, when the member taps it. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!-- A tablet with no satellites still installs: the network's location is enough at about 500 m. -->
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+    <uses-feature android:name="android.hardware.location.network" android:required="false" />
 </manifest>
