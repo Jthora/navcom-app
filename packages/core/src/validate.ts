@@ -25,6 +25,7 @@
  */
 import type { OnStationPayload, Position } from "./events/signal.js";
 import { AREA_MAX, CALLSIGN_MAX } from "./limits.js";
+import { isJoinProof } from "./events/join-link.js";
 
 export class ValidationError extends Error {}
 
@@ -153,6 +154,9 @@ export function validateOnStationPayload(payload: unknown): OnStationPayload {
     ...(typeof p.team === "string" ? { team: p.team } : {}),
     ...(typeof p.build === "string" ? { build: p.build } : {}),
     ...(typeof p.built_at === "string" ? { built_at: p.built_at } : {}),
+    // Kept only when well formed, and dropped otherwise rather than refusing the sign-on: a damaged
+    // token costs the member a place on a roster, never their sign-on [invariant 2's direction].
+    ...(isJoinProof(p.join) ? { join: p.join } : {}),
     area: p.area,
     expected_duration: p.expected_duration,
     routine_interval: p.routine_interval as number | null,

@@ -12,11 +12,18 @@ import { sealToWatch, type WatchtowerAddress } from '../crypto/group.js';
 import { AREA_MAX, TEXT_MAX, withinLimit } from '../limits.js';
 import type { SecretKey } from '../crypto/keys.js';
 import { KIND_DISTRESS, KIND_SIGNAL, tagRecipient, tagSignalType, type SignalType } from './kinds.js';
+import type { JoinProof } from './join-link.js';
 
 export interface Position {
   lat: number;
   lon: number;
   precision_m: number;
+  /**
+   * When the phone took this fix, in unix seconds, where it says (2026-12). Optional and additive: a
+   * fix kept while a phone was locked can ride on a later check-in, and without its own time the watch
+   * read it as that check-in's [invariant 7]. A reader takes the earlier of this and the signal's time.
+   */
+  at?: number;
 }
 
 export interface OnStationPayload {
@@ -48,6 +55,12 @@ export interface OnStationPayload {
   routine_interval: number | null;
   share_position: boolean;
   position: Position | null;
+  /**
+   * The one-time token an internal mission's join link carried, with the watch's signature over it
+   * [`join-link.ts`]: how any holder puts this key on the mission's roster. Sealed with the rest, never
+   * in the clear. Absent on every sign-on that is not through a join link.
+   */
+  join?: JoinProof;
 }
 
 export interface QueryPayload {

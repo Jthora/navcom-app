@@ -189,6 +189,21 @@ export const KIND_CREW_EVENT = 1913;
 export const KIND_CREW_STATEMENT = 20917;
 
 /**
+ * **Never published.** The kind of the events whose signatures make an internal mission's join link:
+ * the watch key vouching for one link, and for the one-time token inside it [`events/join-link.ts`].
+ * Its own kind, so neither signature can be mistaken for one on anything the watch publishes.
+ * Ephemeral like `20916`, so one published by mistake leaves nothing stored.
+ */
+export const KIND_JOIN_SIGNATURE = 20918;
+
+/**
+ * **Never published.** A holder's signed hand-off of one member's last check-in, made for an internal
+ * mission's single liaison and sealed to the liaison's key [`events/handoff.ts`]. It travels only by a
+ * person's hand: copied or shown as a code, never sent to a relay.
+ */
+export const KIND_HANDOFF = 20919;
+
+/**
  * Ephemeral kinds (20000–29999) are not expected to be stored by relays. That is
  * load-bearing rather than incidental: the board must never become a queryable history
  * [C27].
