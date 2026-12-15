@@ -32,7 +32,7 @@ export type PackState =
   | { state: 'saved'; built: string }
   | { state: 'failed'; why: PackOutcome };
 
-type Watcher = (area: KeptArea | null, pack: PackState) => void;
+type Watcher = (area: (KeptArea & { expired: boolean }) | null, pack: PackState) => void;
 const watchers = new Set<Watcher>();
 let packState: PackState = { state: 'none' };
 

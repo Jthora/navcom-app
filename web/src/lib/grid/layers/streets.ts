@@ -20,6 +20,10 @@ import { PMTiles, type RangeResponse, type Source } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import { trailLine, type Blip } from '$lib/map/blips';
 import type { StreetArea } from '$lib/map/tiles';
+import { localFirst } from '$lib/map/labels';
+import { AREA_SOURCE, HATCH, POINTS_SOURCE, areaCollection, areaLayers, hatch, pointsCollection } from '$lib/map/area-layers';
+import type { MissionArea } from '@navcom/core/areas';
+import type { DroppedPoint } from '$lib/areas/points';
 
 /** A saved extract read straight from the phone: a slice of the file, never the network. */
 class SavedSource implements Source {
@@ -35,9 +39,26 @@ class SavedSource implements Source {
   }
 }
 
+/**
+ * A mission area's sealed street map, opened on the phone a chunk at a time [`$lib/areas/pack`]: read
+ * as one more archive, for the tiles inside its box.
+ */
+export interface PackArchive {
+  id: string;
+  bbox: readonly [number, number, number, number];
+  maxzoom: number;
+  source: Source;
+}
+
 export interface Streets {
   draw(blips: Blip[], fresh: (b: Blip) => 'fresh' | 'aging' | 'stale', selected: string | null, from: Blip | null): void;
   centre(at: { lat: number; lon: number }): void;
+  /** The mission area and this member's points over the streets, or nothing. Drawn only here, never sent. */
+  area(area: MissionArea | null, points: readonly DroppedPoint[]): void;
+  /** Frames a box: west, south, east, north. */
+  frame(bbox: readonly [number, number, number, number]): void;
+  /** The middle of the map, and how finely the zoom shows it: where a dropped point goes. */
+  middle(): { lat: number; lon: number; precision_m: number };
   /** An area just saved: its tiles come from the phone from now on, with no reload. */
   saved(area: StreetArea, blob: Blob): void;
   destroy(): void;
@@ -58,7 +79,7 @@ function tileEdges(z: number, x: number, y: number): [number, number, number, nu
  * every frame. Each tile goes to the area its middle is deepest inside, or failing that to any area
  * it touches; all of them are cut from the same build, so wherever two overlap they hold the same tile.
  */
-const archives = new Map<string, { area: StreetArea; tiles: PMTiles }>();
+const archives = new Map<string, { area: { bbox: readonly [number, number, number, number] }; tiles: PMTiles }>();
 
 function archiveFor(z: number, x: number, y: number): PMTiles | null {
   const [w, s, e, n] = tileEdges(z, x, y);
@@ -84,6 +105,11 @@ function archiveFor(z: number, x: number, y: number): PMTiles | null {
 
 function useArchive(area: StreetArea, blob: Blob | null) {
   archives.set(area.id, { area, tiles: new PMTiles(blob ? new SavedSource(blob, area.url) : area.url) });
+}
+
+/** A mission area's pack, read from the phone only: it has no address on navcom.app to fall back to. */
+function usePack(pack: PackArchive) {
+  archives.set(`pack:${pack.id}`, { area: { bbox: pack.bbox }, tiles: new PMTiles(pack.source) });
 }
 
 const EMPTY_TILE = new ArrayBuffer(0);
@@ -137,9 +163,12 @@ export async function preload(): Promise<boolean> {
   }
 }
 
-/** Where the streets come from: our extracts, each saved or read from navcom.app, or OpenFreeMap, only when chosen. */
+/**
+ * Where the streets come from: our extracts, each saved or read from navcom.app, with a mission area's
+ * pack where there is one; or OpenFreeMap, only when chosen.
+ */
 export type StreetSource =
-  | { kind: 'ours'; areas: readonly StreetArea[]; saved: ReadonlyMap<string, Blob> }
+  | { kind: 'ours'; areas: readonly StreetArea[]; saved: ReadonlyMap<string, Blob>; packs?: readonly PackArchive[] }
   | { kind: 'openfreemap'; style: string };
 
 export async function mountStreets(
@@ -150,6 +179,7 @@ export async function mountStreets(
   const ours = options.source.kind === 'ours' ? options.source : null;
   if (ours) {
     for (const area of ours.areas) useArchive(area, ours.saved.get(area.id) ?? null);
+    for (const pack of ours.packs ?? []) usePack(pack);
     if (!registered) {
       registered = true;
       gl.addProtocol('navcom-streets', async (params, abort) => {
@@ -163,11 +193,13 @@ export async function mountStreets(
   }
   /** West, south, east, north of every area together, so nothing is asked for past them. */
   const bounds = ours
-    ? (ours.areas.reduce(
-        (b, a) => [Math.min(b[0], a.bbox[0]), Math.min(b[1], a.bbox[1]), Math.max(b[2], a.bbox[2]), Math.max(b[3], a.bbox[3])],
+    ? ([...ours.areas.map((a) => a.bbox), ...(ours.packs ?? []).map((p) => p.bbox)].reduce(
+        (b, a) => [Math.min(b[0], a[0]), Math.min(b[1], a[1]), Math.max(b[2], a[2]), Math.max(b[3], a[3])],
         [180, 90, -180, -90]
       ) as [number, number, number, number])
     : undefined;
+  /** A pack cut at a lower zoom is drawn larger past it rather than blank. */
+  const maxzoom = Math.min(15, ...(ours?.packs ?? []).map((p) => p.maxzoom));
 
   const station = token('--t-station', '#7fbf7f');
   const oncall = token('--t-oncall', '#e0a030');
@@ -229,6 +261,8 @@ export async function mountStreets(
       }
     ];
   const blipSources: Record<string, SourceSpecification> = {
+    [AREA_SOURCE]: { type: 'geojson', data: empty },
+    [POINTS_SOURCE]: { type: 'geojson', data: empty },
     trails: { type: 'geojson', data: empty },
     spread: { type: 'geojson', data: empty },
     go: { type: 'geojson', data: empty },
@@ -256,13 +290,14 @@ export async function mountStreets(
               type: 'vector',
               tiles: ['navcom-streets://{z}/{x}/{y}'],
               minzoom: 0,
-              maxzoom: 15,
+              maxzoom,
               bounds,
               attribution: '© OpenStreetMap contributors · Protomaps'
             },
             ...blipSources
           },
-          layers: [...layers('protomaps', flavor, { lang: 'en' }), ...blipLayers('Noto Sans Medium')]
+          // Local names first, English beneath (map decision 29) [$lib/map/labels].
+          layers: [...localFirst(layers('protomaps', flavor, { lang: 'en' })), ...areaLayers({ ink, muted, ground }, 'Noto Sans Medium'), ...blipLayers('Noto Sans Medium')]
         }
       : (options.source as { style: string }).style
   });
@@ -270,9 +305,17 @@ export async function mountStreets(
     // OpenFreeMap's own style, with the blips laid over it once it has loaded.
     map.once('style.load', () => {
       for (const [id, source] of Object.entries(blipSources)) map.addSource(id, source);
-      for (const layer of blipLayers('Noto Sans Regular')) map.addLayer(layer);
+      for (const layer of [...areaLayers({ ink, muted, ground }, 'Noto Sans Regular'), ...blipLayers('Noto Sans Regular')]) map.addLayer(layer);
     });
   }
+  // The hatching an area is drawn with, made here rather than fetched: ink at a quarter, on nothing.
+  const hatchColour = (): [number, number, number, number] => {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(ink);
+    return m ? [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16), 255] : [232, 232, 232, 255];
+  };
+  map.on('styleimagemissing', (e: { id: string }) => {
+    if (e.id === HATCH && !map.hasImage(HATCH)) map.addImage(HATCH, hatch(hatchColour()));
+  });
   map.addControl(new gl.NavigationControl({ showCompass: true, visualizePitch: false }), 'top-right');
   map.on('click', 'blip', (e) => {
     const id = e.features?.[0]?.properties?.['id'];
@@ -320,6 +363,19 @@ export async function mountStreets(
     },
     centre(at) {
       map.easeTo({ center: [at.lon, at.lat], duration: 400 });
+    },
+    area(area, points) {
+      (map.getSource(AREA_SOURCE) as GeoJSONSource | undefined)?.setData(areaCollection(area) as never);
+      (map.getSource(POINTS_SOURCE) as GeoJSONSource | undefined)?.setData(pointsCollection(points) as never);
+    },
+    frame(bbox) {
+      map.fitBounds([[bbox[0], bbox[1]], [bbox[2], bbox[3]]], { padding: 24, duration: 0 });
+    },
+    middle() {
+      const c = map.getCenter();
+      // Metres a pixel covers at the middle, at this zoom; a point is placed to about a fingertip's width.
+      const perPixel = (40_075_016.686 * Math.cos((c.lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
+      return { lat: c.lat, lon: c.lng, precision_m: perPixel * 24 };
     },
     saved(area, blob) {
       if (ours) useArchive(area, blob);

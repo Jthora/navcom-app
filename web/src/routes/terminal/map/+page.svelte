@@ -26,7 +26,11 @@
   import { ago } from '$lib/terminal/heard-copy';
   import { areaAt, saveArea, savedAreas, STREET_AREAS, STREETS_COVER, type StreetArea } from '$lib/map/tiles';
   import { OPENFREEMAP } from '$lib/outside';
-  import type { Streets } from '$lib/grid/layers/streets';
+  import type { Streets, PackArchive } from '$lib/grid/layers/streets';
+  // Types only: the area's code arrives by import() once the screen mounts, so first paint is unchanged.
+  import type { KeptArea, PackState } from '$lib/areas/store';
+  import type { DroppedPoint } from '$lib/areas/points';
+  import type { WarningsCopy } from '$lib/areas/warnings';
 
   let watching = $state(false);
   let ready = $state(false);
@@ -65,9 +69,27 @@
         ? watchBlips(board.entriesAt(nowS), [...board.distress, ...board.waiting]).map((b) => ({ ...b, trail: board.trailOf(b.id, nowS) }))
         : operatorBlips(position.current, nowS, presence.out, (p) => presence.stateOf(p as PeerPresence, nowS), destination)
   );
+  /*
+   * The mission area this phone holds, if it joined a team that has one [$lib/areas/store]: kept in the
+   * Wipeable tier, drawn only here, never sent. Read once the screen mounts.
+   */
+  let mission = $state<(KeptArea & { expired: boolean }) | null>(null);
+  let packState = $state<PackState>({ state: 'none' });
+  let points = $state<DroppedPoint[]>([]);
+  let warningsCopy = $state<WarningsCopy | null>(null);
+  let canSend = $state(false);
+  let areaBox = $state<[number, number, number, number] | null>(null);
+  let AreaPanel = $state<typeof import('$lib/components/map/AreaPanel.svelte').default | null>(null);
+  const areas = () => import('$lib/areas/store');
+  const pointsModule = () => import('$lib/areas/points');
+
   const me = $derived(blips.find((b) => b.kind === 'self') ?? null);
   const followed = $derived(following ? (blips.find((b) => b.id === following) ?? null) : null);
-  const centre = $derived<LatLon | null>(followed ?? me ?? middle(blips));
+  /** With nobody on the map yet, a team's area still opens on its middle. */
+  const areaMiddle = $derived<LatLon | null>(areaBox ? { lat: (areaBox[1] + areaBox[3]) / 2, lon: (areaBox[0] + areaBox[2]) / 2 } : null);
+  const centre = $derived<LatLon | null>(followed ?? me ?? middle(blips) ?? areaMiddle);
+  const inBox = (p: LatLon | null, b: readonly [number, number, number, number] | null | undefined, pad = 0) =>
+    !!p && !!b && p.lon >= b[0] - pad && p.lon <= b[2] + pad && p.lat >= b[1] - pad && p.lat <= b[3] + pad;
   const chosen = $derived(selected ? (blips.find((b) => b.id === selected) ?? null) : null);
   /** Nearest the middle first: on a phone, whoever is closest to you. */
   const listed = $derived(centre ? [...blips].sort((a, b) => metresApart(centre!, a) - metresApart(centre!, b)) : blips);
@@ -115,15 +137,25 @@
   };
   /** The area the map opens on: where everybody is, or wherever this phone is. */
   const here = $derived(centre ? areaAt(centre) : null);
-  const inStreets = $derived(here !== null);
-  const hereSaved = $derived(here !== null && saved !== null && saved.includes(here.id));
+  /** The team's own street map, saved whole on this phone and covering where the map opens. */
+  const teamPack = $derived(mission?.area.area.pack ?? null);
+  const inPack = $derived(packState.state === 'saved' && inBox(centre, teamPack?.bbox));
+  /**
+   * Inside the team's area OpenFreeMap is not offered at all: it would learn which streets of the area
+   * this phone looks at, which is the one thing the area's sealing exists to keep [what-leaves.md].
+   */
+  const inTeamArea = $derived(mission !== null && inBox(centre, areaBox, 0.2));
+  const inStreets = $derived(here !== null || inPack);
+  const hereSaved = $derived((here !== null && saved !== null && saved.includes(here.id)) || inPack);
   /**
    * OpenFreeMap's streets, where ours stop, chosen for this visit to the map and never stored, so a
    * reload asks nobody. Its requests say where you are looking, and the screen says so first
    * [what-leaves.md; outside.ts OPENFREEMAP].
    */
   let elsewhere = $state(false);
-  const drawStreets = $derived(view === 'streets' && ((inStreets && (hereSaved || online)) || elsewhere) && !streetsFailed && !unreachable);
+  const drawStreets = $derived(view === 'streets' && ((inStreets && (hereSaved || online)) || (elsewhere && !inTeamArea)) && !streetsFailed && !unreachable);
+  /** Whether the streets on screen were drawn with the team's pack in them: when it lands later, they are drawn again. */
+  let mountedWithPack = false;
 
   const hasCentre = $derived(centre !== null);
   $effect(() => {
@@ -145,9 +177,14 @@
       try {
         const [{ mountStreets }, blobs] = await Promise.all([import('$lib/grid/layers/streets'), savedAreas()]);
         saved = [...blobs.keys()];
-        const source = areaAt(at)
-          ? ({ kind: 'ours', areas: STREET_AREAS, saved: blobs } as const)
-          : ({ kind: 'openfreemap', style: OPENFREEMAP.style } as const);
+        const pack = untrack(() => (inPack ? teamPack : null));
+        const packSource = pack ? await (await areas()).areaPackSource() : null;
+        const packs: PackArchive[] = pack && packSource ? [{ id: 'team', bbox: pack.bbox, maxzoom: pack.maxzoom, source: packSource }] : [];
+        mountedWithPack = packs.length > 0;
+        const source =
+          areaAt(at) || packs.length > 0
+            ? ({ kind: 'ours', areas: STREET_AREAS, saved: blobs, packs } as const)
+            : ({ kind: 'openfreemap', style: OPENFREEMAP.style } as const);
         const made = await mountStreets(el, { source, centre: at, onselect: (id) => (selected = id) });
         if (gone) made.destroy();
         else {
@@ -174,8 +211,69 @@
     streets?.draw(blips, (b) => freshness(b, nowS), selected, me);
   });
   $effect(() => {
+    streets?.area(mission?.area ?? null, points);
+  });
+  // The team's map finished saving while other streets were on screen: draw them again, with it.
+  $effect(() => {
+    if (inPack && streets && !mountedWithPack) {
+      streets.destroy();
+      streets = null;
+    }
+  });
+  $effect(() => {
     if (streets && followed) streets.centre(followed);
   });
+  onMount(() => {
+    let unwatch: (() => void) | null = null;
+    let gone = false;
+    void (async () => {
+      const [store, pts, warn, panel] = await Promise.all([areas(), pointsModule(), import('$lib/areas/warnings'), import('$lib/components/map/AreaPanel.svelte')]);
+      if (gone) return;
+      // A pack left behind by a wipe in a tab that never loaded the area goes now.
+      await store.sweep();
+      const { areaBounds } = await import('@navcom/core/areas');
+      unwatch = store.watchArea((kept, pack) => {
+        mission = kept;
+        areaBox = kept ? areaBounds(kept.area) : null;
+        packState = pack;
+      });
+      points = pts.keptPoints();
+      canSend = pts.canSend();
+      AreaPanel = panel.default;
+      const state = await store.readPackState();
+      // A download cut last time carries on from where it stopped, in the background.
+      if (store.keptArea()?.area.area.pack && state.state !== 'saved' && navigator.onLine) void store.fetchAreaPack();
+      warningsCopy = await warn.warningsCopy();
+    })();
+    return () => {
+      gone = true;
+      unwatch?.();
+    };
+  });
+
+  async function retryPack() {
+    void (await areas()).fetchAreaPack();
+  }
+  function frameArea() {
+    view = 'streets';
+    if (areaBox) streets?.frame(areaBox);
+  }
+  async function dropAt(tag: string, text: string): Promise<string | null> {
+    if (!streets || !mission) return 'open Streets first';
+    const pts = await pointsModule();
+    const at = streets.middle();
+    const got = pts.dropPoint({ ...at, tag, text, area: mission.area.area.id });
+    if (!got.ok) return got.why;
+    points = pts.keptPoints();
+    return null;
+  }
+  async function removeAt(id: string) {
+    const pts = await pointsModule();
+    pts.removePoint(id);
+    points = pts.keptPoints();
+  }
+  let dropResult = $state<string | null>(null);
+
   onMount(() => {
     void savedAreas().then((m) => (saved = [...m.keys()]));
     online = navigator.onLine;
@@ -228,7 +326,7 @@
 <section data-live-map data-mode={watching ? 'watch' : 'operator'}>
   {#if !ready}
     <Slot k="Map"><Readout value="Loading" tone="cold" /></Slot>
-  {:else if blips.length === 0 || !centre}
+  {:else if (blips.length === 0 && !mission) || !centre}
     <Slot k="Map">
       <span data-map-empty>
         <Readout value="Nobody to show" tone="cold" sub={watching ? 'nobody on the board shares where they are' : 'nobody you paired with shares where they are'} />
@@ -247,7 +345,11 @@
     {/if}
     <Slot k="Streets">
       <span data-streets-state>
-        {#if view === 'streets' && !inStreets && elsewhere}
+        {#if view === 'streets' && inPack}
+          <Readout value="Your team’s map" tone="good" sub={`saved on this phone, streets of ${teamPack?.built}`} />
+        {:else if view === 'streets' && !inStreets && inTeamArea}
+          <Readout value="Not saved yet" tone="warn" sub="your team’s map is saving; the radar until then" />
+        {:else if view === 'streets' && !inStreets && elsewhere}
           <Readout value="From OpenFreeMap" tone="warn" sub="it sees the streets you look at" />
         {:else if view === 'streets' && !inStreets}
           <Readout value="Not here" tone="cold" sub={`${STREETS_COVER} only; the radar shows the rest`} />
@@ -261,7 +363,7 @@
           <Readout value="Not saved" tone="neutral" sub={`${here.name}, read from navcom.app while there is signal`} />
         {/if}
       </span>
-      {#if view === 'streets' && !inStreets && !elsewhere}
+      {#if view === 'streets' && !inStreets && !elsewhere && !inTeamArea}
         <!-- Said before the press, as every outside ask here is: who learns what. -->
         <button onclick={() => (elsewhere = true)} data-openfreemap>Streets from OpenFreeMap</button>
         <span data-openfreemap-cost><Readout value="OpenFreeMap" tone="neutral" sub="learns this phone’s address and which streets you look at" /></span>
@@ -287,6 +389,28 @@
         </details>
       {/if}
     </Slot>
+
+    {#if mission && AreaPanel}
+      <AreaPanel
+        kept={mission}
+        pack={packState}
+        from={me ? { lat: me.lat, lon: me.lon, mine: true } : centre ? { ...centre, mine: false } : null}
+        {points}
+        canDrop={streets !== null && drawStreets}
+        {canSend}
+        warnings={warningsCopy}
+        now={nowS * 1000}
+        onframe={frameArea}
+        onretry={retryPack}
+        ondrop={(tag, text) => {
+          dropResult = null;
+          void dropAt(tag, text).then((why) => (dropResult = why));
+          return null;
+        }}
+        onremove={(id) => void removeAt(id)}
+      />
+      {#if dropResult}<span data-point-failed><Readout value="Not dropped" tone="warn" sub={dropResult} /></span>{/if}
+    {/if}
 
     {#if chosen}
       <Panel label={chosen.label}>

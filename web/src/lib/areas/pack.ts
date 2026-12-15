@@ -52,7 +52,7 @@ const entry = (name: string, i: number) => `/area-pack/${name}/${i}`;
 export const cachePackStore: PackStore = {
   async save(pack, i, sealed) {
     const cache = await caches.open(AREA_PACK_CACHE);
-    await cache.put(entry(pack, i), new Response(sealed, { headers: { 'content-type': 'application/octet-stream' } }));
+    await cache.put(entry(pack, i), new Response(sealed as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'application/octet-stream' } }));
   },
   async load(pack, i) {
     if (typeof caches === 'undefined') return null;
