@@ -212,7 +212,7 @@
 
 <style>
   .plain {
-    padding-left: 1.1em;
+    padding-inline-start: 1.1em;
   }
   .plain li {
     margin: 0.4em 0;

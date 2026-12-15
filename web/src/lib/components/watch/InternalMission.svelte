@@ -478,7 +478,7 @@
     font-size: 1.3em;
   }
   .plain {
-    padding-left: 1.1em;
+    padding-inline-start: 1.1em;
   }
   textarea {
     width: 100%;
