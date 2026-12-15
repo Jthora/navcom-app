@@ -1,5 +1,5 @@
 /**
- * Distress on every terminal screen, in the same place [invariant 2; com.md §4; NA-ux P0-1].
+ * Distress on every terminal screen, in the same place [invariant 2; com.md §4].
  *
  * It was on Status, Sign on, Assist and Practice, and missing from the Map, Query, Peers, the Watch,
  * Setup, Wipe and the directory: from those it took the small `← Status` link, then Distress, then

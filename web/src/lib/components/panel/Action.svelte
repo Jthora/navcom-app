@@ -108,7 +108,7 @@
     timer.press();
   }
 
-  /** Space or Enter holds a hold, from a keyboard or a switch [NA-ux P1-3]. A tap control keeps the browser's own. */
+  /** Space or Enter holds a hold, from a keyboard or a switch. A tap control keeps the browser's own. */
   function keydown(e: KeyboardEvent) {
     if (!hold || disabled) return;
     if (timer.keydown(e)) e.preventDefault();

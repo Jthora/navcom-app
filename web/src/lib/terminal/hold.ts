@@ -10,7 +10,7 @@
  * throttles or pauses: a hold that needs frames to complete can fail on the phone this is written
  * for. Whatever draws the fill runs beside this and decides nothing.
  *
- * **A keyboard holds too** [NA-ux P1-3]: Space or Enter pressed starts it and released lets go, with
+ * **A keyboard holds too**: Space or Enter pressed starts it and released lets go, with
  * the key's own auto-repeat ignored. A switch or a keyboard on a holder's laptop could not take the
  * watch before this, because the hold listened for pointers only.
  */
