@@ -33,6 +33,7 @@ ships before a crews spec is written. It marks its parts the same way, and none 
 | [`escalation.spec.md`](./escalation.spec.md) | The ladder as a state machine |
 | [`mission-interchange.spec.md`](./mission-interchange.spec.md) | Mission Packages, raw intel, claims, counts — NavCom's side of the boundary with Starcom and Mecha Jono |
 | [`crews.spec.md`](./crews.spec.md) | Crews, the leaf unit: kinds `1913` and `20917`, keys, codes, admission, removal. Drafted 2026-10-30, nothing built, awaiting review |
+| [`mission-area.spec.md`](./mission-area.spec.md) | A mission area, `ein-area/0.1`: GeoJSON, internal by default, sealed, with its map pack. Shared with Starcom |
 
 ## Conventions
 

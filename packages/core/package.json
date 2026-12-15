@@ -36,6 +36,10 @@
       "types": "./dist/relays.d.ts",
       "default": "./dist/relays.js"
     },
+    "./areas": {
+      "types": "./dist/areas/index.d.ts",
+      "default": "./dist/areas/index.js"
+    },
     "./src/*": "./src/*"
   },
   "scripts": {
