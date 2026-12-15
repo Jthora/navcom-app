@@ -1,5 +1,25 @@
 apply plugin: 'com.android.application'
 
+import groovy.json.JsonSlurper
+
+/*
+ * The release signing key never lives in this repository. Its keystore and passwords are in a properties file
+ * outside every repo, named by the user-level `~/.gradle/gradle.properties` as NAVCOM_SIGNING=/path/to/file,
+ * with storeFile, storePassword, keyAlias and keyPassword in it. Without it a release build stops, saying so:
+ * an unsigned or debug-signed APK is never handed to anybody.
+ */
+def signingFile = project.findProperty('NAVCOM_SIGNING') ? file(project.findProperty('NAVCOM_SIGNING')) : null
+def signing = new Properties()
+if (signingFile != null && signingFile.isFile()) signingFile.withInputStream { signing.load(it) }
+
+/* The web build this app carries, by its commit: what Status shows, and what a holder can match. */
+def builtCommit = {
+    def v = file('../../www/version.json')
+    if (!v.isFile()) return 'unstaged'
+    def c = new JsonSlurper().parse(v).commit
+    return c ? c.toString() : 'unknown'
+}
+
 android {
     namespace = "app.navcom"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +27,9 @@ android {
         applicationId "app.navcom"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Must rise for an installed app to take an update: `-PnavcomVersionCode=N`.
+        versionCode((project.findProperty('navcomVersionCode') ?: '1') as int)
+        versionName builtCommit()
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -18,11 +39,43 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (signing.getProperty('storeFile')) {
+                storeFile file(signing.getProperty('storeFile'))
+                storePassword signing.getProperty('storePassword')
+                keyAlias signing.getProperty('keyAlias')
+                keyPassword signing.getProperty('keyPassword')
+            }
+        }
+    }
     buildTypes {
         release {
+            // What members install: not debuggable, so nobody with a cable can read the app's storage.
+            debuggable false
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (signing.getProperty('storeFile')) signingConfig signingConfigs.release
         }
+    }
+    testOptions {
+        unitTests {
+            // Robolectric reads the merged manifest and resources: the tests check what ships.
+            includeAndroidResources = true
+            all {
+                maxHeapSize = '1g'
+            }
+        }
+    }
+}
+
+gradle.taskGraph.whenReady { graph ->
+    def releasing = graph.allTasks.any { it.project == project && it.name ==~ /(assemble|package|bundle)Release/ }
+    if (releasing && !signing.getProperty('storeFile')) {
+        throw new GradleException(
+            "No release signing key. Name its properties file in ~/.gradle/gradle.properties as NAVCOM_SIGNING=/path " +
+            "(storeFile, storePassword, keyAlias, keyPassword), kept outside every repository. A release is never built unsigned."
+        )
     }
 }
 
@@ -41,6 +94,9 @@ dependencies {
     // The document-start script that keeps a service worker out of the app [MainActivity].
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     testImplementation "junit:junit:$junitVersion"
+    // The service, the plugin's shapes and the manifest, on the JVM with Android's own classes.
+    testImplementation "org.robolectric:robolectric:4.18.1"
+    testImplementation "androidx.test:core:1.7.0"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
