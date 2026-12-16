@@ -196,7 +196,8 @@ patterns on `20910`.
   "share_position": false,
   "position": null,
   "restated": "true | absent",
-  "checked_in_at": "unix seconds | absent"
+  "checked_in_at": "unix seconds | absent",
+  "expected_until": "unix seconds | absent"
 }
 ```
 `position` MUST be null unless `share_position` is true. When present it is coarsened to
@@ -220,6 +221,11 @@ tap, as their client recorded it; absent where it has no such record.
   is shown past it at once. Where the watch heard a later check-in itself, the later one counts
 - Without it, the last check-in is unknown: a watch shows a check-in as due now, never as made
   now
+- A restate also carries `expected_until` (2026-12), the time the person gave to be back, and
+  `expected_duration` is what is left of it, which for somebody already past it is 0: the one case
+  where 0 is valid. A watch reads the time to be back from `expected_until`, never later than the
+  restate's own time plus what is left, nor later than it already has it, so a board or box that has
+  just taken over shows somebody past it as past it. Without it, as before: what is left, from now
 - Additive. A watch that predates them reads a restate as a sign-on, as before, and a sign-on
   with neither is read exactly as before. A malformed one is dropped, never the sign-on
 

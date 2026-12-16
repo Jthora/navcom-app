@@ -169,6 +169,19 @@ describe('a member on an internal team', () => {
   });
 });
 
+describe('a sign-on the phone restates by itself (2026-12)', () => {
+  it('carries the time they gave to be back, and what is left of it, never less than nothing', async () => {
+    await session.operator.signOn('with the team', 4, 60);
+    const until = session.operator.session!.expectedUntil;
+    published.length = 0;
+    await session.operator.stopSharing();
+    const told = sent('on-station')[0]!;
+    expect(told).toMatchObject({ restated: true, expected_until: until });
+    expect(told.expected_duration).toBeGreaterThanOrEqual(0);
+    expect(until - (told.expected_duration as number)).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+  });
+});
+
 describe('checkInNow, for the Android shell’s hourly wake', () => {
   it('sends nothing when not signed on', async () => {
     expect(await api.checkInNow({ lat: 10.1234567, lon: 20.7654321 })).toBe('not-signed-on');

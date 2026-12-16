@@ -1523,6 +1523,14 @@ function apply(
     const builtAt = built(payload.built_at);
     const interval = typeof payload.routine_interval === 'number' ? payload.routine_interval : null;
     const was = restated ? entries.find((e) => e.operator === from) : undefined;
+    /**
+     * When they are due back: what is left, from the sign-on's own time. A restate carries the time they gave
+     * (2026-12), read never later than that, so an empty board shows somebody already past it, whose phone
+     * says nothing is left, as past it, not as due this moment.
+     */
+    const left = now + duration;
+    const told = payload.expected_until;
+    const until = restated && typeof told === 'number' && Number.isFinite(told) && told > 0 ? Math.min(told, left) : left;
     const entry: BoardEntry = {
       operator: from,
       callsign,
@@ -1532,7 +1540,7 @@ function apply(
       area: area ?? 'unknown',
       signed_on: was?.signed_on ?? now,
       // A restate never moves the time they gave later than this board already has it.
-      expected_until: was ? Math.min(was.expected_until, now + duration) : now + duration,
+      expected_until: was ? Math.min(was.expected_until, until) : until,
       routine_interval: interval,
       routine_due:
         interval === null

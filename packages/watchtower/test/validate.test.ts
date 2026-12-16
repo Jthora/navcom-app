@@ -199,4 +199,16 @@ describe("validateOnStationPayload", () => {
     expect("checked_in_at" in odd).toBe(false);
     expect("restated" in validateOnStationPayload(valid)).toBe(false);
   });
+
+  it("keeps a restate's time to be back, and takes nothing left for somebody past it, on a restate only (2026-12)", () => {
+    // Somebody past the time they gave has nothing left: the restate said 0, and a box refused it outright,
+    // so it never heard of them after a restart. Their due-back time rides with it.
+    expect(
+      validateOnStationPayload({ ...valid, restated: true, expected_duration: 0, expected_until: 1_800_000_000 }),
+    ).toMatchObject({ restated: true, expected_duration: 0, expected_until: 1_800_000_000 });
+    expect("expected_until" in validateOnStationPayload({ ...valid, restated: true, expected_until: "soon" })).toBe(false);
+    // A sign-on a person pressed still says how long, more than nothing.
+    expect(() => validateOnStationPayload({ ...valid, expected_duration: 0, expected_until: 1_800_000_000 })).toThrow(/expected_duration/);
+    expect(() => validateOnStationPayload({ ...valid, restated: true, expected_duration: -1 })).toThrow(/expected_duration/);
+  });
 });

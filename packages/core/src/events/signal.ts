@@ -74,6 +74,13 @@ export interface OnStationPayload {
    * at once. Absent where the phone has no such record; a watch never reads it later than the message.
    */
   checked_in_at?: number;
+  /**
+   * The time they gave to be back, in unix seconds, on a restate (2026-12). `expected_duration` says what is
+   * left, which for somebody already past it is nothing (0, on a restate only), and a board that had just
+   * taken over read *due back* as the restate's own moment. A watch reads it never later than the restate's
+   * time plus what is left, nor later than it already has it.
+   */
+  expected_until?: number;
 }
 
 export interface QueryPayload {

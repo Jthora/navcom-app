@@ -493,7 +493,9 @@ function onStationPayload(): OnStationPayload {
     position: position.current,
     ...joinFor(loadConfig()?.pubkey),
     restated: true,
-    ...(tapped !== null ? { checked_in_at: tapped } : {})
+    ...(tapped !== null ? { checked_in_at: tapped } : {}),
+    // The time they gave, so a board that has just taken over shows somebody past it as past it (2026-12).
+    ...(session ? { expected_until: session.expectedUntil } : {})
   };
 }
 

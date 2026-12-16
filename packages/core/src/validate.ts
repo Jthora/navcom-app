@@ -106,13 +106,16 @@ export function validateOnStationPayload(payload: unknown): OnStationPayload {
   if (p.area.length > AREA_MAX) {
     throw new ValidationError(`on-station payload: area is longer than ${AREA_MAX} characters`);
   }
+  // Nothing left is a restate's word for somebody already past the time they gave (2026-12); a sign-on a
+  // person pressed says how long, more than nothing.
   if (
     !isFiniteNumber(p.expected_duration) ||
-    p.expected_duration <= 0 ||
+    p.expected_duration < 0 ||
+    (p.expected_duration === 0 && p.restated !== true) ||
     p.expected_duration > MAX_DURATION_SECONDS
   ) {
     throw new ValidationError(
-      `on-station payload: expected_duration must be a positive number, at most ${MAX_DURATION_SECONDS}s`,
+      `on-station payload: expected_duration must be a positive number, at most ${MAX_DURATION_SECONDS}s (0 only on a restate)`,
     );
   }
   if (
@@ -161,6 +164,7 @@ export function validateOnStationPayload(payload: unknown): OnStationPayload {
     // the sign-on: dropped, a restate reads as a sign-on did before them [invariant 2's direction].
     ...(p.restated === true ? { restated: true as const } : {}),
     ...(isFiniteNumber(p.checked_in_at) && p.checked_in_at > 0 ? { checked_in_at: p.checked_in_at } : {}),
+    ...(isFiniteNumber(p.expected_until) && p.expected_until > 0 ? { expected_until: p.expected_until } : {}),
     area: p.area,
     expected_duration: p.expected_duration,
     routine_interval: p.routine_interval as number | null,

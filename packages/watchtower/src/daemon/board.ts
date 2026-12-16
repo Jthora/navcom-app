@@ -44,6 +44,8 @@ export interface OnStationParams {
    */
   restated?: boolean;
   checkedInAt?: number | null;
+  /** On a restate, the time they gave to be back, where the phone sent it (2026-12). */
+  expectedUntil?: number | null;
   /**
    * The `on-station` event this entry came from.
    *
@@ -131,6 +133,12 @@ export class Board {
     const wasDistress = was?.status === "distress";
     const restated = params.restated === true;
     const interval = params.routineIntervalSeconds;
+    // When they are due back: what is left, from now. A restate carries the time they gave, read never later
+    // than that, so a box that has just started shows somebody already past it as past it (2026-12).
+    const left = params.now + params.expectedDurationSeconds;
+    const told = params.expectedUntil;
+    const until =
+      restated && typeof told === "number" && Number.isFinite(told) && told > 0 ? Math.min(told, left) : left;
     const entry: BoardEntry = {
       operator: params.operator,
       callsign: params.callsign,
@@ -138,10 +146,7 @@ export class Board {
       area: params.area,
       signedOn: restated && was ? was.signedOn : params.now,
       // A restate never moves the time they gave later than this board already has it.
-      expectedUntil:
-        restated && was
-          ? Math.min(was.expectedUntil, params.now + params.expectedDurationSeconds)
-          : params.now + params.expectedDurationSeconds,
+      expectedUntil: restated && was ? Math.min(was.expectedUntil, until) : until,
       routineDue:
         interval === null
           ? null

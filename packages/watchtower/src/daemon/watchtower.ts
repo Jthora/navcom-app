@@ -660,6 +660,7 @@ export class WatchtowerDaemon {
       // last tap is read never later than the message carrying it.
       restated: payload.restated === true,
       checkedInAt: payload.checked_in_at !== undefined ? Math.min(payload.checked_in_at, saidAt) : null,
+      expectedUntil: payload.expected_until ?? null,
       signalId,
     });
   }

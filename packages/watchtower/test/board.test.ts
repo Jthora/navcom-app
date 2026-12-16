@@ -512,6 +512,22 @@ describe("Board", () => {
       expect(board.get(OP_A)?.routineDue).toBe(T);
     });
 
+    it("keeps somebody past the time they gave past it, on a board that has just started (2026-12)", () => {
+      const board = new Board();
+      const now = T + 5 * HOUR;
+      board.onStation({ ...signOn(now, { restated: true, checkedInAt: now - 10 * 60 }), expectedDurationSeconds: 0, expectedUntil: now - 40 * 60 });
+      expect(board.get(OP_A)?.expectedUntil).toBe(now - 40 * 60);
+      const onOverdue = vi.fn();
+      board.sweep(now, GRACE, 14400, onOverdue);
+      expect(onOverdue).toHaveBeenCalledTimes(1);
+      // Never later than what is left says, nor than this board already has it.
+      board.onStation({ ...signOn(now + 1, { restated: true, checkedInAt: now - 60 }), expectedUntil: now + 10 * HOUR });
+      expect(board.get(OP_A)?.expectedUntil).toBe(now - 40 * 60);
+      const fresh = new Board();
+      fresh.onStation({ ...signOn(now, { restated: true, checkedInAt: now - 60 }), expectedUntil: now + 10 * HOUR });
+      expect(fresh.get(OP_A)?.expectedUntil).toBe(now + 4 * HOUR);
+    });
+
     it("a sign-on with neither, pressed or from an older build, reads as it always did", () => {
       const board = new Board();
       board.onStation(signOn(T));

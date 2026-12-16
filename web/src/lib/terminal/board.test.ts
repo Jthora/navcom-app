@@ -1611,6 +1611,28 @@ describe('a sign-on the phone restated by itself (2026-12)', () => {
     expect(e.status).toBe('active');
   });
 
+  /*
+   * The time they gave to be back (2026-12). A restate says how long is left, which for somebody already past
+   * their time is nothing: an empty board read "due back" as the restate's own moment, so the reloaded or new
+   * board showed them as only just due, and past due-back again only after the grace. It carries the time.
+   */
+  it('keeps somebody past their due-back time past it, on a board that has just taken over', () => {
+    const now = NOW() - 1;
+    const due = now - 40 * 60;
+    deliver(signOn(now, { restated: true, checked_in_at: now - 10 * 60, expected_duration: 0, expected_until: due }));
+    // Forty minutes past it, ten past the grace: overdue at once, as the board that heard them sign on has it.
+    expect(wrenAt(now).expected_until).toBe(due);
+    expect(wrenAt(now).status).toBe('overdue');
+  });
+
+  it('never reads that time later than what is left says, nor later than this board has it', () => {
+    const now = NOW() - 1;
+    deliver(signOn(now, { restated: true, checked_in_at: now - 60, expected_duration: 3600, expected_until: now + 10 * HOUR }));
+    expect(wrenAt(now).expected_until).toBe(now + 3600);
+    deliver(signOn(now + 1, { restated: true, checked_in_at: now - 60, expected_duration: 7200, expected_until: now + 2 * HOUR }));
+    expect(wrenAt(now).expected_until).toBe(now + 3600);
+  });
+
   it('a sign-on with neither word, from a phone on an older build, reads as it always did', async () => {
     const now = NOW() - 1;
     deliver(signOn(now - 95 * 60));

@@ -283,7 +283,9 @@ So the incoming watch starts empty and fills from the operators themselves:
   page saw was taken for the one it already knew, and the new board never heard them
 - The re-announce MUST state the duration **remaining**, not the duration originally
   declared. Restating the original moves the operator's due-back time forward by however
-  long they have already been out
+  long they have already been out. It carries the due-back time itself as well (`expected_until`,
+  2026-12): for somebody already past it nothing is left, and a board that had just taken over read
+  them as due back that moment, past it again only after the grace, and a box refused the restate
 - The re-announce is the phone's, not the person's, so it MUST carry `restated` and, where
   the client has one, `checked_in_at`: when the person last checked in or signed on by their
   own tap ([`signals.spec.md`](signals.spec.md), `on-station`). A watch reads it as contact

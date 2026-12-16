@@ -737,6 +737,21 @@ describe("on-station dispatch", () => {
     expect(daemon.board.get(operatorPubkey)?.area).toBe("district-7");
   });
 
+  it("puts somebody past the time they gave on the board from their restate, past it (2026-12)", async () => {
+    // Their phone says nothing is left. The validator refused that restate, so a restarted box never heard of
+    // them; it carries their time to be back now, and the box reads them as past it.
+    const { daemon, pubkey, deliver, publishedEvents } = await started();
+    const operator = generateSecretKey();
+    const now = Math.floor(Date.now() / 1000);
+    deliver(signalEvent(operator, pubkey, "on-station", {
+      callsign: "Kite", area: "Gull Point", expected_duration: 0, routine_interval: 3600, share_position: false,
+      position: null, restated: true, checked_in_at: now - 600, expected_until: now - 40 * 60,
+    }));
+    const payload = openResponse<ResponsePayload>(operator, pubkey, (await waitForResponse(publishedEvents)).content);
+    expect(payload.text ?? "").not.toMatch(/expected_duration/);
+    expect(daemon.board.get(getPublicKey(operator))?.expectedUntil).toBe(now - 40 * 60);
+  });
+
   it("responds with a clear error-ack instead of crashing on a malformed payload", async () => {
     // The exact bug the 15-pass review found and fixed: a malformed
     // expected_duration used to reach an uncaught RangeError deep
