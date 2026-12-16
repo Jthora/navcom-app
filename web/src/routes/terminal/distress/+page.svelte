@@ -667,7 +667,8 @@
   .person { border: 2px solid var(--t-station); background: var(--t-raised); padding: 1rem 1.1rem; }
   .person h2 { color: var(--t-station); }
   .reach { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .6rem; }
-  .reach :global(.action) { width: 100%; }
+  /* Its border and padding inside the width, so a long name never pushes the screen sideways (ui-sweep, large text). */
+  .reach :global(.action) { width: 100%; box-sizing: border-box; }
   .urgent { border-color: var(--t-station); color: var(--t-station); }
 
   .nobody { border: 2px solid var(--t-dark); background: var(--t-sunk); padding: 1rem 1.1rem; }
