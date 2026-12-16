@@ -737,6 +737,92 @@ USB, against this machine's build, was planned and not built: the phone's Chrome
 opened, and getting past its first screen is its owner's to do. Two networks and a crowd remain the
 dry run's [running-a-night.md].
 
+## A relay that misbehaves, two holders through a night, and the box held for hours, 2026-12-16
+
+Everything above runs against relays that do what NIP-01 says, at once and once. The relays out there
+lose messages, are slow, send one twice, deliver them out of order, serve old ones again, restart, and
+keep their own clocks. Four pieces now reach that, each kept:
+
+- **The test relay misbehaves on purpose** (`e2e/relay-server.ts`, `Chaos`): a share of messages lost,
+  held up to two minutes, sent twice, shuffled, served again, the relay restarted, and its clock moved,
+  with strfry's time rules applied by it. All off unless set; `NAVCOM_RELAY_CHAOS` sets them for any
+  spec that starts a relay, so the journeys and `test:relay` run through it unchanged.
+  `e2e/chaos-relay.ts` runs it alone.
+- **A private team's night on three phones** (`e2e/private-team.ts`): the join link and the door, a
+  check-in and a spot report, the restated sign-on after the holder's page reloads, Raise, and the last
+  check-in sealed to the liaison. A journey here, and the live relay check over damus and nos.lol.
+- **Two holders, one night** (`e2e/journey-two-holders.spec.ts`): a handover with a member overdue, a
+  reload, a laptop asleep past the watch's five minutes, both holders gone for five, and after each,
+  every board read for who is overdue and how old every position is. `TWO_HOLDERS_LIVE=1` runs it on
+  the public relays.
+- **The box overnight** (`packages/watchtower/soak/box-night.ts`, `npm run soak`): the daemon against
+  the misbehaving relay for hours, two simulated phones, stopped and started on a schedule.
+
+What they found:
+
+- **A phone that was away while the watch changed hands was never on the new board.** The last holding
+  a phone had seen lived in its page, and the first holding a page sees was taken for the one it knew,
+  so a phone locked through a handover woke and said nothing. A board makes an entry only from a
+  sign-on, so once the relays' five-minute copy of the last one had gone, that member was invisible to
+  the new holder for the night while their phone read *On station* and their check-ins went. The phone
+  now keeps the last holding it saw with tonight's data [watch-state.spec.md, Handover]. The first
+  version of the test passed on the broken build: the relay still held her restate from a minute
+  before, and the new board rebuilt her from it. Only a phone away longer than the relays keep
+  anything fails it, which is the ordinary case on a night.
+- **A check-in heard before the sign-on that puts somebody on a board was dropped.** A restate and a tap
+  travel separately; in the soak the tap reached a restarted box first, was acknowledged and dropped for
+  want of an entry, and the late restate's older check-in marked her overdue two minutes after she had
+  checked in. The web board did the same. Both now keep it, the newest only, until the sign-on counts it.
+- **A cleared notice came back on a phone that opened after the clearing.** Nothing was lost: a page that
+  opens is handed what the relays kept, and a clearing heard before the older notice was dropped for
+  having nothing to clear, so the notice behind it showed. A clearing now clears anything older, whichever
+  comes first. Found only because the misbehaving relay shuffles what it hands over.
+- **A check-in pressed with no signal never arrives on damus or nos.lol once it is over a minute old.**
+  The phone sends it stamped with when it was pressed, and both relays run strfry's defaults, which
+  refuse an ephemeral event stamped more than 60 s before their clock (`invalid: ephemeral event
+  expired`; probed by hand, both). Open: the fix needs the press time in the payload, sent now, which is
+  a wire word. `e2e/journey-held-check-in.spec.ts` holds it, marked as failing, beside a control.
+- **The box does not hear a phone whose clock is a few seconds slow, just after it starts.** It
+  subscribes from the moment it started, relays apply that to live events, and phones restate within
+  two seconds of a restart. Open, because widening it makes a restarted box act again on the last
+  minutes' signals. `packages/watchtower/test/slow-clock.test.ts` holds it, marked as failing.
+- **A box restarted while somebody is overdue writes the same overdue again as new, and asks them again.**
+  Its board is in memory, so the restate after a restart is the first it hears of them, and its sweep
+  crosses them again. Open: the box would have to read back what it already logged.
+- **A box reads a delayed check-in as made when it arrived**, so a check-in held two hops by a slow relay
+  moves the next one later by the delay. The web board reads the stamp.
+- **damus refused this machine's address** before the live run ended (`banned: too many rate-limit
+  violations, try again later`, then HTTP 503 at the handshake), after an afternoon of checks from one
+  address. A phone's receipt names it (*banned this address*) and keeps routine traffic off it for an
+  hour; a team on one network, or behind one carrier's address, shares that fate.
+- The relay spec read Status's old words for the watch asking, and had failed since they changed.
+
+What held:
+
+- **On damus and nos.lol** (one run, throwaway keys, only those two answering): the private team end to
+  end in 3.4 minutes. The join reached the holder's door in 10 s, a check-in and a spot report the panel
+  in 9 s and 3 s (each bounded by the panel's 15 s re-read), the restate the reloaded board in 0.1 s, and
+  the reloaded board read *check-in in 27 min*, where a restate taken for a check-in reads 30. The
+  existing walk's every step stayed under a second.
+- **Two holders through a night**: after every event the overdue member read overdue on every board, the
+  other not, and each position's age was within the pin's own rounding of the truth. On relays here (12.9
+  minutes, three times, on two builds), and once on nos.lol with damus refusing this machine (19.7 minutes,
+  the phone asleep through a handover included).
+- **The private team went through 10% loss, delays of up to two minutes, duplicates, shuffling, replays,
+  restarts, strfry's time rules and a phone five minutes ahead of the relay**, and **duplicates and
+  replays changed nothing a test reads**. A phone five minutes behind gets nothing ephemeral through at
+  all under strfry's rules: no sign-on, no check-in, no Distress (the held check-in's rule again). What failed under loss, delay and shuffling was, but for the notice above, a message lost or
+  held longer than a spec waits: nothing in a board or a phone asks again for a message a relay lost on a
+  live subscription, so each loss stays lost until the next of its kind. A Distress keeps resending and
+  keeps sounding, which is the safe way round.
+- **The box held for hours** against the misbehaving relay: see the soak's own summary for the night it ran.
+
+Controls: with its chaos off, the relay and the one before it answer the same script frame for frame,
+and the journeys pass on both. The restate, overdue and age assertions were run against a build whose board
+reads a restate as a check-in and dates a fix by its message, and failed; the phone-asleep test failed on
+the build before its fix and passed after; the held check-in runs beside a control relay that takes any
+stamp; each fixed defect has a unit test that failed on the code before it.
+
 ## The part that is not architectural
 
 Several of the nine came from editing files by string replacement against text written from
