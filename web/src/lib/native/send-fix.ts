@@ -7,15 +7,20 @@
  * `shareFixNow` [`terminal/internal/api.ts`]. It rounds the fix to what the member chose, and every guard
  * the session keeps applies to it, the internal mission's send guard among them.
  *
- * **Two kinds of fix go dated by when the phone took them**, with the signal's own time set to the fix's:
+ * **Two kinds of fix go here, dated by when the phone took them**, in the position's own `at`:
  *
  * - **A fix that is not fresh**: the last one the phone had, or one sent again after no relay took it.
- *   The watch's board dates a fix by its signal's time [`board.svelte.ts` `said`]. Sent now, an
- *   hour-old fix would read as current [invariant 7].
+ *   The watch's board and panel date a fix by its `at`, never later than the signal [core
+ *   `Position.at`], so an hour-old fix reads an hour old [invariant 7].
  * - **A fix Android gave only approximately**: `shareFixNow` would put it on the 500 m grid and claim
  *   500 m for a fix a couple of kilometres wide [`fix.ts`].
+ *
+ * **The signal itself is signed when it is sent** (the field bench, 2026-12). A `position` is an
+ * ephemeral event, and relays running strfry's defaults (`relay.damus.io`, `nos.lol`) refuse one
+ * stamped more than a minute before their clock: stamped with the fix's time, a kept fix, and every
+ * retry of one no relay took, was refused for good.
  */
-import { PublishError, sendSignal, watchtowerAt, type Position, type PublishResult } from '@navcom/core';
+import { PublishError, sendSignal, watchtowerAt, type PublishResult } from '@navcom/core';
 import { loadConfig } from '$lib/terminal/config';
 import { loadIdentity } from '$lib/terminal/identity';
 import { kemKeys } from '$lib/terminal/pq.svelte';
@@ -48,15 +53,15 @@ export async function sendFixToWatch(fix: NativeFix, now: number): Promise<Sent>
   if (!fix.approximate && now - made.createdAt <= FRESH_SECONDS) {
     return { outcome: await shareFixNow({ lat: fix.lat, lon: fix.lon, at: made.createdAt }), position: made.position };
   }
-  return { outcome: await sendDated(made.position, made.createdAt), position: made.position };
+  return { outcome: await sendDated(made.position), position: made.position };
 }
 
 /**
- * A rounded fix sent with the signal dated when the phone took it: for a kept fix, an approximate one,
- * and every try again after no relay took one. Only while signed on and sharing, and only to a watch
- * held on phones or laptops, as the session's own fix beat sends.
+ * A rounded fix sent carrying when the phone took it (`at`), in a signal signed now: for a kept fix, an
+ * approximate one, and every try again after no relay took one. Only while signed on and sharing, and
+ * only to a watch held on phones or laptops, as the session's own fix beat sends.
  */
-export async function sendDated(position: Position, createdAt: number): Promise<FixOutcome> {
+export async function sendDated(position: TimedPosition): Promise<FixOutcome> {
   if (!operator.session) return 'not-signed-on';
   const p = precision();
   if (p !== 'coarse' && p !== 'exact') return 'not-shared';
@@ -67,7 +72,7 @@ export async function sendDated(position: Position, createdAt: number): Promise<
   if (relays.length === 0) return 'failed';
   const address = watchtowerAt(config.pubkey, config.holders, kemKeys(), config.executor);
   try {
-    await sendSignal(pool(), relays, identity.secretKey, address, 'position', { position }, (r: PublishResult) => heard.answered(r), createdAt);
+    await sendSignal(pool(), relays, identity.secretKey, address, 'position', { position }, (r: PublishResult) => heard.answered(r));
     return 'sent';
   } catch (e) {
     if (e instanceof PublishError && e.result) heard.answered(e.result);

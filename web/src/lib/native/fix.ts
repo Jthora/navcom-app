@@ -8,8 +8,8 @@
  *   Android's own fix is already a couple of kilometres wide; drawn as a 500 m square it would claim a
  *   precision nobody has [CLAUDE.md, the map]. It goes on a coarser grid, and says so in `precision_m`.
  * - **Its own time.** A fix kept from earlier, or one the page could only send later, says when it was
- *   taken, both as the signal's time (what the board reads today) and as the position's own `at`
- *   [invariant 7: volatile data shows its age].
+ *   taken, as the position's own `at`, which the board and panel read [invariant 7: volatile data shows
+ *   its age]. The signal carrying it is signed when it is sent [`send-fix.ts`].
  */
 import type { Position } from '@navcom/core';
 import { coarsen, type Precision } from '$lib/terminal/position.svelte';

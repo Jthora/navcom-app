@@ -86,8 +86,8 @@ async function tryHeld(): Promise<void> {
   const h = held;
   if (!h) return stopRetry();
   const plugin = h.plugin;
-  // Dated when the phone took it: a late send never reads as fresh [send-fix.ts].
-  const outcome = await sendDated(h.position, h.position.at);
+  // Carrying when the phone took it, in a signal signed now: a late send never reads as fresh [send-fix.ts].
+  const outcome = await sendDated(h.position);
   if (held !== h) return;
   if (outcome === 'failed') return;
   stopRetry();

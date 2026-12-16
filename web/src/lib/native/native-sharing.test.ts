@@ -167,12 +167,13 @@ describe('a background fix from the app', () => {
     expect(f.named('tickDone')).toEqual([{ tickId: '7', sent: true }]);
   });
 
-  it('one that is not fresh goes dated when the phone took it, so the board shows its age', async () => {
+  it('one that is not fresh goes signed when it is sent, carrying when the phone took it, so the board shows its age', async () => {
     await session.operator.signOn('Downtown', 8, 60);
     published.length = 0;
     await native.onTick(tick({ kept: true, at: 1_799_996_400 }), fakePlugin().plugin);
     const { event, payload } = sent('position')[0];
-    expect(event.created_at).toBe(1_799_996_400);
+    // Stamped an hour back, relays with strfry's time rules refuse it (ephemeral, over a minute old).
+    expect(event.created_at).toBe(1_800_000_000);
     expect(payload.position).toMatchObject({ precision_m: 500, at: 1_799_996_400 });
   });
 
@@ -237,7 +238,7 @@ describe('a background fix from the app', () => {
     expect(f.named('stop')).toEqual([{ why: 'stood-down' }]);
   });
 
-  it('one that could not go is tried again, with its own time, until it goes', async () => {
+  it('one that could not go is tried again, signed each time it is sent, with its own time inside, until it goes', async () => {
     await session.operator.signOn('Downtown', 8, 60);
     published.length = 0;
     const f = fakePlugin();
@@ -248,7 +249,8 @@ describe('a background fix from the app', () => {
     await vi.advanceTimersByTimeAsync(native.RETRY_EVERY_MS);
     const positions = sent('position');
     expect(positions).toHaveLength(1);
-    expect(positions[0].event.created_at).toBe(1_799_999_950);
+    expect(positions[0].event.created_at).toBe(1_800_000_000 + native.RETRY_EVERY_MS / 1000);
+    expect(positions[0].payload.position).toMatchObject({ at: 1_799_999_950 });
     expect(f.named('tickDone').at(-1)).toEqual({ tickId: '7', sent: true });
     // Gone: no second try.
     await vi.advanceTimersByTimeAsync(native.RETRY_EVERY_MS * 2);
