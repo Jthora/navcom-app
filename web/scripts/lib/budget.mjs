@@ -515,6 +515,20 @@ export const MAP_LINES = {
     data: null
   },
   /*
+   * The installed Android app's own code for the page (2026-12): sharing with the watch while the screen
+   * is off, its consent and Stop on Status, the device's side of a wipe, and a team's map pack kept in the
+   * app's storage, as one entry [`src/lib/native/app.ts`]. Loaded by `import()` only inside the app, behind
+   * a check for its injected global: a browser never fetches it, on any page.
+   */
+  'android-app': {
+    when: 'the installed Android app only: every terminal page there, never on the web',
+    code: 'src/lib/native/app.ts',
+    files: null,
+    per: 'all',
+    js: null,
+    data: null
+  },
+  /*
    * The Spheres' lists, vendored 26 Oct, and the organisations' beside them from 27 Oct, with the label
    * points D9 draws their small member states at, written into the same file by `scripts/spheres-vendor.mjs`.
    */

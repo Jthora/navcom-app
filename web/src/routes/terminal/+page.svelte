@@ -38,7 +38,11 @@
    * Sharing with the screen off, in the installed Android app only [`$lib/native/`]: loaded from the app
    * alone, in a chunk of its own, so the web's Status carries none of it.
    */
-  let NativeSharing = $state<typeof import('$lib/native/NativeSharing.svelte').default | null>(null);
+  let NativeSharing = $state<typeof import('$lib/native/app').NativeSharing | null>(null);
+  function stopSharing() {
+    void operator.stopSharing();
+    if ('Capacitor' in window) void import('$lib/native/app').then((m) => m.nativeSharing.stop());
+  }
 
   const s = $derived(watch.state);
   /**
@@ -189,7 +193,7 @@
         })
         .catch(() => {});
     }
-    if ('Capacitor' in window) void import('$lib/native/NativeSharing.svelte').then((m) => (NativeSharing = m.default));
+    if ('Capacitor' in window) void import('$lib/native/app').then((m) => (NativeSharing = m.NativeSharing));
     // Removed before `identity` is assigned, so the pre-hydration link and the real Action are
     // never both on screen: this runs synchronously and Svelte applies the `{#if identity}`
     // update after.
@@ -830,7 +834,8 @@
               />
             </span>
             <!-- One tap, and they stay signed on: the watch is told once, and keeps the last fix marked. -->
-            <button type="button" data-stop-sharing disabled={operator.busy} onclick={() => operator.stopSharing()}>Stop sharing where I am</button>
+            <!-- In the installed app, the screen-off sharing stops with it: one tap stops all of it. -->
+            <button type="button" data-stop-sharing disabled={operator.busy} onclick={stopSharing}>Stop sharing where I am</button>
           </Slot>
         {:else if position.denied}
           <Slot k="Position">

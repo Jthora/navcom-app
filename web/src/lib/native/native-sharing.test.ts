@@ -162,8 +162,25 @@ describe('a background fix from the app', () => {
     const { event, payload } = positions[0];
     expect(payload.position).toMatchObject({ precision_m: 500, at: 1_799_999_950 });
     expect(payload.position!.lat).not.toBe(10.123456);
-    expect(event.created_at).toBe(1_799_999_950);
+    // Fresh: through the internal mission's hook for the hourly tick, sent now, carrying when it was taken.
+    expect(event.created_at).toBe(1_800_000_000);
     expect(f.named('tickDone')).toEqual([{ tickId: '7', sent: true }]);
+  });
+
+  it('one that is not fresh goes dated when the phone took it, so the board shows its age', async () => {
+    await session.operator.signOn('Downtown', 8, 60);
+    published.length = 0;
+    await native.onTick(tick({ kept: true, at: 1_799_996_400 }), fakePlugin().plugin);
+    const { event, payload } = sent('position')[0];
+    expect(event.created_at).toBe(1_799_996_400);
+    expect(payload.position).toMatchObject({ precision_m: 500, at: 1_799_996_400 });
+  });
+
+  it('one Android gave only approximately is never claimed finer than it is', async () => {
+    await session.operator.signOn('Downtown', 8, 60);
+    published.length = 0;
+    await native.onTick(tick({ approximate: true, accuracy_m: 1_800 }), fakePlugin().plugin);
+    expect(sent('position')[0].payload.position).toMatchObject({ precision_m: 2_000 });
   });
 
   it('is never a check-in: no routine signal, whatever it carries', async () => {
@@ -193,14 +210,24 @@ describe('a background fix from the app', () => {
     expect(sent('position')[0].payload.position).toMatchObject({ lat: 10.123456, lon: 20.654321, precision_m: 0 });
   });
 
-  it('sends nothing for somebody who chose not to share where they are', async () => {
-    chosen = 'off';
+  it('sends nothing once they stop sharing where they are, and the app stops too', async () => {
     await session.operator.signOn('Downtown', 8, 60);
+    chosen = 'off';
+    published.length = 0;
+    const f = fakePlugin();
+    expect(await native.onTick(tick(), f.plugin)).toBe('not-shared');
+    expect(published).toHaveLength(0);
+    expect(f.named('stop')).toEqual([{ why: 'member' }]);
+  });
+
+  it("sends nothing once the team's work is over, and the app stops", async () => {
+    await session.operator.signOn('Downtown', 8, 60);
+    joinTeam(60, 1_800_000_000 - 1);
     published.length = 0;
     const f = fakePlugin();
     await native.onTick(tick(), f.plugin);
     expect(published).toHaveLength(0);
-    expect(f.named('tickDone')).toEqual([{ tickId: '7', sent: false }]);
+    expect(f.named('stop')).toEqual([{ why: 'stood-down' }]);
   });
 
   it('sends nothing while not signed on, and ends the sharing', async () => {
@@ -230,16 +257,39 @@ describe('a background fix from the app', () => {
 });
 
 describe("the notification's Check in", () => {
-  it('is a check-in, sent as the Status button sends one, and the next fix follows it', async () => {
+  it('is a check-in, through the hook kept for that tap, and the next fix follows it', async () => {
     await session.operator.signOn('Downtown', 8, 60);
     const f = fakePlugin();
     window_with(f.plugin);
     await native.nativeSharing.init(f.plugin);
     published.length = 0;
+    vi.setSystemTime(1_800_000_600 * 1000);
     expect(await native.onCheckIn(f.plugin)).toBe(true);
     expect(sent('routine')).toHaveLength(1);
     expect(sent('position')).toHaveLength(0);
-    expect(f.named('setNextDue')).toEqual([{ nextDueAt: 1_800_000_000 + 3600 }]);
+    expect(f.named('setNextDue')).toEqual([{ nextDueAt: 1_800_000_600 + 3600 }]);
+  });
+
+  it('carries the last fix that went, rounded as it went, when it is recent', async () => {
+    await session.operator.signOn('Downtown', 8, 60);
+    const f = fakePlugin();
+    await native.onTick(tick({ at: 1_800_000_000 }), f.plugin);
+    published.length = 0;
+    await native.onCheckIn(f.plugin);
+    expect(sent('routine')[0].payload.position).toMatchObject({ precision_m: 500 });
+  });
+
+  it('a check-in from Status moves the next fix too, told once', async () => {
+    await session.operator.signOn('Downtown', 8, 60);
+    const f = fakePlugin();
+    await native.nativeSharing.init(f.plugin);
+    vi.setSystemTime(1_800_001_200 * 1000);
+    await session.operator.routine();
+    // In the app an effect runs this on every change to the session's due time; Svelte's server build,
+    // which node resolves, runs no effects, so the test calls what the effect calls.
+    native.followCheckIns(f.plugin);
+    native.followCheckIns(f.plugin);
+    expect(f.named('setNextDue')).toEqual([{ nextDueAt: 1_800_001_200 + 3600 }]);
   });
 
   it('does nothing for a phone not signed on', async () => {
@@ -255,6 +305,14 @@ describe('starting and stopping', () => {
     const f = fakePlugin({ running: false });
     expect(await native.nativeSharing.start(f.plugin)).toBe(true);
     expect(f.named('start')).toEqual([{ cadenceMin: 30, precision: 'coarse', nextDueAt: 1_800_000_000 + 1800 }]);
+  });
+
+  it("on a team, the team's interval", async () => {
+    await session.operator.signOn('Downtown', 8, 60);
+    joinTeam(45, 1_900_000_000);
+    const f = fakePlugin({ running: false });
+    await native.nativeSharing.start(f.plugin);
+    expect((f.named('start')[0] as { cadenceMin: number }).cadenceMin).toBe(45);
   });
 
   it('every sixty minutes where the sign-on chose no check-ins', async () => {
@@ -340,6 +398,14 @@ describe('on the web', () => {
     expect(published).toHaveLength(0);
   });
 });
+
+/**
+ * This phone on an internal mission's team, as the join screen leaves it [`internal/mission.ts`
+ * `keepJoined`]: only what `internalTeam` reads, with made-up values.
+ */
+function joinTeam(cadence: number, ends: number) {
+  storage.set('wipeable', 'internal_joined', { id: '0'.repeat(32), visibility: 'internal', cadence, ends });
+}
 
 /** The app's global, as its bridge injects it, carrying the given plugins. */
 function window_with(sharing: SharingPlugin, device?: unknown) {

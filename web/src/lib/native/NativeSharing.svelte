@@ -12,6 +12,7 @@
   import { operator } from '$lib/terminal/session.svelte';
   import { precision } from '$lib/terminal/position.svelte';
   import { loadConfig } from '$lib/terminal/config';
+  import { onInternalTeam } from '$lib/terminal/internal/api';
   import { nativeSharing, cadenceMinutes } from './native-sharing.svelte';
   import type { SharingStatus } from './sharing';
 
@@ -25,6 +26,8 @@
   const every = $derived(minutes % 60 === 0 ? (minutes === 60 ? 'every hour' : `every ${minutes / 60} hours`) : minutes === 1 ? 'every minute' : `every ${minutes} minutes`);
   /** A watch held on phones or laptops: a box shows no fix on any screen, so there is nothing to share with. */
   const held = $derived(operator.session !== null && (loadConfig()?.holders.length ?? 0) > 0);
+  /** On an internal mission's team, the watch is the team's. */
+  const whose = $derived(operator.session !== null && onInternalTeam() ? "your team's watch" : 'your watch');
   const how = $derived(p === 'exact' ? 'exactly where you are' : 'roughly where you are (about 500 m)');
 
   const clock = (unix: number | null) =>
@@ -95,7 +98,7 @@
       <div class="offer" data-native-sharing-offer>
         <p class="lead">Also share where you are {every}, with the screen off?</p>
         <ul>
-          <li>The people holding your watch get {how} {every}, even with the phone locked. Only they can read it.</li>
+          <li>The people holding {whose} get {how} {every}, even with the phone locked. Only they can read it.</li>
           <li>Nothing about it is posted publicly.</li>
           <li>Android shows a notification the whole time, with Stop on it. Stop is here too.</li>
           <li>It doesn't check you in. Check in yourself, as now: a phone sending its location doesn't say you're OK.</li>

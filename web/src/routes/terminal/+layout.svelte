@@ -111,11 +111,11 @@
      */
     if (get('wipeable', 'signon') !== null && loadConfig() !== null) overdue.start();
     /*
-     * Inside the installed Android app only: its background fixes, its notification's Check in, and a wipe
-     * reaching its side, heard on every screen [`$lib/native/native-sharing.svelte.ts`]. A chunk of its
-     * own, fetched only there.
+     * Inside the installed Android app only: its background fixes, its notification's Check in, a wipe
+     * reaching its side, and a team's map pack kept in its own storage, on every screen [`$lib/native/app.ts`].
+     * A chunk of its own, fetched only there.
      */
-    if ('Capacitor' in window) void import('$lib/native/native-sharing.svelte').then((m) => m.nativeSharing.init());
+    if ('Capacitor' in window) void import('$lib/native/app').then((m) => m.startApp());
     const ticking = setInterval(() => (nowS = Math.floor(Date.now() / 1000)), 60_000);
     // A burn takes the operator with it: the strip goes with them, on this screen and not the next.
     const unWipe = onWipe(() => (operatorHere = someone()));
