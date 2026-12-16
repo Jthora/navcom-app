@@ -49,9 +49,11 @@ interface Device {
 async function device(browser: Browser, over: Parameters<Browser['newContext']>[0] = {}): Promise<Device> {
   if (!net) {
     const context = await browser.newContext({ ...devices['Pixel 5'], timezoneId: 'Europe/London', ...over });
-    // Only the two public relays answer; any other the app dials is refused, as an unreachable one is.
+    // Only the public relays named answer (both, unless LIVE_ONLY narrows them, as for a relay that is
+    // refusing this machine); any other the app dials is refused, as an unreachable one is.
+    const only = (process.env['LIVE_ONLY'] ?? 'relay.damus.io,nos.lol').split(',');
     await context.routeWebSocket(/.*/, (route) => {
-      if (!['relay.damus.io', 'nos.lol'].includes(new URL(route.url()).host)) return void route.close().catch(() => {});
+      if (!only.includes(new URL(route.url()).host)) return void route.close().catch(() => {});
       route.connectToServer();
     });
     return { context, page: await context.newPage() };
