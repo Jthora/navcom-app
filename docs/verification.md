@@ -806,6 +806,11 @@ What they found:
 - **A box read a delayed check-in as made when it arrived**, so a check-in held two hops by a slow relay
   moved the next one later by the delay. It reads the stamp now, as the web board does, never later than
   it arrived; so for a sign-on.
+- Two left open by the restate fix and the Android build, closed the same day: **a fix the phone gave
+  only roughly** (a location the person allowed only approximately, a kilometre or more wide) went on the
+  500 m grid and said about 500 m, or exact; it now goes on a grid that covers it and says so. **A restate
+  from somebody already past the time they gave** said nothing was left, and an empty board read them as
+  due back that moment while a box refused it; it carries the time itself now (`expected_until`).
 - **damus refused this machine's address** before the live run ended (`banned: too many rate-limit
   violations, try again later`, then HTTP 503 at the handshake), after an afternoon of checks from one
   address. A phone's receipt names it (*banned this address*) and keeps routine traffic off it for an
