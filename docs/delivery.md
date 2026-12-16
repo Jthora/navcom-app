@@ -129,6 +129,10 @@ fragment and nothing else. Android opens it without asking once navcom.app serve
 `assetlinks.json`, which is a deploy, so until then a member turns it on once under the app's *Open by
 default*.
 
+**A team's map pack is kept in the app's own storage** (`app.navcom.pack`), a sealed chunk a file in its
+no-backup folder: Android never evicts it, a backup never copies it, and a panic wipe deletes it. The page
+registers it as the area's `PackStore`; the chunks stay sealed, and no key reaches the app's Java.
+
 **Nothing goes into a backup** (`allowBackup="false"` and data extraction rules): the page's storage holds
 the keys, and Auto Backup would have copied it to a cloud account. A panic wipe and a burn reach the
 app's own side too (`app.navcom.device`). `npm run apk:release` builds without the saved street tiles of

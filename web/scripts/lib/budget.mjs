@@ -525,7 +525,17 @@ export const MAP_LINES = {
     code: 'src/lib/native/app.ts',
     files: null,
     per: 'all',
-    js: null,
+    js: {
+      limit: 76_680,
+      warn: 69_012,
+      measured: 63_900,
+      why:
+        'Measured 2026-12-16 at 63,900 B (28 chunks), on the internal-mission integration with the app’s code ' +
+        'rebased onto it: the screen-off sharing and its consent and Stop, the device’s side of a wipe, the ' +
+        'app’s map pack store, and the session, the internal mission’s hooks and the terminal modules they ' +
+        'load that the root console’s first paint and mount do not. Status loads most of those anyway. A ' +
+        'browser never fetches any of it; Deferred, without it, measured 45,716 B.'
+    },
     data: null
   },
   /*
