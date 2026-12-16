@@ -80,8 +80,10 @@
   let canSend = $state(false);
   let areaBox = $state<[number, number, number, number] | null>(null);
   let AreaPanel = $state<typeof import('$lib/components/map/AreaPanel.svelte').default | null>(null);
-  const areas = () => import('$lib/areas/store');
-  const pointsModule = () => import('$lib/areas/points');
+  // The team's area code is one entry, loaded once the screen mounts and only then [$lib/areas/team].
+  const teamArea = () => import('$lib/areas/team');
+  const areas = async () => (await teamArea()).store;
+  const pointsModule = async () => (await teamArea()).points;
 
   const me = $derived(blips.find((b) => b.kind === 'self') ?? null);
   const followed = $derived(following ? (blips.find((b) => b.id === following) ?? null) : null);
@@ -227,15 +229,16 @@
     let unwatch: (() => void) | null = null;
     let gone = false;
     void (async () => {
-      const [store, pts, warn, panel] = await Promise.all([areas(), pointsModule(), import('$lib/areas/warnings'), import('$lib/components/map/AreaPanel.svelte')]);
+      const loaded = await teamArea();
+      const [store, pts, warn] = [loaded.store, loaded.points, loaded.warnings];
       if (gone) return;
       // A pack left behind by a wipe in a tab that never loaded the area goes now.
       await store.sweep();
       // A member's points go to the watch from here; the team's area comes if the join had no signal.
-      const team = await import('$lib/terminal/internal/team-area');
-      await team.wireTeamPoints();
-      void team.arriveTeamArea().catch(() => {});
-      const { areaBounds } = await import('@navcom/core/areas');
+      const wire = await import('$lib/terminal/internal/team-area');
+      await wire.wireTeamPoints();
+      void wire.arriveTeamArea().catch(() => {});
+      const { areaBounds } = loaded;
       unwatch = store.watchArea((kept, pack) => {
         mission = kept;
         areaBox = kept ? areaBounds(kept.area) : null;
@@ -243,7 +246,7 @@
       });
       points = pts.keptPoints();
       canSend = pts.canSend();
-      AreaPanel = panel.default;
+      AreaPanel = loaded.AreaPanel;
       const state = await store.readPackState();
       // A download cut last time carries on from where it stopped, in the background.
       if (store.keptArea()?.area.area.pack && state.state !== 'saved' && navigator.onLine) void store.fetchAreaPack();

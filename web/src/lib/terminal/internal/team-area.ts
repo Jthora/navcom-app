@@ -13,7 +13,8 @@
  * - **Leaving takes them.** The area, its pack and every point go when the member leaves, or when the
  *   holder closes the team, as the team's copy and key already do.
  *
- * The area modules arrive by `import()`, so nothing here adds to a screen's first paint.
+ * The area modules arrive by `import()`, through their one entry [`$lib/areas/team`], so nothing here
+ * adds to a screen's first paint, and the budget charges them to the team's own line.
  */
 
 import type { SpotPayload } from '@navcom/core';
@@ -47,7 +48,7 @@ export function arriveTeamArea(): Promise<Arrived | null> {
   const ticket = teamAreaTicket();
   if (!ticket) return Promise.resolve(null);
   arriving = (async () => {
-    const store = await import('$lib/areas/store');
+    const { store } = await import('$lib/areas/team');
     if (store.keptArea()?.id === ticket.id) return null;
     return store.arrive(ticket);
   })().finally(() => {
@@ -72,7 +73,7 @@ export function spotOfPoint(p: PointPayload): SpotPayload {
  * otherwise. Letting them go sends whatever is waiting, oldest first. Returns whether points can go.
  */
 export async function wireTeamPoints(): Promise<boolean> {
-  const points = await import('$lib/areas/points');
+  const { points } = await import('$lib/areas/team');
   if (joinedMission() && operator.session) {
     points.setSpotSender((p) => operator.sendSpot(spotOfPoint(p)));
     return true;
@@ -86,7 +87,7 @@ export async function wireTeamPoints(): Promise<boolean> {
  * device. Given an area's id, only that area goes, so closing one team never takes another's map.
  */
 export async function forgetTeamArea(onlyId?: string): Promise<void> {
-  const [store, points] = await Promise.all([import('$lib/areas/store'), import('$lib/areas/points')]);
+  const { store, points } = await import('$lib/areas/team');
   if (onlyId !== undefined && store.keptArea()?.id !== onlyId) return;
   points.setSpotSender(null);
   points.forgetPoints();

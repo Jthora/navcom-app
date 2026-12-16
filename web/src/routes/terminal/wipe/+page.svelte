@@ -53,8 +53,10 @@
     // And a watch this phone holds goes quiet, decided 2026-10-07 [audit: relay paths, F10].
     board.forget();
     // A mission area's map pack, whose key went with the tier just now: the ciphertext goes too
-    // (the operator, 15 Dec 2026: panic wipe removes the maps and the area) [$lib/areas/store].
-    void import('$lib/areas/store').then((m) => m.forgetArea()).catch(() => undefined);
+    // (the operator, 15 Dec 2026: panic wipe removes the maps and the area). The area itself and its
+    // points went with the tier, by name. Through the store's own half, so a wipe loads none of the
+    // area's code [$lib/areas/pack-store].
+    void import('$lib/areas/pack-store').then((m) => m.forgetPacks()).catch(() => undefined);
     // Straight back to an ordinary-looking terminal. No receipt, no confirmation.
     goto('/terminal/');
   }

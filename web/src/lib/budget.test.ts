@@ -590,12 +590,14 @@ describe('the map’s layers, each a line of its own', () => {
   });
 
   it('declares each of the map’s new layers, with every ceiling ~20% over the measurement it came from', () => {
-    expect(Object.keys(MAP_LINES).sort()).toEqual(['ages', 'daylight', 'fine', 'hazards', 'labels', 'layers', 'missions', 'people', 'second-signature', 'spheres', 'streets', 'timezones', 'zone-missions', 'zones', 'zones-container', 'zones-lookup']);
+    expect(Object.keys(MAP_LINES).sort()).toEqual(['ages', 'daylight', 'fine', 'hazards', 'labels', 'layers', 'missions', 'people', 'second-signature', 'spheres', 'streets', 'team-area', 'timezones', 'zone-missions', 'zones', 'zones-container', 'zones-lookup']);
     // The one line whose code the live feed loads rather than the map or Com: the second signature's check.
     const FEED: Record<string, string> = { 'second-signature': 'src/lib/missions/second-signature.ts' };
+    // And the one a private team loads, from its join, Status and the live map: its area's entry.
+    const TEAM: Record<string, string> = { 'team-area': 'src/lib/areas/team.ts' };
     for (const [name, line] of Object.entries(MAP_LINES)) {
       // A layer's own module, or a Com entry of the same name: the picker's screens are `layers`.
-      if (line.code !== null) expect([`${LAYER_CODE}${name}.ts`, COM_ENTRIES[name], FEED[name]], name).toContain(line.code);
+      if (line.code !== null) expect([`${LAYER_CODE}${name}.ts`, COM_ENTRIES[name], FEED[name], TEAM[name]], name).toContain(line.code);
       for (const ceiling of [line.js, line.data]) {
         if (ceiling === null) continue;
         expect(ceiling.limit / ceiling.measured, name).toBeGreaterThanOrEqual(1.15);
@@ -615,7 +617,7 @@ describe('the map’s layers, each a line of its own', () => {
     // Natural Earth's time zones, as D8 decided them, at the finer setting, with each region's own zone beside them.
     expect(MAP_LINES.timezones.data).toMatchObject({ measured: 53_698, limit: 63 * 1024, warn: 57 * 1024 });
     // Every line whose code is written has a ceiling for it, and every file the layers fetch has one too.
-    for (const name of ['layers', 'zones', 'zones-lookup', 'timezones', 'spheres', 'daylight', 'ages', 'zone-missions', 'hazards', 'labels', 'fine'] as const) {
+    for (const name of ['layers', 'zones', 'zones-lookup', 'timezones', 'spheres', 'daylight', 'ages', 'zone-missions', 'hazards', 'labels', 'fine', 'team-area'] as const) {
       expect(MAP_LINES[name]!.js, name).not.toBeNull();
     }
     expect(MAP_LINES.zones.data).toMatchObject({ measured: 70_466 });

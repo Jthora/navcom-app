@@ -21,7 +21,7 @@
  * what it holds is the same ciphertext, and the key never leaves the Wipeable tier.
  */
 import { openChunk, openKey, packLayout, PACK_CHUNK, type AreaPack, type OpenKey, type PackLayout } from '@navcom/core/areas';
-import { AREA_PACK_CACHE } from '$lib/map/caches';
+import { cachePackStore, packStore } from './pack-store';
 
 /** Short, and derived from the address alone: names nothing the address does not. */
 export async function packName(pack: Pick<AreaPack, 'from' | 'bytes'>): Promise<string> {
@@ -29,65 +29,12 @@ export async function packName(pack: Pick<AreaPack, 'from' | 'bytes'>): Promise<
   return [...new Uint8Array(digest)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/**
- * Where a mission's pack is kept, a sealed chunk at a time. `pack` is the mission's pack name
- * [`packName`]: one pack per mission, named by nothing but its address.
- */
-export interface PackStore {
-  /** Keeps chunk `i`, sealed, as it arrived. */
-  save(pack: string, i: number, sealed: Uint8Array): Promise<void>;
-  /** Chunk `i`, sealed, or null when it is not kept. */
-  load(pack: string, i: number): Promise<Uint8Array | null>;
-  /** Whether chunk `i` is kept, without reading it. */
-  has(pack: string, i: number): Promise<boolean>;
-  /** Deletes one mission's pack, or every pack when `pack` is omitted. */
-  delete(pack?: string): Promise<void>;
-  /** Whether any pack at all is kept: what the sweep asks. */
-  any(): Promise<boolean>;
-}
-
-const entry = (name: string, i: number) => `/area-pack/${name}/${i}`;
-
-/** The browser's: the Cache API, under a cache a new release leaves alone [`$lib/map/caches`]. */
-export const cachePackStore: PackStore = {
-  async save(pack, i, sealed) {
-    const cache = await caches.open(AREA_PACK_CACHE);
-    await cache.put(entry(pack, i), new Response(sealed as Uint8Array<ArrayBuffer>, { headers: { 'content-type': 'application/octet-stream' } }));
-  },
-  async load(pack, i) {
-    if (typeof caches === 'undefined') return null;
-    const hit = await (await caches.open(AREA_PACK_CACHE)).match(entry(pack, i));
-    return hit ? new Uint8Array(await hit.arrayBuffer()) : null;
-  },
-  async has(pack, i) {
-    if (typeof caches === 'undefined' || !(await caches.has(AREA_PACK_CACHE))) return false;
-    return (await (await caches.open(AREA_PACK_CACHE)).match(entry(pack, i))) !== undefined;
-  },
-  async delete(pack) {
-    if (typeof caches === 'undefined') return;
-    if (pack === undefined) {
-      await caches.delete(AREA_PACK_CACHE);
-      return;
-    }
-    const cache = await caches.open(AREA_PACK_CACHE);
-    for (const r of await cache.keys()) if (new URL(r.url).pathname.startsWith(`/area-pack/${pack}/`)) await cache.delete(r);
-  },
-  async any() {
-    return typeof caches !== 'undefined' && (await caches.has(AREA_PACK_CACHE));
-  }
-};
-
-let store: PackStore = cachePackStore;
-/** The store packs are kept in from now on. The Android shell calls this before anything is fetched. */
-export function setPackStore(s: PackStore): void {
-  store = s;
-}
-export const packStore = (): PackStore => store;
+export { cachePackStore, forgetPacks, packStore, setPackStore, type PackStore } from './pack-store';
 
 /** How many chunks are kept, counted from the first: where a download resumes. */
 export async function keptChunks(name: string, layout: PackLayout): Promise<number> {
   let i = 0;
-  while (i < layout.chunks && (await store.has(name, i))) i++;
+  while (i < layout.chunks && (await packStore().has(name, i))) i++;
   return i;
 }
 
@@ -102,7 +49,7 @@ export async function fetchPack(
   pack: AreaPack,
   opts: { onProgress?: (p: PackProgress) => void; signal?: AbortSignal; stillWanted?: () => boolean } = {}
 ): Promise<PackOutcome> {
-  if (store === cachePackStore && typeof caches === 'undefined') return 'refused';
+  if (packStore() === cachePackStore && typeof caches === 'undefined') return 'refused';
   const layout = packLayout(pack.bytes);
   const name = await packName(pack);
   const key = await openKey(pack.key);
@@ -153,7 +100,7 @@ export async function fetchPack(
             return 'refused';
           }
           if (opts.stillWanted && !opts.stillWanted()) return 'stopped';
-          await store.save(name, next, buf);
+          await packStore().save(name, next, buf);
           next++;
           opts.onProgress?.({ done: next, total });
           if (next < total) {
@@ -173,10 +120,6 @@ export async function fetchPack(
   return next === total ? 'saved' : 'cut';
 }
 
-/** Removes every pack this phone holds. */
-export async function forgetPacks(): Promise<void> {
-  await store.delete();
-}
 
 /**
  * A kept pack, read as PMTiles reads any archive: a range of bytes at a time, each opened from the
@@ -212,7 +155,7 @@ export class PackSource {
       this.opened.set(i, hit);
       return hit;
     }
-    const kept = await store.load(this.name, i);
+    const kept = await packStore().load(this.name, i);
     if (!kept) throw new Error('the map pack is no longer on this phone');
     const plain = await openChunk(kept, this.key, i, this.layout.chunks);
     this.opened.set(i, plain);

@@ -490,6 +490,21 @@ export const MAP_LINES = {
     }
   },
   /*
+   * A private team's area (internal missions, 2026-12-15): the area's store and its map pack's reader,
+   * the points a member drops, the warnings reader, the panel the live map shows, and core's area
+   * reader, as one entry [`src/lib/areas/team.ts`]. Loaded by `import()` on a phone on a team: on
+   * joining, on Status and on the live map. A phone on no team never loads it. Its pack is fetched from
+   * the team's own host, never navcom.app, so it has no data line here.
+   */
+  'team-area': {
+    when: 'being on a private team that has an area: joining, Status, the live map',
+    code: 'src/lib/areas/team.ts',
+    files: null,
+    per: 'all',
+    js: null,
+    data: null
+  },
+  /*
    * The Spheres' lists, vendored 26 Oct, and the organisations' beside them from 27 Oct, with the label
    * points D9 draws their small member states at, written into the same file by `scripts/spheres-vendor.mjs`.
    */
