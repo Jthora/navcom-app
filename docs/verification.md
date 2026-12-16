@@ -788,15 +788,24 @@ What they found:
   attempt is signed as it goes. `e2e/journey-held-check-in.spec.ts` walks it beside a control relay that
   takes any stamp, over strfry's rules, and held five minutes over the misbehaving relay's strfry mode,
   where the board must count the next check-in from the press.
-- **The box does not hear a phone whose clock is a few seconds slow, just after it starts.** It
-  subscribes from the moment it started, relays apply that to live events, and phones restate within
-  two seconds of a restart. Open, because widening it makes a restarted box act again on the last
-  minutes' signals. `packages/watchtower/test/slow-clock.test.ts` holds it, marked as failing.
-- **A box restarted while somebody is overdue writes the same overdue again as new, and asks them again.**
-  Its board is in memory, so the restate after a restart is the first it hears of them, and its sweep
-  crosses them again. Open: the box would have to read back what it already logged.
-- **A box reads a delayed check-in as made when it arrived**, so a check-in held two hops by a slow relay
-  moves the next one later by the delay. The web board reads the stamp.
+- **The box did not hear a phone whose clock is a few seconds slow, just after it started.** It
+  subscribed from the moment it started, relays apply that to live events, and phones restate within
+  two seconds of a restart. It now listens from its own event window before it started, and keeps the
+  ids of the signals it has acted on beside its log for as long as its listener remembers them, so what
+  a relay hands a restarted box again is acted on once (`daemon/handled.ts`; ids and times only).
+  `packages/watchtower/test/slow-clock.test.ts`.
+- **A restarted box took a fast phone's sign-on from before the restart for a fresh one**: stamped by a
+  clock ahead of the box's, it passed the new run's start, and the run's memory of what it had handled
+  was gone. It was answered and logged again, and put its sender on the board with the whole of their
+  time ahead of them until the restate came. The kept ids end it.
+- **A box restarted while somebody was overdue wrote the same overdue again as new, and asked them again.**
+  Its board is in memory, so the restate after a restart was the first it heard of them, and its sweep
+  crossed them again. It reads back what it marked from its own log now: a mark at or after the time
+  they are due is the same overdue, and only a check-in or sign-on since makes the next one new. A
+  question that cleared the mark no longer writes it again either [watch-state.spec.md, Overdue].
+- **A box read a delayed check-in as made when it arrived**, so a check-in held two hops by a slow relay
+  moved the next one later by the delay. It reads the stamp now, as the web board does, never later than
+  it arrived; so for a sign-on.
 - **damus refused this machine's address** before the live run ended (`banned: too many rate-limit
   violations, try again later`, then HTTP 503 at the handshake), after an afternoon of checks from one
   address. A phone's receipt names it (*banned this address*) and keeps routine traffic off it for an
