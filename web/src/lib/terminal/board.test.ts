@@ -1499,6 +1499,119 @@ describe('asking somebody past their time to check in', () => {
   });
 });
 
+/*
+ * When the watch changes hands, or a holder's board reloads, every phone signed on restates its sign-on
+ * by itself [session `whenWatchChangesHands`]. Read as a sign-on, it restarted each member's check-in
+ * clock: somebody 95 minutes past their check-in read as checked in 15 seconds ago, with nothing pressed
+ * on their phone (tutorial capture, 2026-12-15). Only a person's tap checks in [invariant 3].
+ */
+describe('a sign-on the phone restated by itself (2026-12)', () => {
+  const NOW = () => Math.floor(Date.now() / 1000);
+  const wren = newSecretKey();
+  const wrenPub = publicKeyOf(wren);
+  const HOUR = 3600;
+  const GRACE = 1800;
+
+  const signOn = (at: number, extra: Record<string, unknown> = {}) =>
+    finalizeEvent(
+      buildSignal(wren, to, 'on-station', {
+        callsign: 'Wren', area: 'north side', expected_duration: 4 * HOUR,
+        routine_interval: HOUR, share_position: false, position: null, ...extra
+      } as never, at),
+      wren
+    );
+  const wrenAt = (now: number) => board.entriesAt(now).find((e) => e.operator === wrenPub)!;
+
+  it('keeps somebody past their time past it, on a board that has just taken over', () => {
+    const now = NOW() - 1;
+    const tapped = now - 95 * 60;
+    deliver(signOn(now, { restated: true, checked_in_at: tapped, expected_duration: 4 * HOUR - 95 * 60 }));
+    const e = wrenAt(now);
+    expect(e.routine_due).toBe(tapped + HOUR);
+    expect(e.status).toBe('overdue');
+    // Heard from just now, all the same: the phone is on.
+    expect(e.last_contact).toBe(now);
+  });
+
+  it('keeps an overdue already on this board overdue, and the time it was due where it was', () => {
+    const now = NOW() - 1;
+    const tapped = now - 95 * 60;
+    deliver(signOn(tapped));
+    expect(wrenAt(now).status).toBe('overdue');
+    deliver(signOn(now, { restated: true, checked_in_at: tapped }));
+    const e = wrenAt(now);
+    expect(e.routine_due).toBe(tapped + HOUR);
+    expect(e.status).toBe('overdue');
+    expect(e.signed_on).toBe(tapped);
+  });
+
+  it('never reads as a fresh check-in without the phone’s record of the last one: one is due now', () => {
+    const now = NOW() - 1;
+    deliver(signOn(now, { restated: true }));
+    const e = wrenAt(now);
+    expect(e.routine_due).not.toBe(now + HOUR);
+    expect(e.routine_due).toBeLessThanOrEqual(now);
+    // Past the grace with nothing more, past their time.
+    expect(wrenAt(now + GRACE + 1).status).toBe('overdue');
+  });
+
+  it('without that record, leaves an overdue this board already has where it was', () => {
+    const now = NOW() - 1;
+    const tapped = now - 95 * 60;
+    deliver(signOn(tapped));
+    deliver(signOn(now, { restated: true }));
+    expect(wrenAt(now).routine_due).toBe(tapped + HOUR);
+    expect(wrenAt(now).status).toBe('overdue');
+  });
+
+  it('never reads the phone’s last check-in later than the message that carried it', () => {
+    const now = NOW() - 1;
+    deliver(signOn(now, { restated: true, checked_in_at: now + 10 * HOUR }));
+    expect(wrenAt(now).routine_due).toBe(now + HOUR);
+  });
+
+  it('takes a later check-in the phone knows of than this board heard, the later of the two', () => {
+    const now = NOW() - 1;
+    deliver(signOn(now - 95 * 60));
+    deliver(signOn(now, { restated: true, checked_in_at: now - 10 * 60 }));
+    expect(wrenAt(now).routine_due).toBe(now - 10 * 60 + HOUR);
+    expect(wrenAt(now).status).toBe('active');
+  });
+
+  it('does not answer an ask to check in, and ends no Distress', async () => {
+    const now = NOW() - 1;
+    deliver(signOn(now - 95 * 60));
+    await board.askToCheckIn(wrenPub);
+    deliver(finalizeEvent(buildDistress(wren, to, { position: null, area: 'north side' }, now - 30), wren));
+    deliver(signOn(now, { restated: true, checked_in_at: now - 95 * 60 }));
+    expect(board.askedAt(wrenPub)).not.toBeNull();
+    expect(wrenAt(now).status).toBe('distress');
+  });
+
+  it('a sign-on a person pressed still counts, after a restate as before it', () => {
+    const now = NOW() - 1;
+    deliver(signOn(now - 95 * 60));
+    deliver(signOn(now - 60, { restated: true, checked_in_at: now - 95 * 60 }));
+    deliver(signOn(now));
+    const e = wrenAt(now);
+    expect(e.routine_due).toBe(now + HOUR);
+    expect(e.status).toBe('active');
+  });
+
+  it('a sign-on with neither word, from a phone on an older build, reads as it always did', async () => {
+    const now = NOW() - 1;
+    deliver(signOn(now - 95 * 60));
+    await board.askToCheckIn(wrenPub);
+    deliver(signOn(now));
+    const e = wrenAt(now);
+    expect(e.routine_due).toBe(now + HOUR);
+    expect(e.expected_until).toBe(now + 4 * HOUR);
+    expect(e.signed_on).toBe(now);
+    expect(e.status).toBe('active');
+    expect(board.askedAt(wrenPub)).toBeNull();
+  });
+});
+
 describe('passing an Assist on to the others out', () => {
   const NOW = () => Math.floor(Date.now() / 1000);
   const out = (callsign: string) => {

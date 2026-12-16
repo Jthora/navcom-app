@@ -1420,6 +1420,23 @@ function named(operator: string, callsign: string): string {
   return team ? `${callsign} (${team})` : callsign;
 }
 
+/**
+ * When somebody is next due to check in, as a sign-on their phone restated tells it (2026-12).
+ *
+ * A restate is the phone saying it is on, never a check-in [invariant 3], so by itself it moves nothing
+ * on. What moves it is their last check-in or sign-on by their own tap, as the phone recorded it
+ * (`checked_in_at`), read never later than the message: plus the interval, so somebody already past
+ * their time shows past it at once. What this board heard itself counts too, the later of the two, as a
+ * check-in arriving late never pulls the time earlier [core `checkedIn`]. With neither, their last
+ * check-in is unknown, and one is due now: *check-in due*, never *checked in just now*.
+ */
+function restatedDue(told: unknown, interval: number, said: number, was: BoardEntry | undefined): number {
+  const at = typeof told === 'number' && Number.isFinite(told) && told > 0 ? Math.min(told, said) : null;
+  const heard = was && was.routine_interval !== null ? was.routine_due : null;
+  if (at === null) return heard ?? said;
+  return heard === null ? at + interval : Math.max(heard, at + interval);
+}
+
 /** Folds one signal into the board. */
 function apply(
   type: Waiting['type'],
@@ -1471,8 +1488,11 @@ function apply(
   // Heard now, not handed over from earlier: what the watch told everybody reaches them too. After
   // this signal is applied, so a sign-on's entry exists to be told.
   if (!history) queueMicrotask(() => retell(from));
-  // Answered: a check-in, a sign-on or a stand-down is what an ask to check in asks for.
-  if ((type === 'routine' || type === 'on-station' || type === 'stood-down') && askedAt[from] !== undefined) {
+  /** A sign-on their phone restated by itself: contact, never a check-in [invariant 3; `restatedDue`]. */
+  const restated = type === 'on-station' && payload.restated === true;
+  // Answered: a check-in, a sign-on or a stand-down is what an ask to check in asks for. A restate is
+  // none of them: nobody pressed anything.
+  if ((type === 'routine' || type === 'on-station' || type === 'stood-down') && !restated && askedAt[from] !== undefined) {
     const rest = { ...askedAt };
     delete rest[from];
     askedAt = rest;
@@ -1484,6 +1504,8 @@ function apply(
     const built = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 64) : null);
     const build = built(payload.build);
     const builtAt = built(payload.built_at);
+    const interval = typeof payload.routine_interval === 'number' ? payload.routine_interval : null;
+    const was = restated ? entries.find((e) => e.operator === from) : undefined;
     const entry: BoardEntry = {
       operator: from,
       callsign,
@@ -1491,14 +1513,16 @@ function apply(
       ...(build ? { build } : {}),
       ...(builtAt ? { built_at: builtAt } : {}),
       area: area ?? 'unknown',
-      signed_on: now,
-      expected_until: now + duration,
-      routine_interval: typeof payload.routine_interval === 'number' ? payload.routine_interval : null,
-      routine_due: typeof payload.routine_interval === 'number' ? now + payload.routine_interval : null,
-      last_contact: now,
+      signed_on: was?.signed_on ?? now,
+      // A restate never moves the time they gave later than this board already has it.
+      expected_until: was ? Math.min(was.expected_until, now + duration) : now + duration,
+      routine_interval: interval,
+      routine_due: interval === null ? null : restated ? restatedDue(payload.checked_in_at, interval, said, was) : now + interval,
+      last_contact: was ? Math.max(was.last_contact, now) : now,
       position: fix,
       position_at: fix ? fixAt : null,
-      status: 'active'
+      // A phone saying it is on ends nothing a person raised [invariant 2].
+      status: was?.status === 'distress' ? 'distress' : 'active'
     };
     entries = [...entries.filter((e) => e.operator !== from), entry];
     noteTrail(from, fix, fixAt);
