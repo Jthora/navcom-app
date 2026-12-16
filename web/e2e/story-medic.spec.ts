@@ -74,8 +74,9 @@ test.describe('a night, with no watch', () => {
     await open(page, '/terminal/wipe/');
     // By attribute, not by name: the label changes to "Keep holding…" mid-press, so a
     // name-based locator stops matching exactly when the release is needed. The wipe hold
-    // is the only `Action` on this screen — Burn is a plain typed-confirmation button.
-    const hold = page.locator('[data-act]');
+    // is the only hold on this screen — Burn is a plain typed-confirmation button, and the
+    // Distress strip at the foot is a link.
+    const hold = page.locator('button[data-act][data-hold]');
     await expect(hold).toContainText(/hold to wipe tonight/i);
     // The hold completes itself after 800ms and goes straight back to an ordinary-looking
     // terminal — no receipt, no confirmation, which is the point. So there is no release to

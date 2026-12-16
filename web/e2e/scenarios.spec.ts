@@ -181,7 +181,8 @@ test.describe('a check-in pressed underground', () => {
     await page.getByRole('button', { name: /^check in$/i }).click();
     const held = page.locator('[data-check-in-held]');
     await expect(held).toContainText('Waiting for signal', { timeout: 15_000 });
-    await expect(held).toContainText('it goes by itself');
+    // Since the UX review's P0-5: when it was pressed, and that it sends by itself while NavCom is open.
+    await expect(held).toContainText('sends by itself');
 
     // Some minutes on the platform, then the train comes up into signal.
     await page.waitForTimeout(3_000);

@@ -82,9 +82,10 @@ test.describe('the watch says you are past your window', () => {
 
     const nudged = page.locator('[data-nudged]');
     await expect(nudged).toBeVisible({ timeout: 10_000 });
-    await expect(nudged).toContainText(/the watch nudged/i);
-    // It points at the two things that actually answer it, and neither is an alarm.
-    await expect(nudged).toContainText(/check in if you are still out, or stand down/i);
+    // The check-in slot's own words since the UX review's P0-5: THE WATCH ASKED, in the warn tone.
+    await expect(nudged).toContainText(/the watch asked/i);
+    // It points at what answers it, and it is not an alarm.
+    await expect(nudged).toContainText(/check in now if you are still out/i);
     await expect(nudged).not.toContainText(/are you ok/i);
     await expect(nudged).not.toContainText(/emergency|urgent|alert/i);
   });

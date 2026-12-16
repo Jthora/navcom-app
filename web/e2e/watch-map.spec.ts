@@ -56,7 +56,8 @@ test.describe('the live map', () => {
     await expect(page.locator('[data-radar] [data-blip][data-state="distress"]')).toHaveCount(1);
 
     await page.locator('[data-listed] button', { hasText: 'Raven' }).click();
-    await expect(page.getByText('Distress', { exact: true })).toBeVisible();
+    // The chosen blip's state, on the screen itself: the strip at the foot says Distress too, as a link.
+    await expect(page.getByRole('main').getByText('Distress', { exact: true })).toBeVisible();
     await page.locator('[data-follow]').click();
     await expect(page.locator('[data-follow]')).toHaveAttribute('aria-pressed', 'true');
     const hrefs = await page.locator('[data-directions]').evaluateAll((a) => a.map((x) => (x as HTMLAnchorElement).href));
