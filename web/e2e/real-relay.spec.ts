@@ -218,7 +218,8 @@ test.describe('the watch reaching an overdue operator, over a real relay', () =>
     // Nothing about this was faked: a real socket, a real REQ the client composed, a relay
     // that would have dropped the event had any of the three filter terms been wrong.
     await expect(wren.locator('[data-nudged]')).toBeVisible({ timeout: 20_000 });
-    await expect(wren.locator('[data-nudged]')).toContainText(/the watch nudged/i);
+    // Status's words since e9f3b3a0 ("The watch asked"); this read the earlier "nudged" and failed from then.
+    await expect(wren.locator('[data-nudged]')).toContainText(/the watch asked/i);
 
     await context.close();
   });
