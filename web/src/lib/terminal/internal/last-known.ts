@@ -17,7 +17,7 @@
  * than the signal it came in. A fix older than one check-in interval is stale, and reads so.
  */
 
-import { isValidPosition, open, seal, type Position } from '@navcom/core';
+import { isValidPosition, open, pressedAt, seal, type Position } from '@navcom/core';
 import { loadIdentity } from '../identity';
 import { clearField, get, set } from '../storage';
 /** Named here, as `mission.ts` names it, so the field registry's check can read every call [fields.test.ts]. */
@@ -97,6 +97,12 @@ export function noteHeard(
   const next: LastKnown = was
     ? { ...was, callsign, heardAt: Math.max(was.heardAt, said), viaHandover: false }
     : { member, callsign, checkedInAt: null, fix: null, fixAt: null, stoppedSharingAt: null, heardAt: said };
+  /**
+   * When a check-in was pressed: one held with no signal goes signed when it leaves and says when it was
+   * pressed, read never later than the message [core `pressedAt`] (the field bench, 2026-12). It counts
+   * from then, and so does its fix; heard is when it was said.
+   */
+  const pressed = type === 'routine' ? (pressedAt(payload.checked_in_at, said) ?? said) : said;
 
   if (type === 'on-station' && payload.restated === true) {
     // A sign-on their phone restated by itself, when the watch changed hands or sharing stopped: heard,
@@ -106,11 +112,11 @@ export function noteHeard(
     const at = typeof told === 'number' && Number.isFinite(told) && told > 0 ? Math.min(told, said) : null;
     if (at !== null && (next.checkedInAt === null || at > next.checkedInAt)) next.checkedInAt = at;
   } else if (type === 'routine' || type === 'on-station') {
-    if (next.checkedInAt === null || said >= next.checkedInAt) next.checkedInAt = said;
+    if (next.checkedInAt === null || pressed >= next.checkedInAt) next.checkedInAt = pressed;
   }
   const usable = fix && isValidPosition(fix) ? fix : null;
   if (usable) {
-    const at = Math.min(typeof usable.at === 'number' && Number.isFinite(usable.at) ? usable.at : said, said);
+    const at = Math.min(typeof usable.at === 'number' && Number.isFinite(usable.at) ? usable.at : pressed, pressed);
     if (next.fixAt === null || at >= next.fixAt) {
       next.fix = clean(usable);
       next.fixAt = at;

@@ -336,6 +336,41 @@ describe('the latest check-in, kept', () => {
     });
   });
 
+  /*
+   * A check-in pressed with no signal and sent once there is some, signed when it went and carrying when
+   * it was pressed (the field bench, 2026-12): the panel, and Raise's words from it, count it from the
+   * press, never from when it got out.
+   */
+  describe('a check-in held with no signal, sent once there is some (2026-12)', () => {
+    it('is the last check-in from when it was pressed, and heard when it went', () => {
+      const { mission, a } = onTeam();
+      side.internalHeard('routine', a.pubkey, 'Kite', { checked_in_at: NOW + 3300 }, NOW + 3600, null);
+      expect(lastKnown.lastKnownOf(mission.id)[0]).toMatchObject({ checkedInAt: NOW + 3300, heardAt: NOW + 3600 });
+    });
+
+    it('dates its fix no later than the press', () => {
+      const { mission, a } = onTeam();
+      side.internalHeard('routine', a.pubkey, 'Kite', { checked_in_at: NOW + 3300 }, NOW + 3600, fix);
+      expect(lastKnown.lastKnownOf(mission.id)[0]).toMatchObject({ fix, fixAt: NOW + 3300 });
+    });
+
+    it('never reads the press later than the message, nor moves the last check-in back', () => {
+      const { mission, a } = onTeam();
+      side.internalHeard('routine', a.pubkey, 'Kite', { checked_in_at: NOW + 99_999 }, NOW + 3600, null);
+      expect(lastKnown.lastKnownOf(mission.id)[0]?.checkedInAt).toBe(NOW + 3600);
+      side.internalHeard('routine', a.pubkey, 'Kite', { checked_in_at: NOW + 600 }, NOW + 4000, null);
+      expect(lastKnown.lastKnownOf(mission.id)[0]?.checkedInAt).toBe(NOW + 3600);
+    });
+
+    it('one from a phone on an older build, or with a word that is not a time, reads as before', () => {
+      const { mission, a } = onTeam();
+      side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 3600, null);
+      expect(lastKnown.lastKnownOf(mission.id)[0]?.checkedInAt).toBe(NOW + 3600);
+      side.internalHeard('routine', a.pubkey, 'Kite', { checked_in_at: 'earlier' }, NOW + 4000, null);
+      expect(lastKnown.lastKnownOf(mission.id)[0]?.checkedInAt).toBe(NOW + 4000);
+    });
+  });
+
   it('stops noting anything once the mission is closed', () => {
     const { mission, a } = onTeam();
     m.closeMission(mission.id, NOW + 10);

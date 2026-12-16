@@ -64,6 +64,7 @@ import {
   isOverdue,
   isValidPosition,
   openFromGroup,
+  pressedAt,
   readTag,
   signAnswer,
   sameTeam,
@@ -1466,14 +1467,21 @@ function apply(
   const now = event.created_at;
   /** When it was said, never later than it reached us: a sender's clock ahead of ours moves nothing on. */
   const said = Math.min(event.created_at, Math.floor(Date.now() / 1000));
+  /**
+   * When a check-in was pressed: one held with no signal goes signed when it leaves and says when it was
+   * pressed, never later than it was said [core `pressedAt`] (the field bench, 2026-12). It counts from
+   * then; its arrival is contact. Anything else, and a check-in that says nothing, is dated as it was said.
+   */
+  const pressed = type === 'routine' ? (pressedAt(payload.checked_in_at, said) ?? said) : said;
   /** Where they were, read as untrusted: anybody holding the address can put something here. */
   const fix: Position | null = isValidPosition(payload.position) ? payload.position : null;
   /**
-   * When the phone took that fix: its own time where it gives one, never later than it was said
-   * [core `Position.at`]. A fix kept from an hour ago and sent now is an hour old on the board, not
-   * current; the sealed last check-in reads it the same way [internal/last-known.ts].
+   * When the phone took that fix: its own time where it gives one, never later than it was said, nor
+   * than the check-in it rode on was pressed [core `Position.at`]. A fix kept from an hour ago and sent
+   * now is an hour old on the board, not current; the sealed last check-in reads it the same way
+   * [internal/last-known.ts].
    */
-  const fixAt = fix && typeof fix.at === 'number' && Number.isFinite(fix.at) ? Math.min(fix.at, said) : said;
+  const fixAt = fix && typeof fix.at === 'number' && Number.isFinite(fix.at) ? Math.min(fix.at, pressed) : pressed;
   const area = typeof payload.area === 'string' && payload.area.trim() ? payload.area.trim().slice(0, AREA_MAX) : null;
 
 
@@ -1575,11 +1583,13 @@ function apply(
 
   // Kept for the sign-on that puts them here, which may be on its way behind it [unplaced].
   if (type === 'routine' && !entries.some((e) => e.operator === from) && (from in unplaced || Object.keys(unplaced).length < 500)) {
-    unplaced = { ...unplaced, [from]: Math.max(unplaced[from] ?? 0, said) };
+    unplaced = { ...unplaced, [from]: Math.max(unplaced[from] ?? 0, pressed) };
   }
   entries = entries.map((e) => {
     if (e.operator !== from) return e;
-    const heard = type === 'routine' ? checkedIn(e, said) : { ...e, last_contact: now };
+    // A check-in counts from its press, and is heard from when it was said.
+    const heard =
+      type === 'routine' ? { ...checkedIn(e, pressed), last_contact: Math.max(e.last_contact, said) } : { ...e, last_contact: now };
     // The newest fix they sent replaces the last; an older one arriving late does not.
     const moved = fix && (heard.position_at === null || fixAt >= heard.position_at) ? { position: fix, position_at: fixAt } : {};
     return { ...heard, ...moved, status: type === 'distress' ? ('distress' as const) : e.status };

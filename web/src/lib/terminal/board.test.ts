@@ -1625,6 +1625,103 @@ describe('a sign-on the phone restated by itself (2026-12)', () => {
   });
 });
 
+/*
+ * A check-in pressed with no signal, sent once there is some (the field bench, 2026-12). Stamped when it
+ * was pressed, a relay running strfry's defaults refused it once it was over a minute old, so it never
+ * arrived. The phone now signs it when it goes and says when it was pressed (`checked_in_at`), and the
+ * board counts it from then: never later than it was pressed, never later than the message.
+ */
+describe('a check-in held with no signal, sent once there is some (2026-12)', () => {
+  const NOW = () => Math.floor(Date.now() / 1000);
+  const kite = newSecretKey();
+  const kitePub = publicKeyOf(kite);
+  const HOUR = 3600;
+  const GRACE = 1800;
+
+  const signOn = (at: number) =>
+    finalizeEvent(
+      buildSignal(kite, to, 'on-station', {
+        callsign: 'Kite', area: 'Gull Point', expected_duration: 4 * HOUR,
+        routine_interval: HOUR, share_position: false, position: null
+      }, at),
+      kite
+    );
+  const checkIn = (at: number, payload: Record<string, unknown> = {}) =>
+    finalizeEvent(buildSignal(kite, to, 'routine', payload as never, at), kite);
+  const kiteAt = (now: number) => board.entriesAt(now).find((e) => e.operator === kitePub)!;
+
+  it('counts from when it was pressed, though it was signed when it went', () => {
+    const now = NOW() - 1;
+    const pressed = now - 300;
+    deliver(signOn(now - 50 * 60));
+    deliver(checkIn(now, { checked_in_at: pressed }));
+    const e = kiteAt(now);
+    expect(e.routine_due).toBe(pressed + HOUR);
+    // Heard from when it went: the phone reached the watch then. The check-in is the press.
+    expect(e.last_contact).toBe(now);
+  });
+
+  it('keeps somebody still past their time past it when the press itself was late', () => {
+    const now = NOW() - 1;
+    // Signed on three hours ago, pressed with no signal 100 minutes ago and sent now: due again 40
+    // minutes ago, past the 30 minutes' grace. Read when it went, the board would say they had just
+    // checked in.
+    deliver(signOn(now - 3 * HOUR));
+    deliver(checkIn(now, { checked_in_at: now - 100 * 60 }));
+    expect(kiteAt(now).routine_due).toBe(now - 100 * 60 + HOUR);
+    expect(kiteAt(now).status).toBe('overdue');
+  });
+
+  it('dates the fix it carries no later than the press', () => {
+    const now = NOW() - 1;
+    const pressed = now - 300;
+    deliver(signOn(now - 50 * 60));
+    deliver(checkIn(now, { checked_in_at: pressed, position: { lat: -40.5, lon: -130.5, precision_m: 500 } }));
+    expect(kiteAt(now).position_at).toBe(pressed);
+  });
+
+  it('counts from the press when it is heard before the restate that puts them on this board', () => {
+    const now = NOW() - 1;
+    const pressed = now - 300;
+    deliver(checkIn(now - 5, { checked_in_at: pressed }));
+    deliver(
+      finalizeEvent(
+        buildSignal(kite, to, 'on-station', {
+          callsign: 'Kite', area: 'Gull Point', expected_duration: 3 * HOUR, routine_interval: HOUR,
+          share_position: false, position: null, restated: true, checked_in_at: now - 95 * 60
+        }, now),
+        kite
+      )
+    );
+    expect(kiteAt(now).routine_due).toBe(pressed + HOUR);
+  });
+
+  it('never reads the press later than the message that carried it', () => {
+    const now = NOW() - 1;
+    deliver(signOn(now - 50 * 60));
+    deliver(checkIn(now, { checked_in_at: now + 10 * HOUR }));
+    expect(kiteAt(now).routine_due).toBe(now + HOUR);
+  });
+
+  it('never moves the next check-in earlier for an older press arriving after a newer one', () => {
+    const now = NOW() - 1;
+    deliver(signOn(now - 50 * 60));
+    deliver(checkIn(now - 60));
+    deliver(checkIn(now, { checked_in_at: now - 600 }));
+    expect(kiteAt(now).routine_due).toBe(now - 60 + HOUR);
+  });
+
+  it('a check-in from a phone on an older build, or with a word that is not a time, reads as it always did', () => {
+    const now = NOW() - 1;
+    deliver(signOn(now - 50 * 60));
+    deliver(checkIn(now - 300));
+    expect(kiteAt(now).routine_due).toBe(now - 300 + HOUR);
+    deliver(checkIn(now, { checked_in_at: 'earlier' }));
+    expect(kiteAt(now).routine_due).toBe(now + HOUR);
+    expect(kiteAt(now + GRACE).status).toBe('active');
+  });
+});
+
 describe('passing an Assist on to the others out', () => {
   const NOW = () => Math.floor(Date.now() / 1000);
   const out = (callsign: string) => {
