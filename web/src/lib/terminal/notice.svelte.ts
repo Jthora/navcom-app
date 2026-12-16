@@ -24,12 +24,13 @@ export const notice = {
   /**
    * Newest wins: one older than what is held is dropped, and so is one dated as what this phone
    * already put down, which the watch tells again to anybody it hears from afterwards. One with no
-   * words is the watch clearing it.
+   * words is the watch clearing it, and clears anything older, whether or not it came first.
    */
   heard(said: string | null, holder: string, when: number): void {
     if (at !== null && (when < at || (when === at && text === null))) return;
     if (!said) {
-      if (at === null) return;
+      // Kept even with nothing held: a page that opens is handed what the relays kept in any order, and
+      // a clearing heard first must still clear the older notice that follows it (the field bench, 2026-12).
       text = null;
       by = null;
       at = when;
