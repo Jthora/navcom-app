@@ -456,7 +456,7 @@
     can [`screen-on.svelte.ts`], and the sentence says so only there.
   -->
   <p class="cost" data-keeps-sending>
-    Keeps sending until a person answers, while this screen is open.{#if screenKept} It stays lit by itself.{/if}
+    Keeps sending until a person answers, while this screen is open.{#if screenKept}{' '}It stays lit by itself.{/if}
   </p>
 {/if}
 

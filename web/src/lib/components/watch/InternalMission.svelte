@@ -331,7 +331,7 @@
           <button onclick={() => admit(e)} data-im-let-in>Let {e.callsign} in</button>
           <button onclick={() => notThem(e)} data-im-not-them>Not them</button>
         {:else}
-          <p><strong>{e.callsign}</strong>{#if e.admittedBy} · let in by {e.admittedBy}{/if}</p>
+          <p><strong>{e.callsign}</strong>{#if e.admittedBy}{' '}· let in by {e.admittedBy}{/if}</p>
         {/if}
         {#if !r || r.viaHandover}
           <p data-im-not-heard><strong>Not heard on this laptop</strong> · {r?.checkedInAt != null ? `last check-in ${timeOf(r.checkedInAt)}, from the handover` : 'ask the last holder'}</p>
@@ -344,7 +344,7 @@
           {#if !r?.fix || r.fixAt === null}
             Last position: unknown.
           {:else}
-            Last position: {ago(nowS - r.fixAt)} old, {r.fix.precision_m > 0 ? `within about ${Math.round(r.fix.precision_m)} m` : 'exact'}{#if fs === 'stale'}<strong> · stale, call first</strong>{/if}
+            Last position: {ago(nowS - r.fixAt)} old, {r.fix.precision_m > 0 ? `within about ${Math.round(r.fix.precision_m)} m` : 'exact'}{#if fs === 'stale'}{' '}<strong>· stale, call first</strong>{/if}
           {/if}
           {#if r?.stoppedSharingAt != null}· stopped sharing at {timeOf(r.stoppedSharingAt)}{/if}
         </p>
@@ -379,7 +379,7 @@
       <ul class="plain" data-im-spots>
         {#each spots as sp (sp.from + sp.spot.seen_at)}
           <li>
-            <strong>{sp.spot.tags.join(', ')}</strong>{#if sp.spot.text} · {sp.spot.text}{/if}
+            <strong>{sp.spot.tags.join(', ')}</strong>{#if sp.spot.text}{' '}· {sp.spot.text}{/if}
             · from {sp.callsign}, seen {ago(nowS - sp.spot.seen_at)} ago
             {#if sp.spot.position}· near {sp.spot.position.lat.toFixed(3)}, {sp.spot.position.lon.toFixed(3)} (about {Math.round(sp.spot.position.precision_m)} m){/if}
           </li>

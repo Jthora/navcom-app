@@ -900,7 +900,7 @@
     {#if identity && (pq.uncovered().length > 0 || (offline.shellGaps && offline.shellGaps.length > 0) || damaged)}
       <Why summary="About this device" open>
         {#if pq.uncovered().length > 0}
-          <p class="cover">Not yet post-quantum: {uncoveredNames} need to open the app once.</p>
+          <p class="cover">Not yet post-quantum: {uncoveredNames} {pq.uncovered().length === 1 ? 'needs' : 'need'} to open the app once.</p>
         {/if}
         {#if offline.shellGaps && offline.shellGaps.length > 0}
           <p>Parts of the app didn't save for offline. Reopen on a good signal.</p>

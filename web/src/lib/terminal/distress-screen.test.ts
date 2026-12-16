@@ -8,6 +8,8 @@
  * The hold itself, that a tap fires nothing and the full time does, is `hold.test.ts`: the stop
  * here is `Action` with `hold`, which is that timer.
  */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { parse, type HTMLElement } from 'node-html-parser';
 import { render } from 'svelte/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -111,6 +113,19 @@ describe('before anything is sent', () => {
     const order = page.querySelectorAll('button.raise, [data-keeps-sending]');
     expect(order.map((e) => e.tagName.toLowerCase())).toEqual(['button', 'p']);
     expect(page.text).not.toMatch(/Keep this screen open/);
+  });
+
+  /*
+   * Where the browser keeps the screen lit, a second sentence follows the first, and Svelte drops a
+   * space at the start of a block: it read *"while this screen is open.It stays lit by itself."*
+   * (tutorial capture, 2026-12-15). Read from the compiled page, since the prerender never shows it.
+   */
+  it('keeps the space before *it stays lit by itself*, where it says so', async () => {
+    const { compile } = await import('svelte/compiler');
+    const source = readFileSync(fileURLToPath(new URL('../../routes/terminal/distress/+page.svelte', import.meta.url)), 'utf8');
+    const { js } = compile(source, { generate: 'server', filename: '+page.svelte' });
+    expect(js.code).toContain('It stays lit by itself.');
+    expect(js.code).toMatch(/[`'"] It stays lit by itself\./);
   });
 });
 
