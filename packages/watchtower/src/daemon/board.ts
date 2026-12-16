@@ -97,8 +97,19 @@ export function restatedDue(
  * benefit, since console visibility of position was never a
  * requirement.
  */
+/** How many check-ins from operators not on the board are kept at once. */
+const UNPLACED_MAX = 500;
+
 export class Board {
   private entries = new Map<string, BoardEntry>();
+  /**
+   * A check-in from somebody not on this board yet, kept, the newest only, until the sign-on that puts
+   * them here counts it (the field bench, 2026-12). A restate and a tap travel separately: the restate
+   * held by a slow relay, the tap after it heard first, was acked, dropped for want of an entry, and the
+   * late restate's older check-in marked somebody overdue minutes after they had checked in. Memory
+   * only, like the board; never more than {@link UNPLACED_MAX}.
+   */
+  private unplaced = new Map<string, number>();
 
   private log(line: string): void {
     console.log(`[board] ${line}`);
@@ -143,6 +154,12 @@ export class Board {
       status: "active",
       signalId: params.signalId,
     };
+    // A check-in heard before this sign-on counts: it was a person's tap [invariant 3].
+    const early = this.unplaced.get(params.operator);
+    this.unplaced.delete(params.operator);
+    if (early !== undefined && interval !== null && entry.routineDue !== null) {
+      entry.routineDue = Math.max(entry.routineDue, early + interval);
+    }
     // Distress stays until a person ends it. An overdue stays through a restate that knows no newer
     // check-in than this board does: nothing was answered, and the sweep marks only a crossing, so
     // resetting it would lose the mark and log the same overdue again as new.
@@ -171,7 +188,13 @@ export class Board {
    */
   routine(operator: string, now: number, overdueGraceSeconds: number): BoardEntry | null {
     const entry = this.entries.get(operator);
-    if (!entry) return null;
+    if (!entry) {
+      // Kept for the sign-on that puts them here, which may be on its way behind it [unplaced].
+      if (this.unplaced.has(operator) || this.unplaced.size < UNPLACED_MAX) {
+        this.unplaced.set(operator, Math.max(this.unplaced.get(operator) ?? 0, now));
+      }
+      return null;
+    }
     entry.lastContact = now;
     entry.routineDue =
       entry.routineIntervalSeconds !== null ? now + entry.routineIntervalSeconds : null;
@@ -245,6 +268,7 @@ export class Board {
    * would see nothing wrong.
    */
   standDown(operator: string): boolean {
+    this.unplaced.delete(operator);
     const entry = this.entries.get(operator);
     if (!entry) return false;
     if (entry.status === "distress") {

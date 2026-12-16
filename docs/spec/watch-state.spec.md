@@ -171,6 +171,10 @@ never earlier than it already is. Refreshing `last_contact` alone marked an oper
 interval and a grace after signing on however often they checked in (found 2026-11-02 on the board
 a phone holds; the daemon already did this). A check-in MUST NOT move `expected_until`. A sign-on the
 phone restated by itself is not a check-in, and sets `routine_due` only as §Handover says.
+A check-in from somebody not yet on the board is kept, the newest only, and the sign-on that then puts
+them on it MUST count it: a restate and a tap travel separately, and a board that has just taken over
+can hear the tap first (the field bench, 2026-12, where a box acked one, dropped it, and marked its
+sender overdue two minutes after they had checked in).
 
 Any signal carrying a valid `position` replaces the entry's, and `position_at` is when it was
 sent, never later than it arrived. A watch shows a position with its age, beside the board and

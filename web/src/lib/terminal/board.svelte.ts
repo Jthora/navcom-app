@@ -262,6 +262,14 @@ let advertised = $state<Advertised | null>(null);
  * normal on relays"* — and the board, which is the watch's picture of who is out, did not.
  */
 let stateAt: Record<string, number> = {};
+/**
+ * A check-in from somebody not on this board yet, by when it was said, the newest only, kept until the
+ * sign-on that puts them here counts it (the field bench, 2026-12). A restate and a tap travel
+ * separately, and a reloaded board can hear the tap first: it was dropped for want of an entry, and the
+ * late restate's older check-in showed somebody who had just checked in as past their time. This page
+ * only; never more than 500.
+ */
+let unplaced: Record<string, number> = {};
 let onStation = $state(false);
 let since = $state(0);
 let closer: LiveSubscription | null = null;
@@ -1014,6 +1022,7 @@ export const board = {
     entries = [];
     waiting = [];
     stateAt = {};
+    unplaced = {};
     advertised = null;
     advertisedAt = 0;
     advertisedId = '';
@@ -1517,7 +1526,14 @@ function apply(
       // A restate never moves the time they gave later than this board already has it.
       expected_until: was ? Math.min(was.expected_until, now + duration) : now + duration,
       routine_interval: interval,
-      routine_due: interval === null ? null : restated ? restatedDue(payload.checked_in_at, interval, said, was) : now + interval,
+      routine_due:
+        interval === null
+          ? null
+          : Math.max(
+              restated ? restatedDue(payload.checked_in_at, interval, said, was) : now + interval,
+              // A check-in heard before this sign-on counts: it was a person's tap [invariant 3].
+              unplaced[from] !== undefined ? unplaced[from]! + interval : -Infinity
+            ),
       last_contact: was ? Math.max(was.last_contact, now) : now,
       position: fix,
       position_at: fix ? fixAt : null,
@@ -1525,6 +1541,10 @@ function apply(
       status: was?.status === 'distress' ? 'distress' : 'active'
     };
     entries = [...entries.filter((e) => e.operator !== from), entry];
+    if (from in unplaced) {
+      const { [from]: _counted, ...rest } = unplaced;
+      unplaced = rest;
+    }
     noteTrail(from, fix, fixAt);
     signedOnAs[from] = event.id;
     // What they asked before this board heard them sign on takes the name they signed on with.
@@ -1533,6 +1553,10 @@ function apply(
   }
 
   if (type === 'stood-down') {
+    if (from in unplaced) {
+      const { [from]: _gone, ...rest } = unplaced;
+      unplaced = rest;
+    }
     entries = entries.filter((e) => e.operator !== from);
     waiting = waiting.filter((w) => w.operator !== from);
     dropTrail(from);
@@ -1549,6 +1573,10 @@ function apply(
     return;
   }
 
+  // Kept for the sign-on that puts them here, which may be on its way behind it [unplaced].
+  if (type === 'routine' && !entries.some((e) => e.operator === from) && (from in unplaced || Object.keys(unplaced).length < 500)) {
+    unplaced = { ...unplaced, [from]: Math.max(unplaced[from] ?? 0, said) };
+  }
   entries = entries.map((e) => {
     if (e.operator !== from) return e;
     const heard = type === 'routine' ? checkedIn(e, said) : { ...e, last_contact: now };

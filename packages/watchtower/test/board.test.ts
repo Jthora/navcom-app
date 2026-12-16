@@ -486,6 +486,32 @@ describe("Board", () => {
       expect(board.get(OP_A)?.routineDue).toBe(T + HOUR);
     });
 
+    it("counts a check-in heard before the restate that puts them on the board (the field bench, 2026-12)", () => {
+      // The soak: a restate held by a slow relay, the tap after it OK'd at once and heard first. The box
+      // acked the tap, had no entry for it, and dropped it; the late restate carried the check-in before,
+      // so it marked her overdue two minutes after she had checked in.
+      const board = new Board();
+      const tapped = T + 50 * 60;
+      expect(board.routine(OP_A, tapped, GRACE)).toBeNull();
+      board.onStation(signOn(tapped + 65, { restated: true, checkedInAt: T }));
+      expect(board.get(OP_A)?.routineDue).toBe(tapped + HOUR);
+      const onOverdue = vi.fn();
+      board.sweep(T + HOUR + GRACE + 60, GRACE, 14400, onOverdue);
+      expect(onOverdue).not.toHaveBeenCalled();
+      expect(board.get(OP_A)?.status).toBe("active");
+    });
+
+    it("keeps such a check-in only until that sign-on, and only the newest", () => {
+      const board = new Board();
+      board.routine(OP_A, T + 10, GRACE);
+      board.routine(OP_A, T + 5, GRACE);
+      board.onStation(signOn(T + 20, { restated: true, checkedInAt: T - HOUR }));
+      expect(board.get(OP_A)?.routineDue).toBe(T + 10 + HOUR);
+      board.standDown(OP_A);
+      board.onStation(signOn(T + 30, { restated: true, checkedInAt: T - HOUR }));
+      expect(board.get(OP_A)?.routineDue).toBe(T);
+    });
+
     it("a sign-on with neither, pressed or from an older build, reads as it always did", () => {
       const board = new Board();
       board.onStation(signOn(T));

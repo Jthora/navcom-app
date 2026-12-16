@@ -1545,6 +1545,19 @@ describe('a sign-on the phone restated by itself (2026-12)', () => {
     expect(e.signed_on).toBe(tapped);
   });
 
+  it('counts a check-in heard before the restate that puts them on this board (the field bench, 2026-12)', () => {
+    // A restate held by a slow relay, the tap after it heard first: the board had no entry for the tap and
+    // dropped it, and the late restate carried the check-in before, so somebody who had just checked in
+    // read as past their time.
+    const now = NOW() - 1;
+    const tapped = now - 70;
+    deliver(finalizeEvent(buildSignal(wren, to, 'routine', {} as never, tapped), wren));
+    deliver(signOn(now, { restated: true, checked_in_at: now - 95 * 60 }));
+    const e = wrenAt(now);
+    expect(e.routine_due).toBe(tapped + HOUR);
+    expect(e.status).toBe('active');
+  });
+
   it('never reads as a fresh check-in without the phone’s record of the last one: one is due now', () => {
     const now = NOW() - 1;
     deliver(signOn(now, { restated: true }));
