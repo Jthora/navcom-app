@@ -284,6 +284,14 @@
   .terminal:has(.distress-foot:not([hidden])) .watch-notice {
     inset-block-end: calc(var(--distress-foot) + 0.5rem);
   }
+  /*
+   * And whatever is scrolled to stops above it: a control brought into view by a keyboard's focus, a
+   * find in the page or a link to an anchor is never left under the strip. On the page's own scroller,
+   * which cannot read `--distress-foot`, so the strip's height is written again here.
+   */
+  :global(html:has(.terminal .distress-foot:not([hidden]))) {
+    scroll-padding-block-end: calc(4.1rem + 0.5rem);
+  }
 
   .terminal {
     /*

@@ -321,7 +321,8 @@ test('a proof written by somebody else is refuted, and never sounds the alarm', 
   await expect(page.getByText('Someone else')).toBeVisible();
   // `panel.md` rule 7: the alarm channel belongs to Distress and to a watch state that is lying
   // about itself. A handle that does not prove out is worth knowing and is not an emergency.
-  await expect(page.locator('[data-tone="alarm"]')).toHaveCount(0);
+  // Inside the screen: the Distress strip at the foot of every terminal screen is the alarm's own.
+  await expect(page.locator('main [data-tone="alarm"]')).toHaveCount(0);
 });
 
 test('a check that could not reach the platform says unknown, never no', async ({ page }) => {
