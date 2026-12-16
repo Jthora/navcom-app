@@ -20,6 +20,7 @@
     "cli": "tsx src/client/index.ts",
     "core": "npm --prefix ../core run build",
     "daemon": "tsx src/daemon/index.ts",
+    "soak": "tsx soak/box-night.ts",
     "escalation": "tsx src/escalation/index.ts",
     "lint": "eslint src test",
     "prebuild": "npm run core",
