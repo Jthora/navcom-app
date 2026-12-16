@@ -777,11 +777,17 @@ What they found:
   opens is handed what the relays kept, and a clearing heard before the older notice was dropped for
   having nothing to clear, so the notice behind it showed. A clearing now clears anything older, whichever
   comes first. Found only because the misbehaving relay shuffles what it hands over.
-- **A check-in pressed with no signal never arrives on damus or nos.lol once it is over a minute old.**
-  The phone sends it stamped with when it was pressed, and both relays run strfry's defaults, which
+- **A check-in pressed with no signal never arrived on damus or nos.lol once it was over a minute old.**
+  The phone sent it stamped with when it was pressed, and both relays run strfry's defaults, which
   refuse an ephemeral event stamped more than 60 s before their clock (`invalid: ephemeral event
-  expired`; probed by hand, both). Open: the fix needs the press time in the payload, sent now, which is
-  a wire word. `e2e/journey-held-check-in.spec.ts` holds it, marked as failing, beside a control.
+  expired`; probed by hand, both). Fixed the same day: a held check-in is signed when it goes and carries
+  the press inside, sealed (`checked_in_at`, the word a restated sign-on already had), and the board,
+  the private panel and the box count it from the press, never later than the message, and read its
+  arrival as contact [signals.spec.md, `routine`]. Nothing else a phone keeps and sends later was
+  stamped in the past: spot reports go signed when sent with `seen_at` inside, and every Distress
+  attempt is signed as it goes. `e2e/journey-held-check-in.spec.ts` walks it beside a control relay that
+  takes any stamp, over strfry's rules, and held five minutes over the misbehaving relay's strfry mode,
+  where the board must count the next check-in from the press.
 - **The box does not hear a phone whose clock is a few seconds slow, just after it starts.** It
   subscribes from the moment it started, relays apply that to live events, and phones restate within
   two seconds of a restart. Open, because widening it makes a restarted box act again on the last

@@ -224,10 +224,11 @@ test('a private team over the public relays: the join link and the door, a check
 
 test('a check-in pressed with no signal and sent over a minute later reaches the watch', async ({ browser }) => {
   /*
-   * The phone keeps a check-in pressed where nothing took it and sends it once something does, stamped
-   * with when it was pressed [session.svelte.ts, `holdCheckIn`]. A check-in is an ephemeral event, and
-   * strfry refuses one stamped more than 60 s before its own clock ("ephemeral event expired"): both
-   * relays here do (probed by hand, 16 Dec 2026). This walks it as a phone in a tunnel does.
+   * The phone keeps a check-in pressed where nothing took it and sends it once something does, signed
+   * when it goes, with when it was pressed sealed inside [session.svelte.ts, `sendHeldCheckIn`]. A
+   * check-in is an ephemeral event, and strfry refuses one stamped more than 60 s before its own clock
+   * ("ephemeral event expired"): both relays here do (probed by hand, 16 Dec 2026), and a held check-in
+   * stamped when it was pressed never arrived on either. This walks it as a phone in a tunnel does.
    */
   test.setTimeout(420_000);
   const a = await phone(browser);
