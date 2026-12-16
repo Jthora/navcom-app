@@ -126,7 +126,7 @@
     error = null;
     try {
       const { url, until } = addMember(mission.id, forWhom, { relays, holders });
-      made = { url, until, qr: encodeQR(url, 'svg', { ecc: 'medium', border: 2 }) };
+      made = { url, until, qr: encodeQR(url, 'svg', { ecc: 'medium', border: 4 }) };
       forWhom = '';
       refresh();
     } catch (e) {
@@ -205,7 +205,7 @@
     const by = holderName || 'a holder';
     const now = Math.floor(Date.now() / 1000);
     const handOff = raiseHandOff(mission, r, me.secretKey, by, now);
-    raised = { for: e.pubkey, text: raiseText(mission, r, by, now), handOff, qr: handOff ? encodeQR(handOff, 'svg', { ecc: 'low', border: 2 }) : '' };
+    raised = { for: e.pubkey, text: raiseText(mission, r, by, now), handOff, qr: handOff ? encodeQR(handOff, 'svg', { ecc: 'low', border: 4 }) : '' };
     night.note(`Raised ${e.callsign}`);
   }
 
@@ -364,7 +364,7 @@
             <button onclick={() => raised && copy('raise', raised.text)}>{copied === 'raise' ? 'Copied' : 'Copy it'}</button>
             {#if raised.handOff}
               <p>For {mission.liaison?.name ?? 'the liaison'} only, to give to the police: show them this code, or send it.</p>
-              <div class="qr">{@html raised.qr}</div>
+              <div class="qr long" data-im-handoff-qr>{@html raised.qr}</div>
               <button onclick={() => raised?.handOff && copy('handoff', raised.handOff)}>{copied === 'handoff' ? 'Copied' : 'Copy the hand-off'}</button>
             {:else}
               <p class="note">No liaison key was given when this team started, so there is no sealed hand-off. Give the words above to the liaison yourself.</p>
@@ -482,5 +482,27 @@
   }
   textarea {
     width: 100%;
+  }
+  /*
+   * White ground whatever the screen, and four modules of it around the code (the `border` it is drawn
+   * with): a scanner needs the contrast and the quiet zone the format assumes. The code draws black
+   * squares on nothing, so on the night screen they sat on near-black and nothing could read them
+   * (tutorial capture, 2026-12-15). As the watch screen's own codes are drawn.
+   */
+  .qr {
+    background: #fff;
+    padding: 0.4rem;
+    width: fit-content;
+    max-width: 100%;
+    line-height: 0;
+  }
+  .qr :global(svg) {
+    width: min(62vw, 15rem);
+    height: auto;
+    display: block;
+  }
+  /* A hand-off is a long code, so drawn as large as the backup code is, or its squares are too small to read. */
+  .qr.long :global(svg) {
+    width: min(86vw, 26rem);
   }
 </style>
