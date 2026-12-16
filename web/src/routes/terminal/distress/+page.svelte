@@ -666,8 +666,14 @@
 
   .person { border: 2px solid var(--t-station); background: var(--t-raised); padding: 1rem 1.1rem; }
   .person h2 { color: var(--t-station); }
-  .reach { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .6rem; }
-  .reach :global(.action) { width: 100%; }
+  /*
+   * Text and Call side by side while both fit, one above the other when they do not. Two fixed columns
+   * could not shrink below their longest word and padding, so at large text a person saved under a long
+   * name pushed the whole screen sideways (388 px on a 360 px phone), and the brightness toggle, fixed
+   * to that wider page, past the edge with it. A name with no space to break at still wraps.
+   */
+  .reach { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .5rem; margin-bottom: .6rem; }
+  .reach :global(.action) { width: 100%; overflow-wrap: anywhere; }
   .urgent { border-color: var(--t-station); color: var(--t-station); }
 
   .nobody { border: 2px solid var(--t-dark); background: var(--t-sunk); padding: 1rem 1.1rem; }
