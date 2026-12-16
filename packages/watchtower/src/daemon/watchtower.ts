@@ -28,6 +28,7 @@ import type {
 import { pressedAt, sanitizeForLog, validateOnStationPayload, ValidationError } from "../shared/validate.js";
 import { isAuthorizedOperator } from "./authorization.js";
 import { Board, type BoardEntry } from "./board.js";
+import { Handled } from "./handled.js";
 import { AccountabilityLog } from "../shared/accountability.js";
 import type { DaemonConfig } from "./config.js";
 import { answerQuery } from "./query.js";
@@ -130,6 +131,8 @@ export class WatchtowerDaemon {
   private readonly pubkey: string;
   private readonly agentName: string;
   private readonly since: number;
+  /** The signals acted on, kept across a restart so one a relay hands over again is acted on once [handled.ts]. */
+  private readonly handled: Handled;
   private heartbeatHandle: ReturnType<typeof setInterval> | undefined;
   private sweepHandle: ReturnType<typeof setInterval> | undefined;
   private listener: RelayListener | undefined;
@@ -166,6 +169,7 @@ export class WatchtowerDaemon {
     this.agentName = opts.agentName ?? "watchtower";
     this.accountability = opts.log;
     this.since = now();
+    this.handled = new Handled(opts.config.log.handledPath ?? null, 2 * opts.config.watch.maxEventAgeSeconds + 60, this.since);
     if (opts.pool) {
       this.pool = opts.pool;
       return;
@@ -928,6 +932,13 @@ export class WatchtowerDaemon {
       );
       return;
     }
+    // Acted on already, by this run or the one before a restart: a relay hands a new subscription what it
+    // kept, and a fast phone's old sign-on is stamped after this box started [handled.ts].
+    if (this.handled.has(event.id)) {
+      console.log(`[signal] dropped: ${event.id.slice(0, 8)} was acted on already (kept across a restart)`);
+      return;
+    }
+    this.handled.add(event.id, now());
     const task =
       event.kind === KIND_DISTRESS
         ? this.handleDistressEvent(event, url)
@@ -954,7 +965,14 @@ export class WatchtowerDaemon {
       pool: this.pool,
       urls: this.relayUrls,
       filter: { kinds: [KIND_SIGNAL, KIND_DISTRESS], "#p": [this.pubkey] },
-      since: this.since,
+      /*
+       * From its window before it started, not from the moment it started (the field bench, 2026-12). A
+       * relay applies `since` to live events too, and a phone restates within two seconds of seeing a new
+       * holding: one whose clock was a few seconds behind restated into the filter, was never heard, and
+       * did not restate again. What a relay hands over again from those minutes is acted on once, across a
+       * restart too [handled.ts]; the age window below still refuses anything older.
+       */
+      since: this.since - window,
       label: "relay",
       missing: "signals sent only there are not heard, and the watch state is not published there",
       seenRetentionSeconds: 2 * window + 60,

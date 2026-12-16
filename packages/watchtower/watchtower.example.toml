@@ -41,7 +41,10 @@ query_timeout_seconds = 8
 #
 # At least 300, refused below that at startup: a phone reads this watch as up until its state
 # is 300s old by the phone's own clock, so a narrower window ignores phones that believe they
-# are heard -- and their sign-on, Query and Distress all get silence.
+# are heard -- and their sign-on, Query and Distress all get silence. A daemon that has just
+# started listens from this far before it started, so a phone a little slow is heard straight
+# after a restart; what it already acted on before the restart it does not act on again
+# (handled_path, under [log]).
 max_event_age_seconds = 300
 
 [authorization]
@@ -85,6 +88,12 @@ retention_days = 90
 # running, set it once the executor has written the file (ls -l it), or the watch reads Dark until it
 # does.
 hearing_state_path = "/var/lib/navcom/hearing.json"
+
+# The ids of the signals this daemon has acted on, with when, for twice max_event_age_seconds and a
+# minute: so a restarted daemon does not act again on a signal a relay hands it again. Ids and
+# times only, never a key, a name or a place; rewritten as it goes. Unwritable, the daemon says so
+# once and keeps them in memory. This is the default:
+# handled_path = "/var/lib/navcom/handled-signals"
 
 # ---------------------------------------------------------------------------
 # The escalation executor reads its own config file, not this one.

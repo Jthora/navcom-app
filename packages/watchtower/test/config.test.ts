@@ -95,6 +95,30 @@ hard_expiry             = 14400
     });
   });
 
+  describe("[log] handled_path: the signals acted on, kept across a restart", () => {
+    const base = `[identity]\nprivkey_path = "./k"\n\n[relays]\nurls = ["wss://relay.example"]\n\n[log]\n`;
+
+    it("sits beside the log by default, and where it is set when set", () => {
+      dir = mkdtempSync(join(tmpdir(), "watchtower-cfg-"));
+      const path = join(dir, "watchtower.toml");
+      writeFileSync(path, base);
+      expect(loadDaemonConfig(path).log.handledPath).toBe("/var/lib/navcom/handled-signals");
+      writeFileSync(path, base + `handled_path = "/srv/box/handled"\n`);
+      expect(loadDaemonConfig(path).log.handledPath).toBe("/srv/box/handled");
+    });
+
+    it("refuses an empty one, a number, or another file this box keeps", () => {
+      dir = mkdtempSync(join(tmpdir(), "watchtower-cfg-"));
+      const path = join(dir, "watchtower.toml");
+      writeFileSync(path, base + `handled_path = ""\n`);
+      expect(() => loadDaemonConfig(path)).toThrow(/\[log\] handled_path must be a non-empty string/);
+      writeFileSync(path, base + `handled_path = 7\n`);
+      expect(() => loadDaemonConfig(path)).toThrow(/\[log\] handled_path must be a non-empty string/);
+      writeFileSync(path, base + `handled_path = "/var/lib/navcom/accountability.jsonl"\n`);
+      expect(() => loadDaemonConfig(path)).toThrow(/handled_path is the same file as \[log\] path/);
+    });
+  });
+
   describe("numeric [watch] field validation (found in review)", () => {
     // A TOML quoting typo (`overdue_grace = "1800"`) used to satisfy
     // `?? default` (a non-undefined value) and flow through as a STRING

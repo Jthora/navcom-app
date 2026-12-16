@@ -99,6 +99,12 @@ export interface DaemonConfig {
      * before, and says at every start what that costs.
      */
     hearingStatePath?: string;
+    /**
+     * Where this daemon keeps the ids of the signals it has acted on, for twice its event window and a
+     * minute, so a restarted box does not act again on one a relay hands it again [handled.ts]. Ids and
+     * times only. Absent (a config built in code, as the tests build it): kept in memory only.
+     */
+    handledPath?: string;
   };
 }
 
@@ -126,6 +132,7 @@ const DEFAULTS = {
   logRetentionDays: 90,
   logPath: "/var/lib/navcom/accountability.jsonl",
   drillStatePath: "/var/lib/navcom/drill.json",
+  handledPath: "/var/lib/navcom/handled-signals",
 };
 
 interface RawToml {
@@ -150,6 +157,7 @@ interface RawToml {
     drill_state_path?: string;
     escalation_log_path?: string;
     hearing_state_path?: unknown;
+    handled_path?: unknown;
   };
 }
 
@@ -267,6 +275,16 @@ export function loadDaemonConfig(path: string): DaemonConfig {
   const hearingStatePath = optionalPath(raw.log?.hearing_state_path, "log", "hearing_state_path", path);
   const drillStatePath = raw.log?.drill_state_path ?? DEFAULTS.drillStatePath;
   const logPath = raw.log?.path ?? DEFAULTS.logPath;
+  const handledPath = optionalPath(raw.log?.handled_path, "log", "handled_path", path) ?? DEFAULTS.handledPath;
+  /*
+   * Rewritten as it goes: pointed at the log, the drill file or the executor's hearing file, it would
+   * write over one of them.
+   */
+  for (const [name, other] of [["[log] path", logPath], ["[log] drill_state_path", drillStatePath], ["[log] hearing_state_path", hearingStatePath]] as const) {
+    if (other !== undefined && resolve(other) === resolve(handledPath)) {
+      throw new Error(`Config [log] handled_path is the same file as ${name} (${path}). It is a file of its own, rewritten as it goes.`);
+    }
+  }
   /*
    * Read as where the executor hears, the drill file or this daemon's own log is a file in no shape
    * this version reads, and the watch reads Dark for a reason nobody would look for. The executor's
@@ -303,6 +321,7 @@ export function loadDaemonConfig(path: string): DaemonConfig {
       retentionDays: positiveNumber(raw.log?.retention_days, "retention_days", DEFAULTS.logRetentionDays, path),
       drillStatePath,
       escalationLogPath: raw.log?.escalation_log_path ?? null,
+      handledPath,
       ...(hearingStatePath !== undefined ? { hearingStatePath } : {}),
     },
   };
