@@ -19,6 +19,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import app.navcom.device.NavcomDevicePlugin;
+import app.navcom.pack.NavcomPackPlugin;
 import app.navcom.sharing.DebugHooks;
 import app.navcom.sharing.NavcomSharingPlugin;
 import com.getcapacitor.BridgeActivity;
@@ -98,6 +99,7 @@ public class MainActivity extends BridgeActivity {
         // Registered before the bridge starts, as Capacitor requires of a plugin the app carries itself.
         registerPlugin(NavcomSharingPlugin.class);
         registerPlugin(NavcomDevicePlugin.class);
+        registerPlugin(NavcomPackPlugin.class);
         super.onCreate(savedInstanceState);
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(bridge.getWebView(), NO_SERVICE_WORKER, Collections.singleton("*"));
