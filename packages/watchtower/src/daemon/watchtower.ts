@@ -653,7 +653,9 @@ export class WatchtowerDaemon {
       expectedDurationSeconds: payload.expected_duration,
       routineIntervalSeconds,
       position: payload.share_position ? payload.position : null,
-      now: now(),
+      // From its own time, never later than it arrived: a sign-on a relay held, or kept from the minutes
+      // before this box started, is not a sign-on made now (the field bench, 2026-12).
+      now: Math.min(saidAt, now()),
       // A phone restating its sign-on is contact, never a check-in [invariant 3]. Its record of the
       // last tap is read never later than the message carrying it.
       restated: payload.restated === true,
@@ -696,11 +698,13 @@ export class WatchtowerDaemon {
         }
         case "routine": {
           // Counted from when it was pressed, where the phone says: a check-in held with no signal goes
-          // signed when it leaves, carrying the press, read never later than the message nor this
-          // clock [core `pressedAt`]. Saying nothing, it is dated by its arrival, as before.
+          // signed when it leaves, carrying the press [core `pressedAt`]. Saying nothing, from its own
+          // time (the field bench, 2026-12: dated by its arrival, one a relay held for minutes moved the
+          // next check-in later by as much). Never later than it arrived; arriving is contact.
           const heard = now();
+          const said = Math.min(event.created_at, heard);
           const told = typeof payload === "object" && payload !== null ? (payload as { checked_in_at?: unknown }).checked_in_at : undefined;
-          this.board.routine(event.pubkey, heard, this.config.watch.overdueGrace, pressedAt(told, Math.min(event.created_at, heard)));
+          this.board.routine(event.pubkey, heard, this.config.watch.overdueGrace, pressedAt(told, said) ?? said);
           response = this.ack();
           break;
         }

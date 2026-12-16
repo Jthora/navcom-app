@@ -784,7 +784,7 @@ describe("routine dispatch, for a check-in held with no signal", () => {
     expect(daemon.board.get(operatorPubkey)?.lastContact).toBeGreaterThanOrEqual(pressed + 600);
   });
 
-  it("reads one with no press, or a word that is not a time, by when it arrived, as before", async () => {
+  it("reads one with no press, or a word that is not a time, by its own time, as before", async () => {
     const { daemon, pubkey, deliver, publishedEvents } = await started();
     const operator = generateSecretKey();
     const operatorPubkey = getPublicKey(operator);
@@ -797,6 +797,35 @@ describe("routine dispatch, for a check-in held with no signal", () => {
       await waitForResponse(publishedEvents, at);
       expect(daemon.board.get(operatorPubkey)?.routineDue).toBeGreaterThanOrEqual(before + 3600);
     }
+  });
+});
+
+describe("routine dispatch, for a check-in a relay held on the way", () => {
+  /*
+   * The soak (the field bench, 2026-12): a check-in OK'd at once reached the box three and a half minutes later,
+   * held by the relay on both hops, and the box dated it by its arrival, so her next check-in moved later by
+   * the delay. The web board reads its stamp. So does the box now, never later than it arrived.
+   */
+  it("dates it by its own time, never later than it arrived", async () => {
+    const { daemon, pubkey, deliver, publishedEvents } = await started();
+    const operator = generateSecretKey();
+    const operatorPubkey = getPublicKey(operator);
+    const now = Math.floor(Date.now() / 1000);
+    deliver(signalEvent(operator, pubkey, "on-station", {
+      callsign: "Wren", area: "Gull Point", expected_duration: 4 * 3600, routine_interval: 3600,
+      share_position: false, position: null, restated: true, checked_in_at: now - 50 * 60,
+    }));
+    await waitForResponse(publishedEvents);
+    const at = publishedEvents.length;
+    const stamped = now - 200;
+    deliver(finalizeEvent(
+      { kind: KIND_SIGNAL, tags: [["p", pubkey], ["t", "routine"]], content: sealSignal(operator, [pubkey], {}), created_at: stamped },
+      operator,
+    ));
+    await waitForResponse(publishedEvents, at);
+    expect(daemon.board.get(operatorPubkey)?.routineDue).toBe(stamped + 3600);
+    // Heard from when it arrived.
+    expect(daemon.board.get(operatorPubkey)?.lastContact).toBeGreaterThanOrEqual(now);
   });
 });
 
