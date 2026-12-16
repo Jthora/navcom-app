@@ -16,7 +16,8 @@ import { startRelay, type LocalRelay, type RelayOptions } from './relay-server';
  */
 export class RelayNet {
   private relays = new Map<string, Promise<LocalRelay>>();
-  private clock = 0;
+  /** Set by {@link setClock}; unset, each relay keeps its own clock (a skew the environment gave it). */
+  private clock: number | null = null;
 
   /** `options` for every relay it starts: strfry's time rules, chaos. Unset, the environment's chaos. */
   constructor(private readonly options: Omit<RelayOptions, 'realistic' | 'port'> = {}) {}
@@ -26,7 +27,10 @@ export class RelayNet {
     const host = new URL(url).host;
     let relay = this.relays.get(host);
     if (!relay) {
-      relay = startRelay({ ...this.options, realistic: true }).then((r) => (r.setClock(this.clock), r));
+      relay = startRelay({ ...this.options, realistic: true }).then((r) => {
+        if (this.clock !== null) r.setClock(this.clock);
+        return r;
+      });
       this.relays.set(host, relay);
     }
     return relay;
