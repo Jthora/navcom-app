@@ -3,7 +3,7 @@ import { devices } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import WebSocket from 'ws';
-import { startRelay, type LocalRelay } from './relay-server';
+import { startRelay, type LocalRelay, type RelayOptions } from './relay-server';
 
 /**
  * Every relay a journey's phones dial, each its own relay on this machine.
@@ -16,16 +16,26 @@ import { startRelay, type LocalRelay } from './relay-server';
  */
 export class RelayNet {
   private relays = new Map<string, Promise<LocalRelay>>();
+  private clock = 0;
+
+  /** `options` for every relay it starts: strfry's time rules, chaos. Unset, the environment's chaos. */
+  constructor(private readonly options: Omit<RelayOptions, 'realistic' | 'port'> = {}) {}
 
   /** The relay standing in for `url`, by host: a trailing slash or a path is the same relay. */
   of(url: string): Promise<LocalRelay> {
     const host = new URL(url).host;
     let relay = this.relays.get(host);
     if (!relay) {
-      relay = startRelay({ realistic: true });
+      relay = startRelay({ ...this.options, realistic: true }).then((r) => (r.setClock(this.clock), r));
       this.relays.set(host, relay);
     }
     return relay;
+  }
+
+  /** Moves every relay's clock, and every one started later, to so many seconds from the true one [`LocalRelay.setClock`]. */
+  async setClock(seconds: number): Promise<void> {
+    this.clock = seconds;
+    for (const r of this.relays.values()) (await r).setClock(seconds);
   }
 
   /** Every event any of them accepted, with the host it went to. */
@@ -64,6 +74,8 @@ export interface Hermetic {
   dialled: Set<string>;
   /** Requests to anywhere but this server, by URL: read, never blocked. */
   outside: string[];
+  /** Signal off: every open socket cut and each new one refused, as a phone in a tunnel finds. On: back. */
+  setSignal(on: boolean): Promise<void>;
 }
 
 export async function hermetic(browser: Browser, relays: LocalRelay | RelayNet, over: Parameters<Browser['newContext']>[0] = {}): Promise<Hermetic> {
@@ -74,8 +86,11 @@ export async function hermetic(browser: Browser, relays: LocalRelay | RelayNet, 
   const context = await browser.newContext({ ...look, ...over });
   const dialled = new Set<string>();
   const outside: string[] = [];
+  let signal = true;
+  const live = new Set<() => void>();
   await context.routeWebSocket(/.*/, (route) => {
     dialled.add(route.url());
+    if (!signal) return void route.close().catch(() => {});
     const waiting: string[] = [];
     let upstream: WebSocket | null = null;
     let closed = false;
@@ -84,8 +99,15 @@ export async function hermetic(browser: Browser, relays: LocalRelay | RelayNet, 
       if (upstream?.readyState === WebSocket.OPEN) upstream.send(s);
       else waiting.push(s);
     });
+    const cut = () => {
+      closed = true;
+      upstream?.close();
+      void route.close().catch(() => {});
+    };
+    live.add(cut);
     route.onClose(() => {
       closed = true;
+      live.delete(cut);
       upstream?.close();
     });
     const target = relays instanceof RelayNet ? relays.of(route.url()) : Promise.resolve(relays);
@@ -116,7 +138,14 @@ export async function hermetic(browser: Browser, relays: LocalRelay | RelayNet, 
     const cdp = await context.newCDPSession(page);
     await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 400, downloadThroughput: 50_000, uploadThroughput: 50_000 });
   }
-  return { context, page, dialled, outside };
+  const setSignal = async (on: boolean) => {
+    signal = on;
+    await context.setOffline(!on);
+    if (on) return;
+    for (const cut of [...live]) cut();
+    live.clear();
+  };
+  return { context, page, dialled, outside, setSignal };
 }
 
 /** Puts an event on the relay as a publisher would, and waits for its OK. */

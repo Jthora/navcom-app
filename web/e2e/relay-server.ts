@@ -104,6 +104,11 @@ export interface LocalRelay {
   subscribers(event: Event): number;
   /** What the chaos did so far, counted, for a run to say how hard it was pushed [`Chaos`]. */
   chaos: ChaosCount;
+  /**
+   * Moves this relay's clock to so many seconds from the true one, as a spec moves its pages' clocks:
+   * strfry's time rules then read stamps as the pages make them [`RelayOptions.strfry`].
+   */
+  setClock(seconds: number): void;
   close(): Promise<void>;
 }
 
@@ -265,8 +270,9 @@ export async function startRelay(options: RelayOptions = {}): Promise<LocalRelay
   const roll = dice(chaos.seed ?? 1);
   const chance = (p: number | undefined) => p !== undefined && p > 0 && roll() < p;
   const count: ChaosCount = { dropped: 0, delayed: 0, duplicated: 0, reordered: 0, replayed: 0, restarts: 0, refusedForTime: 0 };
-  /** This relay's clock, in unix seconds: the true one, unless it is skewed. */
-  const relayNow = () => Date.now() / 1000 + (chaos.skewSeconds ?? 0);
+  /** This relay's clock, in unix seconds: the true one, unless it is skewed or moved [`setClock`]. */
+  let skew = chaos.skewSeconds ?? 0;
+  const relayNow = () => Date.now() / 1000 + skew;
   const anyChaos = Object.keys(chaos).some((k) => k !== 'seed');
   if (anyChaos || strfry) console.log(`[relay] chaos ${JSON.stringify(chaos)}${strfry ? ' with strfry time rules' : ''}`);
 
@@ -511,6 +517,9 @@ export async function startRelay(options: RelayOptions = {}): Promise<LocalRelay
     url: `ws://127.0.0.1:${port}`,
     received,
     chaos: count,
+    setClock: (seconds) => {
+      skew = seconds;
+    },
     subscribers: (event) => {
       let reached = 0;
       for (const [peer, theirs] of subs) {
