@@ -193,6 +193,43 @@ describe('a reading aged again on screen', () => {
     expect(changed, 'the Dark read forgot who held it before').toHaveBeenCalledTimes(1);
   });
 
+  it('tells a holding it never told, after the page was away while the watch changed hands', async () => {
+    // A phone locked through a handover, or a tab the browser put away, wakes to the new holding as the
+    // first one this page has seen, and took it for the one it already knew: it said nothing, and the
+    // new board never had them (the field bench, 2026-12).
+    set('wipeable', 'signon', { at: 900, area: 'Gull Point', expectedUntil: 9_000, toldAtSignOn: 'On station', routineInterval: 1800 });
+    watch.start();
+    handler!(live(R1, { holder: 'Wren', since: 1_000 }));
+    // The page goes; the watch changes hands meanwhile; the page loads again and reads the new holding.
+    vi.resetModules();
+    ({ watch, whenWatchChangesHands } = await import('./watch.svelte'));
+    const changed = vi.fn();
+    whenWatchChangesHands(changed);
+    watch.start();
+    handler!(live(R1, { holder: 'Raven', since: 2_000 }));
+    expect(changed, 'the new holder was never told').toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing again to the holding it already told, after the page reloads', async () => {
+    set('wipeable', 'signon', { at: 900, area: 'Gull Point', expectedUntil: 9_000, toldAtSignOn: 'On station', routineInterval: 1800 });
+    watch.start();
+    handler!(live(R1, { holder: 'Wren', since: 1_000 }));
+    vi.resetModules();
+    ({ watch, whenWatchChangesHands } = await import('./watch.svelte'));
+    const changed = vi.fn();
+    whenWatchChangesHands(changed);
+    watch.start();
+    handler!(live(R1, { holder: 'Wren', since: 1_000 }));
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it('keeps nothing of tonight’s for reading the watch while not out', () => {
+    watch.start();
+    handler!(live(R1, { holder: 'Wren', since: 1_000 }));
+    handler!(live(R1, { holder: 'Raven', since: 2_000 }));
+    expect(localStorage.getItem('navcom.wipeable')).toBeNull();
+  });
+
   it('still shows its age: the reading itself is taken every time', () => {
     watch.start();
     handler!(live(R1));

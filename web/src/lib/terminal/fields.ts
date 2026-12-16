@@ -119,6 +119,9 @@ export const WIPEABLE_FIELDS = [
   // later [session.svelte.ts]: tonight's, like the sign-on they belong to.
   'last_check_in',
   'held_check_in',
+  // The last holding of the watch this phone saw, so a page that was away while it changed hands tells
+  // the new holder it is out [watch.svelte.ts]: tonight's, like the sign-on it serves.
+  'watch_holding',
   // An internal mission [internal/mission.ts]: the ones this device holds (label, key, links made),
   // the one it joined, the roster at the door, each member's sealed last check-in, and spot reports
   // waiting for signal. All of it about tonight's team, so a panic wipe takes it and no backup holds it.

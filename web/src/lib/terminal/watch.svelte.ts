@@ -11,6 +11,7 @@ import { loadConfig } from './config';
 import { watchWatchtower, type Connection } from './relay';
 import { heard } from './heard.svelte';
 import { recordRoot, rootAlarms, seenRoots } from './roots';
+import { get, set } from './storage';
 
 /**
  * Whether a published root says nothing the device's record does not already hold.
@@ -50,12 +51,31 @@ function restated(root: LogRoot | null): boolean {
 let knownHolding: { holder: string | null; since: number } | null = null;
 let onHandover: (() => void) | null = null;
 
+/*
+ * **Kept with tonight's data, per watch, so a page that was away still knows it** (the field bench,
+ * 2026-12). It lived in the page alone, so a phone locked through a handover, or a tab the browser put
+ * away and loaded again, woke to the new holding as the first it had seen, took it for the one it
+ * already knew, and said nothing: the new board never had them, and their check-ins after that were for
+ * an entry it did not have. A page loading under the holding it already told still says nothing.
+ */
+function keptHolding(watch: string): { holder: string | null; since: number } | null {
+  const v = get<{ watch?: unknown; holder?: unknown; since?: unknown }>('wipeable', 'watch_holding');
+  if (!v || typeof v !== 'object' || v.watch !== watch || typeof v.since !== 'number') return null;
+  return { holder: typeof v.holder === 'string' ? v.holder : null, since: v.since };
+}
+
 /** Whether this reading begins a holding other than the one last seen, and records it if so. */
-function newHolding(holder: string | null, since: number): boolean {
-  const was = knownHolding;
-  if (was && was.holder === holder && since <= was.since) return false;
-  knownHolding = { holder, since };
-  return was !== null;
+function newHolding(watch: string, holder: string | null, since: number): boolean {
+  const was = knownHolding ?? keptHolding(watch);
+  const changed = !(was && was.holder === holder && since <= was.since);
+  knownHolding = changed ? { holder, since } : was;
+  // Kept only while this phone is out, which is when it has a sign-on to restate: a phone that is not
+  // writes nothing of tonight's for reading the watch, after a wipe least of all.
+  const kept = keptHolding(watch);
+  if (get('wipeable', 'signon') !== null && (!kept || kept.holder !== knownHolding!.holder || kept.since !== knownHolding!.since)) {
+    set('wipeable', 'watch_holding', { watch, ...knownHolding });
+  }
+  return changed && was !== null;
 }
 
 /**
@@ -134,7 +154,7 @@ export const watch = {
       if (said === acted) return;
       acted = said;
 
-      if (newHolding(r.state.holder, r.state.since)) onHandover?.();
+      if (newHolding(config.pubkey, r.state.holder, r.state.since)) onHandover?.();
       if (!restated(r.state.log_root)) recordRoot(r.state.log_root);
       alarms = rootAlarms();
     }, { sink: heard.sink(config.pubkey) });
