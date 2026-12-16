@@ -224,6 +224,12 @@ accountability log, where the operator it concerns can read it.
 It MUST NOT escalate, page, or trigger any part of the ladder [C4, invariant 3]. Only a
 human reviewing an overdue may raise it. An agent MUST NOT close an overdue.
 
+**One overdue, written and asked about once** (2026-12). An overdue continues until something moves
+the time they are due past the moment it was marked: a check-in, a sign-on. A node that marks an
+operator again while nothing has, after a restart (its board is in memory, so the restate is the
+first it hears of them) or after a question cleared the mark, MUST show it and MUST NOT write it
+again as new nor attempt contact again. It reads what it already marked from its own log.
+
 **A watch held on phones** has no node running to attempt contact, and a person is holding the
 board, so it MUST offer the holder the attempt instead: one tap on an overdue entry sends the same
 `contact` response a node sends, sealed to that operator alone and naming their latest signal

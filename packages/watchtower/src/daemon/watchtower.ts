@@ -133,6 +133,14 @@ export class WatchtowerDaemon {
   private readonly since: number;
   /** The signals acted on, kept across a restart so one a relay hands over again is acted on once [handled.ts]. */
   private readonly handled: Handled;
+  /**
+   * When this box last marked each operator overdue: read back from its own log when it starts, and kept as
+   * it marks (the field bench, 2026-12). Its board is in memory, so after a restart the restate was the first
+   * it heard of somebody, and its sweep crossed them into overdue again: the same overdue written again as
+   * new, and the person asked again. A mark at or after the time they are now due is that same overdue; a
+   * check-in since moves that time past it, and the next is new [`alreadyMarked`].
+   */
+  private readonly markedOverdue = new Map<string, number>();
   private heartbeatHandle: ReturnType<typeof setInterval> | undefined;
   private sweepHandle: ReturnType<typeof setInterval> | undefined;
   private listener: RelayListener | undefined;
@@ -170,6 +178,10 @@ export class WatchtowerDaemon {
     this.accountability = opts.log;
     this.since = now();
     this.handled = new Handled(opts.config.log.handledPath ?? null, 2 * opts.config.watch.maxEventAgeSeconds + 60, this.since);
+    for (const entry of opts.log?.all() ?? []) {
+      const who = entry.subject?.pubkey;
+      if (entry.action === "marked-overdue" && who) this.markedOverdue.set(who, Math.max(this.markedOverdue.get(who) ?? 0, entry.at));
+    }
     if (opts.pool) {
       this.pool = opts.pool;
       return;
@@ -1029,6 +1041,8 @@ export class WatchtowerDaemon {
       // watch is now a mode of the app and reads the board directly, so the channel is
       // gone and so is the leak.
       this.board.sweep(now(), this.config.watch.overdueGrace, this.config.watch.hardExpiry, (entry) => {
+        if (this.alreadyMarked(entry)) return;
+        this.markedOverdue.set(entry.operator, now());
         this.note("marked-overdue", entry.operator, "marked-overdue", entry.callsign);
         void this.contactOverdue(entry);
         this.publishWatchState().catch((err: unknown) => {
@@ -1036,6 +1050,21 @@ export class WatchtowerDaemon {
         });
       });
     }, this.config.watch.sweepIntervalSeconds * 1000);
+  }
+
+  /**
+   * Whether this overdue is one already written: marked at or after the time they are due now, so nothing
+   * since moved that time past the mark [`markedOverdue`]. Then the board shows it, and nothing is
+   * written or sent again.
+   */
+  private alreadyMarked(entry: BoardEntry): boolean {
+    const at = this.markedOverdue.get(entry.operator);
+    if (at === undefined || at < Math.min(entry.routineDue ?? Infinity, entry.expectedUntil)) return false;
+    console.log(
+      `[overdue] ${shortId(entry.operator)} was marked overdue at ${new Date(at * 1000).toISOString()} and nothing ` +
+        "since moved the time they are due past it: the same overdue, not written or asked about again",
+    );
+    return true;
   }
 
   async stop(): Promise<void> {

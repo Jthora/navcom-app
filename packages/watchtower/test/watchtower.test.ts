@@ -256,6 +256,78 @@ describe("what the watch writes down", () => {
     expect(outcomes(operatorPubkey)).not.toContain("contacted/contact-not-attempted");
   });
 
+  /*
+   * A box restarted while somebody is overdue (the field bench, 2026-12, F5). Its board is in memory, so the
+   * restate after the restart was the first it heard of them, and its sweep crossed them into overdue again:
+   * the same overdue written as new, and the person asked again, two minutes after the first. It reads its
+   * own log back now: an overdue it wrote at or after the time they were due is the same one.
+   */
+  it("restarted while somebody is overdue, writes it again as new only once they have checked in since", async () => {
+    const secretKey = generateSecretKey();
+    const pubkey = getPublicKey(secretKey);
+    const operator = generateSecretKey();
+    const operatorPubkey = getPublicKey(operator);
+    const t = Math.floor(Date.now() / 1000);
+    // Out since an hour ago, checking in every second, past a one-second grace: overdue at once.
+    const restate = () =>
+      signalEvent(operator, pubkey, "on-station", {
+        callsign: "Raven", area: "Gull Point", expected_duration: 4 * 3600, routine_interval: 1,
+        share_position: false, position: null, restated: true, checked_in_at: t - 3600,
+      });
+    const count = (what: string) => outcomes(operatorPubkey).filter((o) => o.startsWith(what)).length;
+    const run = async (log: AccountabilityLog) => {
+      const fake = fakePool();
+      const daemon = new WatchtowerDaemon({
+        config: fakeConfig({ overdueGrace: 1, sweepIntervalSeconds: 0.05 }), secretKey, pubkey, pool: fake.pool, log,
+      });
+      activeDaemons.push(daemon);
+      await daemon.start();
+      return { daemon, ...fake };
+    };
+
+    const one = await run(opened);
+    one.deliver(restate());
+    await vi.waitFor(() => expect(count("contacted/")).toBe(1));
+    expect(count("marked-overdue/")).toBe(1);
+    await one.daemon.stop();
+
+    // Started again on the same log, as a restarted box opens it from disk.
+    opened.close();
+    opened = AccountabilityLog.open(join(dir, "log.jsonl"), 90).log;
+    const two = await run(opened);
+    two.deliver(restate());
+    await vi.waitFor(() => expect(two.daemon.board.get(operatorPubkey)?.status).toBe("overdue"));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(count("marked-overdue/"), "the same overdue written again as new").toBe(1);
+    expect(count("contacted/"), "asked again about the same overdue").toBe(1);
+
+    // A check-in answers it. Past their time again after it, that is a new overdue, written and asked about.
+    two.deliver(signalEvent(operator, pubkey, "routine", {}));
+    await vi.waitFor(() => expect(count("contacted/")).toBe(2), { timeout: 8000 });
+    expect(count("marked-overdue/")).toBe(2);
+  }, 20_000);
+
+  it("writes an overdue a question cleared, with no check-in since, once", async () => {
+    // A query or an Assist is contact, and clears an overdue; the next sweep crossed them into it again, and
+    // the same overdue was written and asked about again.
+    const { daemon, pubkey, deliver } = await started({ overdueGrace: 1, sweepIntervalSeconds: 0.05 }, [], opened);
+    const operator = generateSecretKey();
+    const operatorPubkey = getPublicKey(operator);
+    const t = Math.floor(Date.now() / 1000);
+    deliver(signalEvent(operator, pubkey, "on-station", {
+      callsign: "Kite", area: "Gull Point", expected_duration: 4 * 3600, routine_interval: 1,
+      share_position: false, position: null, restated: true, checked_in_at: t - 3600,
+    }));
+    const count = (what: string) => outcomes(operatorPubkey).filter((o) => o.startsWith(what)).length;
+    await vi.waitFor(() => expect(count("contacted/")).toBe(1));
+    deliver(signalEvent(operator, pubkey, "query", { text: "is the north gate open" }));
+    await vi.waitFor(() => expect(count("answered/")).toBe(1));
+    await new Promise((r) => setTimeout(r, 500));
+    expect(daemon.board.get(operatorPubkey)?.status).toBe("overdue");
+    expect(count("marked-overdue/")).toBe(1);
+    expect(count("contacted/")).toBe(1);
+  });
+
   it("does not claim an escalation outcome it cannot know (found in robustness audit)", async () => {
     // The daemon receives the 20911 but does not run the ladder -- a separate process, the
     // executor, does that and is the only party that knows the true outcome. This used to
