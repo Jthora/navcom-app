@@ -243,4 +243,60 @@ describe('a check-in, said plainly', () => {
     down = false;
     again.operator.forget();
   });
+
+  /*
+   * Five minutes with no signal (the field bench, 2026-12). Stamped when it was pressed, it was refused by
+   * every relay running strfry's defaults (`invalid: ephemeral event expired`, past 60 s), on every retry,
+   * for good. Signed when it goes, it carries the press inside, sealed, and its fix keeps its own time.
+   */
+  it('held five minutes, goes signed when it goes, carrying when it was pressed and when its fix was taken', async () => {
+    vi.useFakeTimers();
+    try {
+      await session.operator.signOn('with the team', 4, 60);
+      const pressed = Math.floor(Date.now() / 1000);
+      fix = { lat: -40.5, lon: -130.5, precision_m: 500, at: pressed - 40 };
+      down = true;
+      await session.operator.routine();
+      expect(session.operator.heldCheckIn).toBe(pressed);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      down = false;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(session.operator.heldCheckIn).toBeNull();
+      const went = published.filter((e) => e.kind === KIND_SIGNAL && e.tags.some((t) => t[0] === 't' && t[1] === 'routine'));
+      expect(went).toHaveLength(1);
+      expect(went[0]!.created_at).toBeGreaterThanOrEqual(pressed + 5 * 60);
+      expect(sent('routine')[0]).toEqual({ position: { lat: -40.5, lon: -130.5, precision_m: 500, at: pressed - 40 }, checked_in_at: pressed });
+      // The phone counts it from the press too, and so does what it tells a new holder.
+      expect(session.operator.lastCheckIn).toBe(pressed);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('held, a fix with no time of its own goes dated no later than the press', async () => {
+    vi.useFakeTimers();
+    try {
+      await session.operator.signOn('with the team', 4, 60);
+      const pressed = Math.floor(Date.now() / 1000);
+      fix = { lat: -40.5, lon: -130.5, precision_m: 500 };
+      down = true;
+      await session.operator.routine();
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      down = false;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(sent('routine')[0]).toEqual({ position: { lat: -40.5, lon: -130.5, precision_m: 500, at: pressed }, checked_in_at: pressed });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('sent at once, goes as it always did: stamped when it was pressed, with nothing added', async () => {
+    await session.operator.signOn('with the team', 4, 60);
+    fix = { lat: -40.5, lon: -130.5, precision_m: 500 };
+    const before = Math.floor(Date.now() / 1000);
+    await session.operator.routine();
+    const went = published.filter((e) => e.kind === KIND_SIGNAL && e.tags.some((t) => t[0] === 't' && t[1] === 'routine'));
+    expect(went[0]!.created_at).toBeGreaterThanOrEqual(before);
+    expect(sent('routine')).toEqual([{ position: { lat: -40.5, lon: -130.5, precision_m: 500 } }]);
+  });
 });

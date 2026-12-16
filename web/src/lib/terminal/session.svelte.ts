@@ -24,6 +24,7 @@ import {
   type PublishResult,
   type SecretKey,
   type ResponsePayload,
+  type RoutinePayload,
   type SignalPayload,
   type SignalType,
   type ReviewCheck,
@@ -313,9 +314,12 @@ let fixSent: { lat: number; lon: number; precision_m: number; at: number } | nul
  * 2026-11-04): underground, the button said it had failed and nothing tried again, and pressing it
  * every few minutes on a subway platform is what nobody does.
  *
- * It goes stamped with the moment it was pressed, with where they were then, never with the moment
- * it got out [core `sendSignal` `createdAt`]: a later stamp would tell the watch they were known well
- * more recently than they were. In this page only: a wipe, a burn or a stand-down drops it unsent.
+ * It goes with the moment it was pressed and where they were then, and the watch counts it from that,
+ * never from the moment it got out: later, it would tell the watch they were known well more recently
+ * than they were. The press rides inside, sealed (`checked_in_at`), and the event is signed when it
+ * goes (the field bench, 2026-12): stamped with the press, relays running strfry's defaults
+ * (`relay.damus.io`, `nos.lol`) refused it once it was a minute old, on every retry, for good. A wipe,
+ * a burn or a stand-down drops it unsent.
  */
 let heldCheckIn = $state<{ at: number; payload: SignalPayload } | null>(null);
 /**
@@ -351,7 +355,7 @@ async function sendHeldCheckIn(): Promise<void> {
   checkInSending = true;
   try {
     const { config, identity } = ctx();
-    await signal(targets(), identity.secretKey, watchAddress(config), 'routine', held.payload, held.at);
+    await signal(targets(), identity.secretKey, watchAddress(config), 'routine', asPressed(held.payload, held.at));
     if (heldCheckIn === held) {
       dropHeldCheckIn();
       checkedIn(held.at);
@@ -363,6 +367,17 @@ async function sendHeldCheckIn(): Promise<void> {
   } finally {
     checkInSending = false;
   }
+}
+
+/**
+ * A held check-in as it goes: when it was pressed, and its fix dated no later than that [core
+ * `RoutinePayload.checked_in_at`, `Position.at`]. A fix with no time of its own was the press's, and a
+ * watch dates one by the message it rides on, which is now later than the press.
+ */
+function asPressed(payload: SignalPayload, at: number): RoutinePayload {
+  const { position: fix, ...rest } = payload as RoutinePayload;
+  const taken = fix && typeof fix.at === 'number' && Number.isFinite(fix.at) ? Math.min(fix.at, at) : at;
+  return { ...rest, ...(fix ? { position: { ...fix, at: taken } } : {}), checked_in_at: at };
 }
 
 function dropHeldCheckIn(): void {
