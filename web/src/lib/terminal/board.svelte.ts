@@ -1442,6 +1442,12 @@ function apply(
   const said = Math.min(event.created_at, Math.floor(Date.now() / 1000));
   /** Where they were, read as untrusted: anybody holding the address can put something here. */
   const fix: Position | null = isValidPosition(payload.position) ? payload.position : null;
+  /**
+   * When the phone took that fix: its own time where it gives one, never later than it was said
+   * [core `Position.at`]. A fix kept from an hour ago and sent now is an hour old on the board, not
+   * current; the sealed last check-in reads it the same way [internal/last-known.ts].
+   */
+  const fixAt = fix && typeof fix.at === 'number' && Number.isFinite(fix.at) ? Math.min(fix.at, said) : said;
   const area = typeof payload.area === 'string' && payload.area.trim() ? payload.area.trim().slice(0, AREA_MAX) : null;
 
 
@@ -1491,11 +1497,11 @@ function apply(
       routine_due: typeof payload.routine_interval === 'number' ? now + payload.routine_interval : null,
       last_contact: now,
       position: fix,
-      position_at: fix ? said : null,
+      position_at: fix ? fixAt : null,
       status: 'active'
     };
     entries = [...entries.filter((e) => e.operator !== from), entry];
-    noteTrail(from, fix, said);
+    noteTrail(from, fix, fixAt);
     signedOnAs[from] = event.id;
     // What they asked before this board heard them sign on takes the name they signed on with.
     waiting = waiting.map((w) => (w.operator === from ? { ...w, callsign } : w));
@@ -1513,9 +1519,9 @@ function apply(
   if (type === 'position') {
     if (!fix) return;
     entries = entries.map((e) =>
-      e.operator === from && (e.position_at === null || said >= e.position_at) ? { ...e, position: fix, position_at: said } : e
+      e.operator === from && (e.position_at === null || fixAt >= e.position_at) ? { ...e, position: fix, position_at: fixAt } : e
     );
-    if (entries.some((e) => e.operator === from)) noteTrail(from, fix, said);
+    if (entries.some((e) => e.operator === from)) noteTrail(from, fix, fixAt);
     return;
   }
 
@@ -1523,10 +1529,10 @@ function apply(
     if (e.operator !== from) return e;
     const heard = type === 'routine' ? checkedIn(e, said) : { ...e, last_contact: now };
     // The newest fix they sent replaces the last; an older one arriving late does not.
-    const moved = fix && (heard.position_at === null || said >= heard.position_at) ? { position: fix, position_at: said } : {};
+    const moved = fix && (heard.position_at === null || fixAt >= heard.position_at) ? { position: fix, position_at: fixAt } : {};
     return { ...heard, ...moved, status: type === 'distress' ? ('distress' as const) : e.status };
   });
-  if (fix && entries.some((e) => e.operator === from)) noteTrail(from, fix, said);
+  if (fix && entries.some((e) => e.operator === from)) noteTrail(from, fix, fixAt);
 
   if (type === 'routine') return;
 

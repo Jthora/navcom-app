@@ -1338,6 +1338,33 @@ describe('a position, sent while an operator moves', () => {
     expect(e.position_at).toBe(at);
   });
 
+  it('dates a fix by when the phone took it, so an old fix sent now shows its age', () => {
+    // An hourly wake that could only reread the last fix, or a fix kept while the phone was locked,
+    // is sent with its own time [core Position.at]. Dated by the message, it would look current.
+    const at = NOW();
+    deliver(signOn(at - 7200));
+    deliver(finalizeEvent(buildSignal(wren, to, 'position', { position: { ...there, at: at - 3600 } }, at), wren));
+    expect(board.entries.find((x) => x.operator === wrenPub)!.position_at).toBe(at - 3600);
+  });
+
+  it('never dates a fix later than the message that carried it', () => {
+    const at = NOW() - 60;
+    deliver(signOn(at - 600));
+    deliver(finalizeEvent(buildSignal(wren, to, 'position', { position: { ...there, at: at + 3600 } }, at), wren));
+    expect(board.entries.find((x) => x.operator === wrenPub)!.position_at).toBe(at);
+  });
+
+  it('keeps a newer fix when an older one arrives in a later message', () => {
+    const at = NOW();
+    deliver(signOn(at - 7200));
+    deliver(finalizeEvent(buildSignal(wren, to, 'position', { position: there }, at - 600), wren));
+    const old = { lat: 40.7, lon: -74.1, precision_m: 0, at: at - 3600 };
+    deliver(finalizeEvent(buildSignal(wren, to, 'routine', { position: old }, at), wren));
+    const e = board.entries.find((x) => x.operator === wrenPub)!;
+    expect(e.position).toEqual(there);
+    expect(e.position_at).toBe(at - 600);
+  });
+
   it('is not contact: it never counts as hearing from them, and never as a check-in', () => {
     // A phone saying where it is says the phone is on. Whether the person is all right is never
     // read from that [invariant 3].
