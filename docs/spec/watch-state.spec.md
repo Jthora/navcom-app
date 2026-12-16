@@ -169,7 +169,8 @@ status          active | overdue | distress
 A `routine` check-in MUST set `routine_due` to the time it was sent plus `routine_interval`, and
 never earlier than it already is. Refreshing `last_contact` alone marked an operator overdue one
 interval and a grace after signing on however often they checked in (found 2026-11-02 on the board
-a phone holds; the daemon already did this). A check-in MUST NOT move `expected_until`.
+a phone holds; the daemon already did this). A check-in MUST NOT move `expected_until`. A sign-on the
+phone restated by itself is not a check-in, and sets `routine_due` only as §Handover says.
 
 Any signal carrying a valid `position` replaces the entry's, and `position_at` is when it was
 sent, never later than it arrived. A watch shows a position with its age, beside the board and
@@ -216,7 +217,8 @@ human reviewing an overdue may raise it. An agent MUST NOT close an overdue.
 board, so it MUST offer the holder the attempt instead: one tap on an overdue entry sends the same
 `contact` response a node sends, sealed to that operator alone and naming their latest signal
 (decided 2026-11-02). It MUST NOT send one on its own because a timer passed. The board shows that
-it asked, and forgets the ask when the operator checks in, signs on again or stands down.
+it asked, and forgets the ask when the operator checks in, signs on again or stands down. A sign-on
+their phone restated by itself is none of these (`restated`, below), and the ask stands.
 
 **Rationale, so nobody "improves" this:** people are late for ordinary reasons far more
 often than dangerous ones, and false alarms train everyone to ignore real ones.
@@ -261,6 +263,13 @@ So the incoming watch starts empty and fills from the operators themselves:
 - The re-announce MUST state the duration **remaining**, not the duration originally
   declared. Restating the original moves the operator's due-back time forward by however
   long they have already been out
+- The re-announce is the phone's, not the person's, so it MUST carry `restated` and, where
+  the client has one, `checked_in_at`: when the person last checked in or signed on by their
+  own tap ([`signals.spec.md`](signals.spec.md), `on-station`). A watch reads it as contact
+  and never as a check-in [invariant 3]: the next check-in is due from `checked_in_at`, so
+  somebody past their time is shown past it on the incoming board at once, and without it a
+  check-in is due now. Read as a sign-on, it restarted every operator's check-in clock at
+  each handover, a phone lying in a ditch included (found 2026-12-15)
 - Until it arrives, an empty board means *"nothing heard yet"*, and a client MUST NOT
   present it as *"nobody is out"*
 

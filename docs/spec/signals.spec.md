@@ -194,11 +194,31 @@ patterns on `20910`.
   "expected_duration": 7200,
   "routine_interval": 3600,
   "share_position": false,
-  "position": null
+  "position": null,
+  "restated": "true | absent",
+  "checked_in_at": "unix seconds | absent"
 }
 ```
 `position` MUST be null unless `share_position` is true. When present it is coarsened to
 ~500m by default.
+
+`restated` and `checked_in_at` (2026-12) are carried only by a sign-on the client sends by itself:
+when the watch changes hands ([`watch-state.spec.md`](watch-state.spec.md) §Handover), or when
+sharing stops. `restated` is `true` there and absent everywhere else; a sign-on a person pressed
+MUST NOT carry it. `checked_in_at` is when that person last checked in or signed on by their own
+tap, as their client recorded it; absent where it has no such record.
+
+- **A restate is contact, never a check-in** [invariant 3]. A watch MAY refresh `last_contact`
+  from it. It MUST NOT set `routine_due` from the restate's own time, MUST NOT read it as
+  answering an ask to check in, and MUST NOT end a `distress` entry or move `expected_until`
+  later than it already has it
+- With `checked_in_at`, `routine_due` is `checked_in_at + routine_interval`, reading
+  `checked_in_at` never later than the signal's own time, so somebody already past their time
+  is shown past it at once. Where the watch heard a later check-in itself, the later one counts
+- Without it, the last check-in is unknown: a watch shows a check-in as due now, never as made
+  now
+- Additive. A watch that predates them reads a restate as a sign-on, as before, and a sign-on
+  with neither is read exactly as before. A malformed one is dropped, never the sign-on
 
 `callsign` is how the board names them; absent, a watch shows a short label from the key. `team`
 (2026-11-02) is the team they are out with, as they typed it, where several teams share one watch.

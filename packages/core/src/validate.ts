@@ -157,6 +157,10 @@ export function validateOnStationPayload(payload: unknown): OnStationPayload {
     // Kept only when well formed, and dropped otherwise rather than refusing the sign-on: a damaged
     // token costs the member a place on a roster, never their sign-on [invariant 2's direction].
     ...(isJoinProof(p.join) ? { join: p.join } : {}),
+    // A restate's two words (2026-12), kept only when well formed and dropped otherwise, never refusing
+    // the sign-on: dropped, a restate reads as a sign-on did before them [invariant 2's direction].
+    ...(p.restated === true ? { restated: true as const } : {}),
+    ...(isFiniteNumber(p.checked_in_at) && p.checked_in_at > 0 ? { checked_in_at: p.checked_in_at } : {}),
     area: p.area,
     expected_duration: p.expected_duration,
     routine_interval: p.routine_interval as number | null,

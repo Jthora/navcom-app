@@ -188,4 +188,15 @@ describe("validateOnStationPayload", () => {
       /routine_interval/,
     );
   });
+
+  it("keeps a restate's two words when well formed, and drops them, never the sign-on, when not (2026-12)", () => {
+    expect(validateOnStationPayload({ ...valid, restated: true, checked_in_at: 1_800_000_000 })).toMatchObject({
+      restated: true,
+      checked_in_at: 1_800_000_000,
+    });
+    const odd = validateOnStationPayload({ ...valid, restated: "yes", checked_in_at: "noon" });
+    expect("restated" in odd).toBe(false);
+    expect("checked_in_at" in odd).toBe(false);
+    expect("restated" in validateOnStationPayload(valid)).toBe(false);
+  });
 });

@@ -61,6 +61,19 @@ export interface OnStationPayload {
    * in the clear. Absent on every sign-on that is not through a join link.
    */
   join?: JoinProof;
+  /**
+   * True only on a sign-on the phone restated by itself (2026-12): the watch changed hands, a holder's
+   * board reloaded, a box restarted, or sharing stopped. Never on a sign-on a person pressed. A restate
+   * says the phone is on, which is contact; it is never a check-in [invariant 3: only a person's tap
+   * checks in], so a watch reads it without moving the next check-in on.
+   */
+  restated?: true;
+  /**
+   * When this person last checked in or signed on by their own tap, as their phone recorded it, in unix
+   * seconds. On a restate, so a watch that has just taken over shows somebody past their time as past it
+   * at once. Absent where the phone has no such record; a watch never reads it later than the message.
+   */
+  checked_in_at?: number;
 }
 
 export interface QueryPayload {

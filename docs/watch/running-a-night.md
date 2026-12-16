@@ -168,4 +168,5 @@ happen. If it does not, stop and tell whoever looks after NavCom.
 - **The directory has not been checked by a person.** Most places come from public listings.
   Call before you send anybody, and correct what you know from the area screen.
 - **The board is only what this device has heard.** Reload it, or take over from someone else, and
-  it starts empty until each operator's phone tells it again.
+  it starts empty until each operator's phone tells it again. That telling is the phone's, not a
+  check-in: it carries when they last checked in, so anybody past their time shows past it at once.
