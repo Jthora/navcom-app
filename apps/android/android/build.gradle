@@ -22,6 +22,21 @@ allprojects {
         google()
         mavenCentral()
     }
+    // Kotlin 1.8 moved kotlin-stdlib-jdk7 and -jdk8 into kotlin-stdlib and left those two as empty
+    // artifacts. kotlinx-coroutines 1.6.4 (by way of appcompat and androidx.activity 1.8.0) still asks
+    // for their 1.6.21 versions, which carry the classes, and in the Cordova plugins module's test
+    // classpath nothing pulls them forward: the test APK then holds the same classes twice and
+    // checkDebugAndroidTestDuplicateClasses fails. Any version from 1.8 on is empty, so this holds
+    // whatever kotlin-stdlib resolves to.
+    configurations.configureEach {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group == 'org.jetbrains.kotlin'
+                    && details.requested.name in ['kotlin-stdlib-jdk7', 'kotlin-stdlib-jdk8']) {
+                details.useVersion '1.8.22'
+                details.because 'empty since Kotlin 1.8; 1.6.21 duplicates kotlin-stdlib classes'
+            }
+        }
+    }
 }
 
 task clean(type: Delete) {
