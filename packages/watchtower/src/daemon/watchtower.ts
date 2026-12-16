@@ -25,7 +25,7 @@ import type {
   SignalType,
   WatchStatePayload,
 } from "../shared/payloads.js";
-import { sanitizeForLog, validateOnStationPayload, ValidationError } from "../shared/validate.js";
+import { pressedAt, sanitizeForLog, validateOnStationPayload, ValidationError } from "../shared/validate.js";
 import { isAuthorizedOperator } from "./authorization.js";
 import { Board, type BoardEntry } from "./board.js";
 import { AccountabilityLog } from "../shared/accountability.js";
@@ -679,7 +679,12 @@ export class WatchtowerDaemon {
           break;
         }
         case "routine": {
-          this.board.routine(event.pubkey, now(), this.config.watch.overdueGrace);
+          // Counted from when it was pressed, where the phone says: a check-in held with no signal goes
+          // signed when it leaves, carrying the press, read never later than the message nor this
+          // clock [core `pressedAt`]. Saying nothing, it is dated by its arrival, as before.
+          const heard = now();
+          const told = typeof payload === "object" && payload !== null ? (payload as { checked_in_at?: unknown }).checked_in_at : undefined;
+          this.board.routine(event.pubkey, heard, this.config.watch.overdueGrace, pressedAt(told, Math.min(event.created_at, heard)));
           response = this.ack();
           break;
         }

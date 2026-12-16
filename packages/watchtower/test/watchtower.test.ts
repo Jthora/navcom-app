@@ -687,6 +687,47 @@ describe("on-station dispatch", () => {
   });
 });
 
+/*
+ * A check-in pressed with no signal and sent once there is some (the field bench, 2026-12): signed when it
+ * goes, since relays refuse an ephemeral event over a minute old, with when it was pressed inside.
+ */
+describe("routine dispatch, for a check-in held with no signal", () => {
+  const onStation = { callsign: "Kite", area: "Gull Point", expected_duration: 4 * 3600, routine_interval: 3600, share_position: false, position: null };
+
+  it("counts it from when it was pressed, acks it, and hears from them now", async () => {
+    const { daemon, pubkey, deliver, publishedEvents } = await started();
+    const operator = generateSecretKey();
+    const operatorPubkey = getPublicKey(operator);
+    // Out since before the box started: their phone restated, with a check-in 50 minutes back.
+    const now = Math.floor(Date.now() / 1000);
+    deliver(signalEvent(operator, pubkey, "on-station", { ...onStation, restated: true, checked_in_at: now - 50 * 60 }));
+    await waitForResponse(publishedEvents);
+    expect(daemon.board.get(operatorPubkey)?.routineDue).toBe(now - 50 * 60 + 3600);
+    const at = publishedEvents.length;
+    const pressed = now - 600;
+    deliver(signalEvent(operator, pubkey, "routine", { checked_in_at: pressed }));
+    const responseEvent = await waitForResponse(publishedEvents, at);
+    expect(openResponse<ResponsePayload>(operator, pubkey, responseEvent.content).type).toBe("ack");
+    expect(daemon.board.get(operatorPubkey)?.routineDue).toBe(pressed + 3600);
+    expect(daemon.board.get(operatorPubkey)?.lastContact).toBeGreaterThanOrEqual(pressed + 600);
+  });
+
+  it("reads one with no press, or a word that is not a time, by when it arrived, as before", async () => {
+    const { daemon, pubkey, deliver, publishedEvents } = await started();
+    const operator = generateSecretKey();
+    const operatorPubkey = getPublicKey(operator);
+    deliver(signalEvent(operator, pubkey, "on-station", onStation));
+    await waitForResponse(publishedEvents);
+    for (const payload of [{}, { checked_in_at: "earlier" }]) {
+      const at = publishedEvents.length;
+      const before = Math.floor(Date.now() / 1000);
+      deliver(signalEvent(operator, pubkey, "routine", payload));
+      await waitForResponse(publishedEvents, at);
+      expect(daemon.board.get(operatorPubkey)?.routineDue).toBeGreaterThanOrEqual(before + 3600);
+    }
+  });
+});
+
 describe("query dispatch", () => {
   it("returns an answer with responder_kind and null provenance (renders unverified)", async () => {
     const { pubkey, deliver, publishedEvents } = await started();

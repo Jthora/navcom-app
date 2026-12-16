@@ -14,12 +14,12 @@
  *   schedule, by `SIGTERM` and by `SIGKILL` in turn, with five hours left alone in the middle so its
  *   memory is read over a long stretch.
  * - **Two phones**, simulated as the app behaves: each signs on once, checks in by a person's tap
- *   (a check-in no relay took is held and tried again every thirty seconds with the time it was
- *   pressed), and restates its sign-on, marked restated with its last check-in, whenever the box's
- *   holding changes. **Wren** checks in steadily, on a true clock. **Raven**, on a clock four minutes
- *   fast, goes quiet for fifteen minutes every half hour, so the overdue ladder turns about twice an
- *   hour. (A clock that is slow is not here: the box does not hear it after a restart at all, which
- *   `test/slow-clock.test.ts` shows by itself.)
+ *   (a check-in no relay took is held and tried again every thirty seconds, signed when it goes, with
+ *   the time it was pressed inside), and restates its sign-on, marked restated with its last
+ *   check-in, whenever the box's holding changes. **Wren** checks in steadily, on a true clock.
+ *   **Raven**, on a clock four minutes fast, goes quiet for fifteen minutes every half hour, so the
+ *   overdue ladder turns about twice an hour. (A clock that is slow is not here: the box does not
+ *   hear it after a restart at all, which `test/slow-clock.test.ts` shows by itself.)
  *
  * What it reads, every minute, into `<dir>/summary.json`: each process's memory, every daemon run and
  * how it ended, every overdue the box wrote to its accountability log against the silences that
@@ -283,7 +283,7 @@ async function signOn(p: Phone): Promise<void> {
   else setTimeout(() => void signOn(p), 30_000);
 }
 
-/** A person's tap: sent now, or held and tried every thirty seconds with the time it was pressed. */
+/** A person's tap: sent now, or held and tried every thirty seconds, carrying the time it was pressed. */
 async function checkIn(p: Phone): Promise<void> {
   const at = phoneNow(p);
   if (p.held) return; // one held at a time, as the app keeps one
@@ -293,7 +293,9 @@ async function checkIn(p: Phone): Promise<void> {
 async function sendHeld(p: Phone): Promise<void> {
   const held = p.held;
   if (!held) return;
-  if (await send(p, "routine", { position: null } as SignalPayload, held.at)) {
+  // Signed when it goes, carrying the press once that is earlier, as the app sends it [web `sendHeldCheckIn`].
+  const late = phoneNow(p) > held.at;
+  if (await send(p, "routine", { position: null, ...(late ? { checked_in_at: held.at } : {}) } as SignalPayload)) {
     p.lastCheckIn = held.at;
     p.held = null;
     say({ phone: p.name, checkedIn: held.at, wentAfter: phoneNow(p) - held.at });

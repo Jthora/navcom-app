@@ -185,23 +185,37 @@ export class Board {
    * sending routine pings had the flag cleared every time and re-set on the very next sweep
    * -- the same continuing condition logged as a fresh transition, over and over, in the
    * accountability log a human reviews on a cadence.
+   *
+   * `pressedAt` (2026-12) is when the person pressed it, where the phone said: a check-in held with no
+   * signal goes signed when it leaves, carrying the press [core `pressedAt`]. It counts from then, never
+   * later than `now`, which is contact. The next check-in never moves earlier for an older press heard
+   * after a newer one, and an overdue the press does not answer stays: cleared, the next sweep would log
+   * the same overdue again as new. Without it, the check-in is dated `now`, as before.
    */
-  routine(operator: string, now: number, overdueGraceSeconds: number): BoardEntry | null {
+  routine(operator: string, now: number, overdueGraceSeconds: number, pressedAt?: number | null): BoardEntry | null {
+    const at =
+      typeof pressedAt === "number" && Number.isFinite(pressedAt) && pressedAt > 0 ? Math.min(pressedAt, now) : now;
     const entry = this.entries.get(operator);
     if (!entry) {
       // Kept for the sign-on that puts them here, which may be on its way behind it [unplaced].
       if (this.unplaced.has(operator) || this.unplaced.size < UNPLACED_MAX) {
-        this.unplaced.set(operator, Math.max(this.unplaced.get(operator) ?? 0, now));
+        this.unplaced.set(operator, Math.max(this.unplaced.get(operator) ?? 0, at));
       }
       return null;
     }
     entry.lastContact = now;
     entry.routineDue =
-      entry.routineIntervalSeconds !== null ? now + entry.routineIntervalSeconds : null;
-    if (entry.status === "overdue" && now <= entry.expectedUntil + overdueGraceSeconds) {
+      entry.routineIntervalSeconds !== null
+        ? Math.max(entry.routineDue ?? -Infinity, at + entry.routineIntervalSeconds)
+        : null;
+    const stillPast = entry.routineDue !== null && now > entry.routineDue + overdueGraceSeconds;
+    if (entry.status === "overdue" && now <= entry.expectedUntil + overdueGraceSeconds && !stillPast) {
       entry.status = "active";
     }
-    this.log(`~ ${this.shortId(operator)} routine last_contact=${new Date(now * 1000).toISOString()}`);
+    this.log(
+      `~ ${this.shortId(operator)} routine last_contact=${new Date(now * 1000).toISOString()}` +
+        (at < now ? ` pressed=${new Date(at * 1000).toISOString()}` : ""),
+    );
     return entry;
   }
 

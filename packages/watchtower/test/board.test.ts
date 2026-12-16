@@ -522,4 +522,75 @@ describe("Board", () => {
       });
     });
   });
+
+  /*
+   * A check-in pressed with no signal, sent once there is some (the field bench, 2026-12): signed when it
+   * goes, carrying when it was pressed. It counts from the press; arriving is contact.
+   */
+  describe("a check-in held with no signal, sent once there is some (2026-12)", () => {
+    const HOUR = 3600;
+    const GRACE = 1800;
+    const T = 1_000_000;
+    const signOn = (now: number, extra: { restated?: boolean; checkedInAt?: number | null } = {}) => ({
+      operator: OP_A, callsign: "OP-1", area: "d", expectedDurationSeconds: 4 * HOUR,
+      routineIntervalSeconds: HOUR, position: null, now, signalId: "e".repeat(64), ...extra,
+    });
+
+    it("counts from when it was pressed, and hears from them when it arrives", () => {
+      const board = new Board();
+      board.onStation(signOn(T));
+      board.routine(OP_A, T + 50 * 60, GRACE, T + 45 * 60);
+      expect(board.get(OP_A)).toMatchObject({ routineDue: T + 45 * 60 + HOUR, lastContact: T + 50 * 60 });
+    });
+
+    it("keeps an overdue the press does not answer, and never marks it again", () => {
+      const board = new Board();
+      board.onStation(signOn(T));
+      const onOverdue = vi.fn();
+      board.sweep(T + HOUR + GRACE + 60, GRACE, 14400, onOverdue);
+      // Pressed 20 minutes after signing on, out of signal for 100 minutes: due again 40 minutes ago,
+      // past the grace still. Cleared, the next sweep logged the same overdue again as new.
+      board.routine(OP_A, T + 2 * HOUR, GRACE, T + 20 * 60);
+      expect(board.get(OP_A)).toMatchObject({ status: "overdue", routineDue: T + 20 * 60 + HOUR, lastContact: T + 2 * HOUR });
+      board.sweep(T + 2 * HOUR + 15, GRACE, 14400, onOverdue);
+      expect(onOverdue).toHaveBeenCalledTimes(1);
+    });
+
+    it("clears an overdue the press does answer", () => {
+      const board = new Board();
+      board.onStation(signOn(T));
+      board.sweep(T + HOUR + GRACE + 60, GRACE, 14400);
+      board.routine(OP_A, T + HOUR + GRACE + 300, GRACE, T + HOUR + GRACE + 30);
+      expect(board.get(OP_A)).toMatchObject({ status: "active", routineDue: T + 2 * HOUR + GRACE + 30 });
+    });
+
+    it("never moves the next check-in earlier for an older press arriving after a newer one", () => {
+      const board = new Board();
+      board.onStation(signOn(T));
+      board.routine(OP_A, T + 600, GRACE);
+      board.routine(OP_A, T + 700, GRACE, T + 300);
+      expect(board.get(OP_A)?.routineDue).toBe(T + 600 + HOUR);
+    });
+
+    it("never reads the press later than now", () => {
+      const board = new Board();
+      board.onStation(signOn(T));
+      board.routine(OP_A, T + 60, GRACE, T + 10 * HOUR);
+      expect(board.get(OP_A)?.routineDue).toBe(T + 60 + HOUR);
+    });
+
+    it("counts from its press when heard before the sign-on that puts them on the board", () => {
+      const board = new Board();
+      expect(board.routine(OP_A, T + 600, GRACE, T + 300)).toBeNull();
+      board.onStation(signOn(T + 660, { restated: true, checkedInAt: T - HOUR }));
+      expect(board.get(OP_A)?.routineDue).toBe(T + 300 + HOUR);
+    });
+
+    it("one with no press, from an older build, reads as it always did", () => {
+      const board = new Board();
+      board.onStation(signOn(T));
+      board.routine(OP_A, T + 600, GRACE);
+      expect(board.get(OP_A)).toMatchObject({ routineDue: T + 600 + HOUR, lastContact: T + 600 });
+    });
+  });
 });
