@@ -336,7 +336,7 @@ function listen(p: Phone): void {
             /* not for this phone */
           }
         },
-        onclose(reasons: string[]) {
+        onclose(reasons: { url: string; reason: string }[]) {
           if (stopping) return;
           say({ phone: p.name, subscriptionClosed: reasons });
           setTimeout(open, 5_000);
