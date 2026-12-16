@@ -609,7 +609,7 @@ export class WatchtowerDaemon {
     }
   }
 
-  private handleOnStation(operatorPubkey: string, rawPayload: unknown, signalId: string): void {
+  private handleOnStation(operatorPubkey: string, rawPayload: unknown, signalId: string, saidAt: number): void {
     // Found in review: this used to trust `payload as OnStationPayload`
     // with zero runtime checking -- a malformed expected_duration
     // (missing/NaN/non-numeric) reached
@@ -638,6 +638,10 @@ export class WatchtowerDaemon {
       routineIntervalSeconds,
       position: payload.share_position ? payload.position : null,
       now: now(),
+      // A phone restating its sign-on is contact, never a check-in [invariant 3]. Its record of the
+      // last tap is read never later than the message carrying it.
+      restated: payload.restated === true,
+      checkedInAt: payload.checked_in_at !== undefined ? Math.min(payload.checked_in_at, saidAt) : null,
       signalId,
     });
   }
@@ -670,7 +674,7 @@ export class WatchtowerDaemon {
     try {
       switch (type) {
         case "on-station": {
-          this.handleOnStation(event.pubkey, payload, event.id);
+          this.handleOnStation(event.pubkey, payload, event.id, event.created_at);
           response = this.ack();
           break;
         }

@@ -430,4 +430,70 @@ describe("Board", () => {
       expect(board.overdueCount).toBe(0);
     });
   });
+
+  /*
+   * When the watch changes hands or this daemon restarts, every phone signed on restates its sign-on by
+   * itself. Read as a sign-on, it restarted each operator's check-in clock, so somebody 95 minutes past
+   * their check-in read as checked in that second. Only a person's tap checks in [invariant 3].
+   */
+  describe("a sign-on the phone restated by itself (2026-12)", () => {
+    const HOUR = 3600;
+    const GRACE = 1800;
+    const T = 1_000_000;
+    const signOn = (now: number, extra: { restated?: boolean; checkedInAt?: number | null } = {}) => ({
+      operator: OP_A, callsign: "OP-1", area: "d", expectedDurationSeconds: 4 * HOUR,
+      routineIntervalSeconds: HOUR, position: null, now, signalId: "e".repeat(64), ...extra,
+    });
+
+    it("keeps somebody past their time past it, on a board that has just started", () => {
+      const board = new Board();
+      const now = T + 95 * 60;
+      board.onStation(signOn(now, { restated: true, checkedInAt: T }));
+      expect(board.get(OP_A)?.routineDue).toBe(T + HOUR);
+      expect(board.get(OP_A)?.lastContact).toBe(now);
+      const onOverdue = vi.fn();
+      board.sweep(now, GRACE, 14400, onOverdue);
+      expect(board.get(OP_A)?.status).toBe("overdue");
+      expect(onOverdue).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps an overdue it already has overdue, without marking it again", () => {
+      const board = new Board();
+      board.onStation(signOn(T));
+      const onOverdue = vi.fn();
+      board.sweep(T + 95 * 60, GRACE, 14400, onOverdue);
+      board.onStation(signOn(T + 95 * 60, { restated: true, checkedInAt: T }));
+      expect(board.get(OP_A)).toMatchObject({ status: "overdue", routineDue: T + HOUR, signedOn: T });
+      board.sweep(T + 96 * 60, GRACE, 14400, onOverdue);
+      expect(onOverdue).toHaveBeenCalledTimes(1);
+    });
+
+    it("never reads as a fresh check-in without the phone's record of the last one: one is due now", () => {
+      const board = new Board();
+      const now = T + 95 * 60;
+      board.onStation(signOn(now, { restated: true }));
+      expect(board.get(OP_A)?.routineDue).toBe(now);
+      // An overdue already here stays where it was.
+      board.onStation(signOn(T));
+      board.sweep(now, GRACE, 14400);
+      board.onStation(signOn(now + 60, { restated: true, checkedInAt: null }));
+      expect(board.get(OP_A)).toMatchObject({ status: "overdue", routineDue: T + HOUR });
+    });
+
+    it("never reads the phone's last check-in later than now", () => {
+      const board = new Board();
+      board.onStation(signOn(T, { restated: true, checkedInAt: T + 10 * HOUR }));
+      expect(board.get(OP_A)?.routineDue).toBe(T + HOUR);
+    });
+
+    it("a sign-on with neither, pressed or from an older build, reads as it always did", () => {
+      const board = new Board();
+      board.onStation(signOn(T));
+      board.sweep(T + 95 * 60, GRACE, 14400);
+      board.onStation(signOn(T + 95 * 60));
+      expect(board.get(OP_A)).toMatchObject({
+        status: "active", routineDue: T + 95 * 60 + HOUR, signedOn: T + 95 * 60, expectedUntil: T + 95 * 60 + 4 * HOUR,
+      });
+    });
+  });
 });

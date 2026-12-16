@@ -38,6 +38,13 @@ export interface OnStationParams {
   position: Position | null;
   now: number;
   /**
+   * A sign-on the phone restated by itself (2026-12), when the watch changed hands or the daemon
+   * restarted: contact, never a check-in [invariant 3]. `checkedInAt` is the phone's own record of
+   * the last check-in or sign-on a person pressed, where it sent one.
+   */
+  restated?: boolean;
+  checkedInAt?: number | null;
+  /**
    * The `on-station` event this entry came from.
    *
    * Kept for one reason: `signals.spec.md` shapes a `20912` as
@@ -49,6 +56,29 @@ export interface OnStationParams {
    * entry beside it already does, and it dies with the board.
    */
   signalId: string;
+}
+
+/**
+ * When somebody is next due to check in, as a sign-on their phone restated tells it (2026-12).
+ *
+ * A restate is the phone saying it is on, never a check-in [invariant 3], so by itself it moves nothing
+ * on. Their last tap as the phone recorded it does, read never later than now: plus the interval, so
+ * somebody already past their time is past it at once. What this board already had counts too, the
+ * later of the two. With neither, their last check-in is unknown and one is due now.
+ */
+export function restatedDue(
+  checkedInAt: number | null | undefined,
+  interval: number,
+  now: number,
+  was: BoardEntry | undefined,
+): number {
+  const at =
+    typeof checkedInAt === "number" && Number.isFinite(checkedInAt) && checkedInAt > 0
+      ? Math.min(checkedInAt, now)
+      : null;
+  const heard = was && was.routineIntervalSeconds !== null ? was.routineDue : null;
+  if (at === null) return heard ?? now;
+  return heard === null ? at + interval : Math.max(heard, at + interval);
 }
 
 /**
@@ -86,29 +116,43 @@ export class Board {
     // signal. A fresh on-station still refreshes every other field
     // (area/duration/etc. may genuinely have changed), it just can't
     // silently un-distress the entry.
-    const wasDistress = this.entries.get(params.operator)?.status === "distress";
+    const was = this.entries.get(params.operator);
+    const wasDistress = was?.status === "distress";
+    const restated = params.restated === true;
+    const interval = params.routineIntervalSeconds;
     const entry: BoardEntry = {
       operator: params.operator,
       callsign: params.callsign,
       team: params.team ?? null,
       area: params.area,
-      signedOn: params.now,
-      expectedUntil: params.now + params.expectedDurationSeconds,
+      signedOn: restated && was ? was.signedOn : params.now,
+      // A restate never moves the time they gave later than this board already has it.
+      expectedUntil:
+        restated && was
+          ? Math.min(was.expectedUntil, params.now + params.expectedDurationSeconds)
+          : params.now + params.expectedDurationSeconds,
       routineDue:
-        params.routineIntervalSeconds !== null
-          ? params.now + params.routineIntervalSeconds
-          : null,
-      routineIntervalSeconds: params.routineIntervalSeconds,
+        interval === null
+          ? null
+          : restated
+            ? restatedDue(params.checkedInAt, interval, params.now, was)
+            : params.now + interval,
+      routineIntervalSeconds: interval,
       lastContact: params.now,
       position: params.position,
-      status: wasDistress ? "distress" : "active",
+      status: "active",
       signalId: params.signalId,
     };
+    // Distress stays until a person ends it. An overdue stays through a restate that knows no newer
+    // check-in than this board does: nothing was answered, and the sweep marks only a crossing, so
+    // resetting it would lose the mark and log the same overdue again as new.
+    if (wasDistress) entry.status = "distress";
+    else if (restated && was?.status === "overdue" && entry.routineDue === was.routineDue) entry.status = "overdue";
     this.entries.set(params.operator, entry);
     this.log(
       `+ ${this.shortId(params.operator)} callsign=${sanitizeForLog(entry.callsign)}${entry.team ? ` team=${sanitizeForLog(entry.team)}` : ""} area=${sanitizeForLog(entry.area)} ` +
         `expected_until=${new Date(entry.expectedUntil * 1000).toISOString()} ` +
-        `last_contact=${new Date(entry.lastContact * 1000).toISOString()} status=${entry.status}`,
+        `last_contact=${new Date(entry.lastContact * 1000).toISOString()} status=${entry.status}${restated ? " restated" : ""}`,
     );
     return entry;
   }
