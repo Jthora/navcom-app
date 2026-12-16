@@ -501,7 +501,17 @@ export const MAP_LINES = {
     code: 'src/lib/areas/team.ts',
     files: null,
     per: 'all',
-    js: null,
+    js: {
+      limit: 45_867,
+      warn: 41_281,
+      measured: 38_223,
+      why:
+        'Measured 2026-12-16 at 38,223 B, at the integration of the internal-mission branches: the area store ' +
+        'and its map pack read a chunk at a time, the points a member drops and their outbox, the warnings ' +
+        'reader, the panel the live map shows, and core’s ein-area/0.1 reader, with what they load that the ' +
+        'root console’s first paint and mount do not. Before it had a line, the same code put Deferred at ' +
+        '59,754 B of 50,176. A phone on no team never loads it.'
+    },
     data: null
   },
   /*
