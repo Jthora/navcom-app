@@ -283,6 +283,59 @@ describe('the latest check-in, kept', () => {
     expect([...store.values()].join('')).not.toContain(mission.id);
   });
 
+  /*
+   * A sign-on restated by the phone itself, when the watch changed hands or a holder's board reloaded: it
+   * moved the last check-in to the moment it arrived, and the panel read somebody 95 minutes past their
+   * check-in as checked in seconds ago (tutorial capture, 2026-12-15). Heard, never a check-in [invariant 3].
+   */
+  describe('a sign-on the phone restated by itself (2026-12)', () => {
+    const restate = (from: string, said: number, extra: Record<string, unknown> = {}) =>
+      signOn(from, undefined, said, { restated: true, ...extra });
+
+    it('leaves the last check-in where it was when it carries that same one, and counts as heard', () => {
+      const { mission, a } = onTeam();
+      side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 600, null);
+      restate(a.pubkey, NOW + 6300, { checked_in_at: NOW + 600 });
+      expect(lastKnown.lastKnownOf(mission.id)[0]).toMatchObject({ checkedInAt: NOW + 600, heardAt: NOW + 6300 });
+    });
+
+    it('never reads as a check-in without the phone’s record of the last one', () => {
+      const { mission, a } = onTeam();
+      restate(a.pubkey, NOW + 6300);
+      expect(lastKnown.lastKnownOf(mission.id)[0]).toMatchObject({ checkedInAt: NOW, heardAt: NOW + 6300 });
+      // On a laptop that has nothing of them yet, the last check-in stays unknown.
+      lastKnown.forgetLastKnown(mission.id, a.pubkey);
+      restate(a.pubkey, NOW + 6400);
+      expect(lastKnown.lastKnownOf(mission.id)[0]).toMatchObject({ checkedInAt: null, heardAt: NOW + 6400 });
+    });
+
+    it('takes the phone’s record where it is newer than this laptop’s', () => {
+      const { mission, a } = onTeam();
+      lastKnown.forgetLastKnown(mission.id, a.pubkey);
+      restate(a.pubkey, NOW + 6300, { checked_in_at: NOW + 600 });
+      expect(lastKnown.lastKnownOf(mission.id)[0]?.checkedInAt).toBe(NOW + 600);
+      // An older one arriving later does not move it back.
+      restate(a.pubkey, NOW + 6400, { checked_in_at: NOW + 300 });
+      expect(lastKnown.lastKnownOf(mission.id)[0]?.checkedInAt).toBe(NOW + 600);
+    });
+
+    it('never reads the phone’s record later than the message that carried it', () => {
+      const { mission, a } = onTeam();
+      restate(a.pubkey, NOW + 6300, { checked_in_at: NOW + 99_999 });
+      expect(lastKnown.lastKnownOf(mission.id)[0]?.checkedInAt).toBe(NOW + 6300);
+    });
+
+    it('a sign-on with neither word, pressed or from an older build, still counts, as before', () => {
+      const { mission, a } = onTeam();
+      restate(a.pubkey, NOW + 6300, { checked_in_at: NOW });
+      signOn(a.pubkey, a.proof, NOW + 6400);
+      expect(lastKnown.lastKnownOf(mission.id)[0]?.checkedInAt).toBe(NOW + 6400);
+      // A word that is not the restate's own reads as no word at all.
+      signOn(a.pubkey, a.proof, NOW + 6500, { restated: 'yes', checked_in_at: NOW });
+      expect(lastKnown.lastKnownOf(mission.id)[0]?.checkedInAt).toBe(NOW + 6500);
+    });
+  });
+
   it('stops noting anything once the mission is closed', () => {
     const { mission, a } = onTeam();
     m.closeMission(mission.id, NOW + 10);

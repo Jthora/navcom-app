@@ -98,7 +98,14 @@ export function noteHeard(
     ? { ...was, callsign, heardAt: Math.max(was.heardAt, said), viaHandover: false }
     : { member, callsign, checkedInAt: null, fix: null, fixAt: null, stoppedSharingAt: null, heardAt: said };
 
-  if (type === 'routine' || type === 'on-station') {
+  if (type === 'on-station' && payload.restated === true) {
+    // A sign-on their phone restated by itself, when the watch changed hands or sharing stopped: heard,
+    // never a check-in [invariant 3]. Its own record of their last tap counts, read never later than
+    // the message, and only where it is newer than what this record already holds.
+    const told = payload.checked_in_at;
+    const at = typeof told === 'number' && Number.isFinite(told) && told > 0 ? Math.min(told, said) : null;
+    if (at !== null && (next.checkedInAt === null || at > next.checkedInAt)) next.checkedInAt = at;
+  } else if (type === 'routine' || type === 'on-station') {
     if (next.checkedInAt === null || said >= next.checkedInAt) next.checkedInAt = said;
   }
   const usable = fix && isValidPosition(fix) ? fix : null;
