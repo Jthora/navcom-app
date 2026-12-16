@@ -38,6 +38,20 @@ const METRES: Record<Exclude<Precision, 'off' | 'area'>, number> = {
 
 const FIELD = 'position_precision';
 
+/** Grids for a fix the phone gave only roughly, the smallest that covers it; past the last, whole tens of km. */
+export const ROUGH_GRIDS = [2_000, 5_000, 10_000] as const;
+
+/**
+ * The grid a fix goes on: the one chosen, unless the phone gave it more roughly than the coarse grid claims
+ * (its stated accuracy past 500 m, as Android gives a page a location the person allowed only approximately,
+ * or a browser on a cell's location). Then the smallest grid that covers it, and `precision_m` says so:
+ * never labelled about 500 m, or exact, for a fix a couple of kilometres wide (the field bench, 2026-12).
+ */
+export function gridFor(choice: 'coarse' | 'exact', accuracy: number | null | undefined): number {
+  if (typeof accuracy !== 'number' || !Number.isFinite(accuracy) || accuracy <= METRES.coarse) return METRES[choice];
+  return ROUGH_GRIDS.find((g) => g >= accuracy) ?? Math.ceil(accuracy / 10_000) * 10_000;
+}
+
 /** Off by default, and it stays off until somebody chooses otherwise. */
 export function precision(): Precision {
   return get<Precision>('accruing', FIELD) ?? 'off';
@@ -129,7 +143,7 @@ export const position = {
         // With the moment the phone took it, so a fix kept while the phone was locked reaches the watch
         // with its own age rather than the age of whatever it rides on [invariant 7].
         const at = Number.isFinite(fix.timestamp) ? Math.floor(fix.timestamp / 1000) : Math.floor(Date.now() / 1000);
-        last = { ...coarsen(fix.coords.latitude, fix.coords.longitude, METRES[p]), at };
+        last = { ...coarsen(fix.coords.latitude, fix.coords.longitude, gridFor(p, fix.coords.accuracy)), at };
         if (none && firstFix) {
           const told = firstFix;
           firstFix = null;

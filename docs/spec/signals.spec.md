@@ -200,7 +200,10 @@ patterns on `20910`.
 }
 ```
 `position` MUST be null unless `share_position` is true. When present it is coarsened to
-~500m by default.
+~500m by default. A fix the phone gave more roughly than that (its stated accuracy past 500 m, as
+Android gives a location the person allowed only approximately) goes on the smallest of a 2, 5 or
+10 km grid that covers it, then whole tens of km, and `precision_m` says which (2026-12): never
+labelled about 500 m, or exact, for a fix a couple of kilometres wide.
 
 On a sign-on, `restated` and `checked_in_at` (2026-12) are carried only by one the client sends by
 itself (a `routine` sent late carries `checked_in_at` too, below): when the watch changes hands ([`watch-state.spec.md`](watch-state.spec.md) §Handover), or when

@@ -5,7 +5,7 @@
  * standing between "roughly where I am" and "which building I am in".
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { coarsen, precision, setPrecision } from './position.svelte';
 
 function installLocalStorage() {
@@ -103,5 +103,59 @@ describe('the setting', () => {
     const allowed = ['off', 'area', 'coarse', 'exact'];
     expect(allowed).not.toContain('public');
     expect(allowed).not.toContain('network');
+  });
+});
+
+/*
+ * A location the phone gives only roughly (the field bench, 2026-12): Android hands a page a fix a
+ * kilometre or more wide where the person allowed only an approximate location, and a browser on a
+ * cell's location does the same. It was put on the 500 m grid and labelled about 500 m, or exact.
+ */
+describe('a fix the phone gives only roughly', () => {
+  type Success = (fix: { coords: { latitude: number; longitude: number; accuracy: number }; timestamp: number }) => void;
+  let give: Success | null = null;
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  beforeEach(() => {
+    give = null;
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { geolocation: { watchPosition: (ok: Success) => ((give = ok), 1), clearWatch: () => {} } }
+    });
+  });
+  afterEach(() => {
+    if (had) Object.defineProperty(globalThis, 'navigator', had);
+    else delete (globalThis as Record<string, unknown>).navigator;
+  });
+
+  async function fixAt(choice: 'coarse' | 'exact', accuracy: number) {
+    const { position } = await import('./position.svelte');
+    setPrecision(choice);
+    position.start();
+    give!({ coords: { latitude: 38.627, longitude: -90.199, accuracy }, timestamp: Date.now() });
+    const fix = position.current;
+    position.stop();
+    return fix;
+  }
+
+  it('goes with its real precision, rounded up, never as about 500 m', async () => {
+    expect((await fixAt('coarse', 1_800))?.precision_m).toBe(2_000);
+    expect((await fixAt('coarse', 4_200))?.precision_m).toBe(5_000);
+    expect((await fixAt('coarse', 25_000))?.precision_m).toBe(30_000);
+  });
+
+  it('is never called exact', async () => {
+    expect((await fixAt('exact', 1_800))?.precision_m).toBe(2_000);
+  });
+
+  it('lands on that coarser grid, so the point says no more than the number', async () => {
+    const fix = (await fixAt('coarse', 1_800))!;
+    expect(metres(fix, PLACES[0]!)).toBeLessThan(2_000);
+    expect(fix).toEqual({ ...coarsen(38.627, -90.199, 2_000), at: fix.at });
+  });
+
+  it('a fix as good as the choice or better goes as chosen', async () => {
+    expect((await fixAt('coarse', 30))?.precision_m).toBe(500);
+    expect((await fixAt('coarse', 500))?.precision_m).toBe(500);
+    expect((await fixAt('exact', 12))?.precision_m).toBe(0);
   });
 });
