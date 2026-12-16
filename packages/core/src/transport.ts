@@ -356,9 +356,10 @@ export async function sendSignal(
    */
   onPublished?: (result: PublishResult) => void,
   /**
-   * When it was made, if not now: a check-in pressed underground and sent once there is signal says
-   * the moment the person pressed it, never the moment it got out. Sent with the later time, it would
-   * tell the watch they were last known well more recently than they were.
+   * When it was made, if not now. Not for a signal that waited: a relay may refuse an ephemeral event
+   * stamped more than a minute back (strfry's default), so a check-in pressed underground and sent once
+   * there is signal goes stamped now, with the moment it was pressed inside
+   * [`RoutinePayload.checked_in_at`] (the field bench, 2026-12).
    */
   createdAt?: number
 ): Promise<Event> {

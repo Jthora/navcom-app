@@ -86,6 +86,22 @@ export interface QueryPayload {
 /** A check-in. Presence is the message; the fix rides along where they share it. */
 export interface RoutinePayload {
   position?: Position;
+  /**
+   * When the person pressed it, in unix seconds, on a check-in that went later than that (2026-12): one
+   * pressed with no signal is kept and sent once something takes it, signed when it goes, because a
+   * relay refuses a short-lived event stamped more than a minute back. The same word a restated sign-on
+   * carries. A watch counts the check-in from this, never later than the message [`pressedAt`].
+   */
+  checked_in_at?: number;
+}
+
+/**
+ * When a check-in was pressed, as the `checked_in_at` it carries says, and never later than `said`, the
+ * message's own time as the reader takes it. Null where it carries none, or one that is not a time: a
+ * reader then dates the check-in as it always did, by the message.
+ */
+export function pressedAt(told: unknown, said: number): number | null {
+  return typeof told === 'number' && Number.isFinite(told) && told > 0 ? Math.min(told, said) : null;
 }
 
 /** Where an operator who shares their position is now. Not contact, and nothing answers it. */

@@ -202,8 +202,8 @@ patterns on `20910`.
 `position` MUST be null unless `share_position` is true. When present it is coarsened to
 ~500m by default.
 
-`restated` and `checked_in_at` (2026-12) are carried only by a sign-on the client sends by itself:
-when the watch changes hands ([`watch-state.spec.md`](watch-state.spec.md) §Handover), or when
+On a sign-on, `restated` and `checked_in_at` (2026-12) are carried only by one the client sends by
+itself (a `routine` sent late carries `checked_in_at` too, below): when the watch changes hands ([`watch-state.spec.md`](watch-state.spec.md) §Handover), or when
 sharing stops. `restated` is `true` there and absent everywhere else; a sign-on a person pressed
 MUST NOT carry it. `checked_in_at` is when that person last checked in or signed on by their own
 tap, as their client recorded it; absent where it has no such record.
@@ -230,11 +230,22 @@ team is an operation's own name, never a person's, and it gates nothing: a watch
 each row's team and to let a holder narrow the list to one team, and a narrowed list MUST still
 show every `Distress` and everybody past their time. Two teams that differ only in case are one.
 
-**`routine`** — `{}`, or `{ "position": {...} }` where the operator shares it. Presence is the
-message. A check-in no relay took is kept and sent again once one does, and its `created_at` is the
-moment the operator pressed it, never the moment it got out (2026-11-04): later, it would tell the
-watch they were known well more recently than they were. A watch reads its time from `created_at`
-and never moves the next check-in earlier for one that arrives late.
+**`routine`** — `{}`, or `{ "position": {...} }` where the operator shares it, and `checked_in_at`
+on one sent later than it was pressed. Presence is the message. A check-in no relay took is kept and
+sent again once one does (2026-11-04), and it is counted from the moment the operator pressed it,
+never the moment it got out: later, it would tell the watch they were known well more recently than
+they were.
+- A kept check-in is **signed when it goes**, and carries the moment it was pressed as
+  `checked_in_at`, in unix seconds, sealed with the rest (2026-12). A `20910` is ephemeral, and a
+  relay may refuse one stamped more than a minute before its own clock (strfry's default, which
+  `relay.damus.io` and `nos.lol` run): stamped when it was pressed, a check-in kept longer than a
+  minute was refused on every retry and never arrived. Its fix keeps its own `at`, and a fix with
+  none is given the press
+- A watch counts the check-in from `checked_in_at`, read never later than the signal's own time, and
+  reads the signal's arrival as contact. A fix it carries is never dated later than the press
+- Without `checked_in_at`, a watch counts it from the signal's own time, as before. One that is not
+  a time is read as absent, never as a reason to refuse the check-in
+- A watch never moves the next check-in earlier for one that arrives late
 
 **`query`**
 ```json
