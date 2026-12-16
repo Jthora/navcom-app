@@ -76,7 +76,10 @@ public final class SharingText {
             if (s.lastSentAt > 0) parts.add("last sent " + clock(s.lastSentAt, zone));
         }
         if (s.checkInDueAt > now) parts.add("next check-in by " + clock(s.checkInDueAt, zone));
-        return String.join(" · ", parts);
+        // Joined by hand: String.join is Android 8.0 and later, and the app runs from 7.0.
+        final StringBuilder out = new StringBuilder();
+        for (String p : parts) out.append(out.length() == 0 ? "" : " · ").append(p);
+        return out.toString();
     }
 
     /** The note left behind when sharing ended without the person's own Stop. */

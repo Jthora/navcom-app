@@ -33,10 +33,17 @@ public final class Wipeable {
         return gone;
     }
 
+    /**
+     * Whether the last part of a path is a link: its real path is not its parent's real path and its name.
+     * By paths, not `java.nio.file`, which Android has only from 8.0 and this app runs from 7.0. Anything
+     * that cannot be read is treated as a link, so it is removed and never followed.
+     */
     static boolean isLink(File f) {
         try {
-            return java.nio.file.Files.isSymbolicLink(f.toPath());
-        } catch (RuntimeException e) {
+            final File parent = f.getAbsoluteFile().getParentFile();
+            if (parent == null) return false;
+            return !f.getCanonicalFile().equals(new File(parent.getCanonicalFile(), f.getName()));
+        } catch (java.io.IOException | RuntimeException e) {
             return true;
         }
     }
