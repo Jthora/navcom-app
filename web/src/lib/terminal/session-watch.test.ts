@@ -333,6 +333,50 @@ describe('a watch taken again by the same holder', () => {
     expect(Math.abs(again.expected_duration - (2 * 3600 - 600))).toBeLessThanOrEqual(5);
     watch.stop();
   });
+
+  /*
+   * Sent as a plain sign-on, the restate read as one, and a new holder's board showed somebody 95
+   * minutes past their check-in as checked in seconds ago, with nothing pressed (2026-12-15). Only a
+   * person's tap checks in [invariant 3]: the restate says it is one, and when they last pressed.
+   */
+  it('says it is restated, with their last check-in, and a sign-on they pressed says neither', async () => {
+    type Told = { restated?: boolean; checked_in_at?: number };
+    replies = (event) =>
+      event.kind === KIND_SIGNAL ? [answer(WATCH, [event.id], { type: 'answer', responder: { kind: 'human', callsign: 'Raven' }, text: 'Out. Noted.' })] : [];
+    const { watch } = await import('./watch.svelte');
+    watch.start();
+    const now = Math.floor(Date.now() / 1000);
+    deliver(station(now - 600));
+    await session.operator.signOn('north side', 4, 60, null);
+    const signedOn = session.operator.session!.at;
+    const pressed = openFromGroup<Told>(WATCH, MY, onStations()[0]!.content);
+    expect(pressed.restated).toBeUndefined();
+    expect(pressed.checked_in_at).toBeUndefined();
+
+    // The watch changes hands with no check-in yet: their sign-on is the last thing they pressed.
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    vi.setSystemTime(Date.now() + 95 * 60_000);
+    deliver(station(now + 95 * 60));
+    await until(() => onStations().length === 2, 3_000, 'the restate after the watch changed hands');
+    expect(openFromGroup<Told>(WATCH, MY, onStations()[1]!.content)).toMatchObject({ restated: true, checked_in_at: signedOn });
+
+    // They check in; the next time it changes hands, that is the time it carries.
+    await session.operator.routine();
+    const checked = session.operator.lastCheckIn!;
+    expect(checked).toBeGreaterThan(signedOn);
+    vi.setSystemTime(Date.now() + 30 * 60_000);
+    deliver(station(now + 125 * 60));
+    await until(() => onStations().length === 3, 3_000, 'the second restate');
+    expect(openFromGroup<Told>(WATCH, MY, onStations()[2]!.content)).toMatchObject({ restated: true, checked_in_at: checked });
+    // Checking in after a restate is still a check-in, which the restate never was.
+    expect(session.operator.checkInDue).toBe(checked + 3600);
+
+    // Stopping sharing restates it too, and is no check-in either.
+    await session.operator.stopSharing();
+    await until(() => onStations().length === 4, 3_000, 'the restate with sharing off');
+    expect(openFromGroup<Told>(WATCH, MY, onStations()[3]!.content)).toMatchObject({ restated: true, checked_in_at: checked });
+    watch.stop();
+  });
 });
 
 describe('a question to a watch held on phones, which a person answers', () => {

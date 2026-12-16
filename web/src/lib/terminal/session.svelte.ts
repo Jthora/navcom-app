@@ -456,8 +456,17 @@ function builtAs(): { build?: string; built_at?: string } {
   return { ...(BUILT_COMMIT ? { build: BUILT_COMMIT } : {}), ...(BUILT_AT ? { built_at: BUILT_AT } : {}) };
 }
 
+/*
+ * A sign-on restated by this phone, never one a person pressed: sent when the watch changes hands and
+ * when sharing stops. It says so (`restated`), and carries when they last checked in or signed on by
+ * their own tap (`checked_in_at`): the last check-in that went, or else the sign-on. Sent as a plain
+ * sign-on, it read as one, and a new holder's board showed somebody 95 minutes past their check-in as
+ * checked in 15 seconds ago with nothing pressed on their phone (tutorial capture, 2026-12-15). Only a
+ * person's tap checks in [invariant 3]; a phone saying it is on is contact.
+ */
 function onStationPayload(): OnStationPayload {
   const now = Math.floor(Date.now() / 1000);
+  const tapped = lastCheckIn ?? session?.at ?? null;
   return {
     callsign: loadIdentity()?.callsign ?? undefined,
     ...(session?.team ? { team: session.team } : {}),
@@ -467,7 +476,9 @@ function onStationPayload(): OnStationPayload {
     routine_interval: session?.routineInterval ?? null,
     share_position: position.current !== null,
     position: position.current,
-    ...joinFor(loadConfig()?.pubkey)
+    ...joinFor(loadConfig()?.pubkey),
+    restated: true,
+    ...(tapped !== null ? { checked_in_at: tapped } : {})
   };
 }
 
@@ -581,6 +592,9 @@ function goOut(): void {
   // It matters most for the operator who is already out. Without it they are invisible
   // to the new watch until their next routine check-in, which by default is an hour of
   // somebody believing they are being watched by a person who cannot see them.
+  //
+  // Nobody pressed anything, so it is marked as restated and carries their last check-in: the new
+  // board shows somebody past their time as past it, never as checked in just now [invariant 3].
   whenWatchChangesHands(() => {
     if (!session) return;
     void run(() => tell('on-station', onStationPayload()));
@@ -990,6 +1004,7 @@ export const operator = {
    * settings. Now: the choice is set to off, the phone stops reading its position, nothing more is
    * sent, and the watch is told once — a sign-on restated with sharing off, so its board shows the last
    * fix as the last one, with when sharing stopped. Peers hear the same on their next heartbeat.
+   * Restated, not a check-in: their next check-in stays where it was, on this phone and on the board.
    */
   async stopSharing() {
     setPrecision('off');
