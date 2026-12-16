@@ -200,6 +200,7 @@ allowed_pubkeys = [${phones.map((p) => `"${p.pubkey}"`).join(", ")}]
 path = "${LOG}"
 retention_days = 90
 drill_state_path = "${join(OUT, "drill.json")}"
+handled_path = "${join(OUT, "handled-signals")}"
 `;
 const CONFIG = join(OUT, "watchtower.toml");
 writeFileSync(CONFIG, config, { mode: 0o600 });
