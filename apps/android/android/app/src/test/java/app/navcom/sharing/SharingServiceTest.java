@@ -183,8 +183,10 @@ public class SharingServiceTest {
     @Test
     public void theFirstFixIsTakenTheLeadBeforeTheNextCheckIn() {
         started(60, "coarse", T0 + 60 * M);
-        assertEquals(T0 + 55 * M, alarm().getTriggerAtMs());
-        assertEquals(AlarmManager.RTC_WAKEUP, alarm().getType());
+        // Read once: Robolectric's getNextScheduledAlarm() takes the alarm it returns off the list.
+        final ShadowAlarmManager.ScheduledAlarm next = alarm();
+        assertEquals(T0 + 55 * M, next.getTriggerAtMs());
+        assertEquals(AlarmManager.RTC_WAKEUP, next.getType());
         assertEquals(0, fixes.requests);
     }
 
