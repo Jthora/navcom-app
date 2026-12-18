@@ -545,3 +545,52 @@ describe('out or home, kept with the latest check-in', () => {
     expect(side.teamOnBoard()!.kept[0]).toMatchObject({ position: null, position_at: null });
   });
 });
+
+/*
+ * A later copy of the team, taken on a laptop where it is already open (the field bench, 2026-12): a
+ * holder who took the team early takes each handover after it the same way.
+ */
+describe('a later handover, with the team open here', () => {
+  it('folds in who the other holder let in and the newer check-ins, and starts no second team', async () => {
+    const handover = await import('./handover');
+    const mission = start();
+    const early = handover.handOverText(mission.id);
+    const a = member(mission.id);
+    signOn(a.pubkey, a.proof, NOW + 60);
+    roster.letIn(mission.id, a.pubkey, 'Heron');
+    side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 600, null);
+    const later = handover.handOverText(mission.id);
+
+    // The incoming laptop took the early copy, and heard the member at the door itself.
+    store.clear();
+    storage.set('accruing', 'secret', secretToHex(newSecretKey()));
+    storage.set('accruing', 'watch_secret', secretToHex(watchSecret));
+    handover.takeOver(early);
+    signOn(a.pubkey, a.proof, NOW + 60);
+    expect(roster.rosterOf(mission.id).find((e) => e.pubkey === a.pubkey)?.mark).toBe('waiting');
+
+    handover.takeOver(later);
+    expect(roster.rosterOf(mission.id).find((e) => e.pubkey === a.pubkey)).toMatchObject({ mark: null, admittedBy: 'Heron' });
+    expect(lastKnown.lastKnownOf(mission.id)[0]?.checkedInAt).toBe(NOW + 600);
+    expect(m.heldMissions()).toHaveLength(1);
+    expect(m.openMission()?.id).toBe(mission.id);
+  });
+
+  it('refuses another team’s copy while one is open here', async () => {
+    const handover = await import('./handover');
+    const first = start();
+    m.closeMission(first.id, NOW + 1);
+    const other = start({ label: 'another' });
+    const theirs = handover.handOverText(other.id);
+    m.forgetMission(other.id);
+    // This laptop's own team is open again; the copy is of a team that is not it.
+    store.clear();
+    storage.set('accruing', 'secret', secretToHex(holderSecret));
+    storage.set('accruing', 'watch_secret', secretToHex(watchSecret));
+    const mine = start({ label: 'mine' });
+    expect(() => handover.takeOver(theirs)).toThrow(/Another private team is open/);
+    expect(m.heldMissions().map((x) => x.id)).toEqual([mine.id]);
+    m.closeMission(mine.id, NOW + 2);
+    expect(handover.takeOver(theirs).id).toBe(other.id);
+  });
+});

@@ -226,3 +226,29 @@ test('a team member whose phone has gone silent stays on the board, past their t
   await standDown(R.page);
   for (const h of [L, R, kite.phone, tern.phone]) await h.context.close();
 });
+
+test('a holder who took the team early takes a later handover, and whoever the other holder let in is let in there too', async ({ browser }) => {
+  test.setTimeout(6 * 60_000);
+  const watch = watchFor();
+  const L = await holder(browser, watch, 0, 'Lighthouse');
+  const R = await holder(browser, watch, 1, 'Relief');
+  await takeWatch(L.page);
+  await startTeam(L.page, 30);
+  // Relief takes the team at the start, to see check-ins on their own laptop.
+  await takeCopy(R.page, await handOverCopy(L.page));
+
+  const kite = await member(browser, await linkFor(L, 'Kite'), 'Kite');
+  await letIn(L.page, 'Kite', kite.code);
+  // Relief heard Kite at the door, and was not there to let them in.
+  await expect(panelOf(R.page, 'Kite').locator('[data-im-waiting]')).toBeVisible({ timeout: 45_000 });
+
+  // The change of shift: a fresh copy, taken over the team already open on Relief's laptop.
+  await takeCopy(R.page, await handOverCopy(L.page));
+  await expect(panelOf(R.page, 'Kite').locator('[data-im-waiting]'), 'Kite, let in by Lighthouse, is still at the door on Relief’s laptop').toHaveCount(0, { timeout: 20_000 });
+  await expect(panelOf(R.page, 'Kite')).toContainText(/let in by Lighthouse/);
+  // One team, as before: the copy did not start a second.
+  await expect(R.page.locator('[data-im-open]')).toHaveCount(1);
+
+  await standDown(L.page);
+  for (const h of [L, R, kite.phone]) await h.context.close();
+});

@@ -354,6 +354,10 @@ export function importFromHolder(text: string): HeldMission {
   if (m.visibility !== 'internal' || m.watch !== publicKeyOf(secret) || !/^[0-9a-f]{32}$/.test(m.id)) {
     throw new MissionError('That mission is for another watch, or is damaged.');
   }
+  // A later copy of the team open here is taken over it (the field bench, 2026-12); another team is not,
+  // as a second team is never started on one watch [`startMission`].
+  const here = openMission();
+  if (here && here.id !== m.id) throw new MissionError('Another private team is open on this laptop. Close it before taking this one.');
   const mine = heldAll()[m.id];
   saveHeld({ ...heldAll(), [m.id]: { ...m, links: [...(mine?.links ?? []), ...m.links.filter((l) => !mine?.links.some((x) => x.print === l.print))] } });
   return m;

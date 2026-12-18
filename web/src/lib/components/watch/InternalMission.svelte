@@ -106,14 +106,16 @@
   }
 
   let fromHolder = $state('');
+  /** Said beside the box it came from, which is below the team once one is open. */
+  let importError = $state<string | null>(null);
   function importIt() {
-    error = null;
+    importError = null;
     try {
       takeOver(fromHolder);
       fromHolder = '';
       refresh();
     } catch (e) {
-      error = e instanceof MissionError ? e.message : 'That could not be added.';
+      importError = e instanceof MissionError ? e.message : 'That could not be added.';
     }
   }
 
@@ -286,11 +288,6 @@
     </Why>
     {#if error}<p class="error">{error}</p>{/if}
     <button onclick={start} disabled={!label.trim()} data-im-start>Start the private team</button>
-    <Why summary="Taking over from the other person on watch">
-      <label for="im-import">What they copied for you</label>
-      <textarea id="im-import" bind:value={fromHolder} rows="2" spellcheck="false"></textarea>
-      <button onclick={importIt} disabled={!fromHolder.trim()}>Add it</button>
-    </Why>
   {:else}
     <p data-im-open>
       <strong>{mission.label}</strong> · ends {dayOf(mission.ends)} · check in every {mission.cadence} minutes
@@ -421,9 +418,9 @@
       {#if exported}
         <textarea readonly rows="3" spellcheck="false">{exported}</textarea>
         <button onclick={() => exported && copy('export', exported)}>{copied === 'export' ? 'Copied' : 'Copy it'}</button>
-      {:else}
-        <button onclick={() => mission && (exported = handOverText(mission.id))}>Show it</button>
       {/if}
+      <!-- Made again at each press: a copy shown earlier in the night holds the team as it was then. -->
+      <button onclick={() => { if (mission) { exported = handOverText(mission.id); copied = null; } }}>Show it</button>
     </Why>
 
     {#if confirmClose}
@@ -435,6 +432,17 @@
     {/if}
     <p class="note">While the team is open, the watch tells everyone a person holds it, not who. Retiring the watch key would name you, so close the team first.</p>
   {/if}
+  <!--
+    With the team open here too (the field bench, 2026-12): a holder who took the team early, to see
+    check-ins, takes each later handover the same way, and who the other holder let in is let in here.
+    Only this one team while it is open [`importFromHolder`].
+  -->
+  <Why summary="Taking over from the other person on watch">
+    <label for="im-import">What they copied for you</label>
+    <textarea id="im-import" bind:value={fromHolder} rows="2" spellcheck="false"></textarea>
+    <button onclick={importIt} disabled={!fromHolder.trim()}>Add it</button>
+    {#if importError}<p class="error">{importError}</p>{/if}
+  </Why>
 
   {#each closed as c (c.id)}
     <p class="note" data-im-closed>
