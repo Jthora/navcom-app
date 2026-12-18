@@ -1,0 +1,148 @@
+#!/bin/bash
+# mac-field: the field-test jobs beside mac-job (tiers 2 to 5 of the field-grade test plan). A request
+# names a job, never a command: nothing outside these jobs runs, and nothing in a plan is ever run.
+#
+#   mac-field hello                                          the kit, the tools, the devices; changes nothing
+#   mac-field web-engines           <ref>                    tier 2: every browser engine
+#   mac-field android-device-matrix <ref> [--plan FILE] [--allow-reinstall]   tier 3: every attached device
+#   mac-field drill-member          --plan FILE              tier 4: the members' steps on a UTC timeline
+#   mac-field long-night            --plan FILE              tier 5: the same, overnight, real location
+#   mac-field restore                                        puts back what a cut-off run left changed
+#   any of them: [--timeout <minutes> | <seconds>s] (at most 12 hours)
+#
+# <ref> is a branch on origin (relay/integration, relay/android-field-native) or a commit id; it is fetched
+# from origin, never from a bundle. FILE is a small JSON plan (16 KB at most), or - for stdin.
+# One JSON object on stdout, also kept as result.json in the run's folder (~/relay-work/field/runs/<id>/).
+# Exit: 0 pass, 1 fail, 2 refused (arguments or plan), 3 refused (needs --allow-reinstall), 4 skipped
+# (no device), 5 setup error, 75 busy, 124 time limit.
+
+set -u
+umask 077
+export LC_ALL=C
+PATH=/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}
+VERSION=1
+JOBS="hello web-engines android-device-matrix drill-member long-night restore"
+KIT=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
+FIELD_HOME=${MAC_FIELD_HOME:-$HOME/relay-work/field}
+M=${MAC_FIELD_SECONDS_PER_MINUTE:-60} # only the kit's tests shorten a minute
+exec 3>&1 1>/dev/null 2>/dev/null
+
+JOB="" REF="" PLAN="" ALLOW_REINSTALL=0 TIMEOUT_S="" TIMEOUT_GIVEN=0 ID="" LOG="" W="" RAW="" RUN="" LIVE=""
+COMMIT="" STEP_FAILED="" FORCED="" CUR_PID="" LOCKED=0 NOTES="" STARTED="" START_S="" DEADLINE="" FINISHED=0
+R_STATUS="" R_EXIT="" RESULT="" DEVS="" WORKERS="" BG=""
+kit_broken() { printf '{"tool": "mac-field", "status": "error", "exit_code": 5, "notes": ["the kit is incomplete: %s"]}\n' "$1" >&3; exit 5; }
+# shellcheck source=./field-lib.sh
+. "$KIT/field-lib.sh" || kit_broken field-lib.sh
+# shellcheck source=./field-run.sh
+. "$KIT/field-run.sh" || kit_broken field-run.sh
+# shellcheck source=./field-undo.sh
+. "$KIT/field-undo.sh" || kit_broken field-undo.sh
+# shellcheck source=./field-dev.sh
+. "$KIT/field-dev.sh" || kit_broken field-dev.sh
+# shellcheck source=./field-rows.sh
+. "$KIT/field-rows.sh" || kit_broken field-rows.sh
+# shellcheck source=./field-matrix.sh
+. "$KIT/field-matrix.sh" || kit_broken field-matrix.sh
+# shellcheck source=./field-web.sh
+. "$KIT/field-web.sh" || kit_broken field-web.sh
+# shellcheck source=./field-drill.sh
+. "$KIT/field-drill.sh" || kit_broken field-drill.sh
+# shellcheck source=./field-hello.sh
+. "$KIT/field-hello.sh" || kit_broken field-hello.sh
+
+trap '[ "$FINISHED" = 1 ] || finish error 5 "mac-field stopped unexpectedly; see the log"' EXIT
+trap 'finish error 130 "stopped by a signal; every device setting was put back"' INT TERM HUP
+refuse() { finish refused 2 "$1"; }
+
+# --- arguments ------------------------------------------------------------------------------------
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --allow-reinstall) ALLOW_REINSTALL=1 ;;
+    --plan) shift; [ $# -gt 0 ] || refuse "--plan needs a file"; PLAN=$1 ;;
+    --timeout)
+      shift
+      v=${1:-}; v=${v%s}
+      case "$v" in '' | *[!0-9]*) refuse "--timeout takes whole minutes, or seconds ending in s" ;; esac
+      [ ${#v} -le 6 ] || refuse "--timeout must be between 1 second and 12 hours"
+      case "$1" in *s) TIMEOUT_S=$((10#$v)) ;; *) TIMEOUT_S=$((10#$v * 60)) ;; esac
+      { [ "$TIMEOUT_S" -ge 1 ] && [ "$TIMEOUT_S" -le 43200 ]; } || refuse "--timeout must be between 1 second and 12 hours"
+      TIMEOUT_GIVEN=1 ;;
+    --jobs) FINISHED=1; printf '%s\n' "$JOBS" | tr ' ' '\n' >&3; exit 0 ;;
+    --version) FINISHED=1; printf 'mac-field %s\n' "$VERSION" >&3; exit 0 ;;
+    -h | --help) FINISHED=1; sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//' >&3; exit 0 ;;
+    -*) refuse "unknown option: $1" ;;
+    *) if [ -z "$JOB" ]; then JOB=$1; elif [ -z "$REF" ]; then REF=$1; else refuse "too many arguments"; fi ;;
+  esac
+  shift
+done
+[ -n "$JOB" ] || refuse "no job named; jobs: $JOBS"
+case " $JOBS " in *" $JOB "*) ;; *) JOB=""; refuse "not an allowed job (jobs: $JOBS)" ;; esac
+case "$JOB" in
+  web-engines | android-device-matrix) [ -n "$REF" ] || refuse "$JOB needs a ref: a branch on origin or a commit id" ;;
+  *) [ -z "$REF" ] || { REF=""; refuse "$JOB takes no ref"; } ;;
+esac
+case "$JOB" in
+  drill-member | long-night) [ -n "$PLAN" ] || refuse "$JOB needs --plan FILE" ;;
+  android-device-matrix) ;;
+  *) [ -z "$PLAN" ] || refuse "$JOB takes no plan" ;;
+esac
+[ "$ALLOW_REINSTALL" = 0 ] || [ "$JOB" = android-device-matrix ] || refuse "--allow-reinstall applies only to android-device-matrix"
+if [ -n "$REF" ]; then
+  ref_re='^[A-Za-z0-9][A-Za-z0-9._/+-]*$'
+  if ! [[ $REF =~ $ref_re ]] || [ ${#REF} -gt 200 ]; then REF=""; refuse "not an acceptable ref: letters, digits and . _ / + - only"; fi
+  case "$REF" in *..* | *//* | */ | *. | *.lock | */.*) REF=""; refuse "not an acceptable ref name" ;; esac
+fi
+if [ -n "$PLAN" ] && [ "$PLAN" != - ]; then
+  [ -f "$PLAN" ] && [ -r "$PLAN" ] || refuse "the plan is not a readable file"
+  [ "$(wc -c <"$PLAN" | tr -d ' ')" -le 16384 ] || refuse "the plan is larger than 16 KB"
+fi
+[ "$(id -u)" != 0 ] || refuse "mac-field does not run as root"
+if [ -z "$TIMEOUT_S" ]; then
+  case "$JOB" in hello | restore) TIMEOUT_S=600 ;; web-engines) TIMEOUT_S=10800 ;; android-device-matrix) TIMEOUT_S=21600 ;; *) TIMEOUT_S=43200 ;; esac
+fi
+
+# --- the kit is what was installed, the lock, the run's folders ----------------------------------------
+if [ -f "$KIT/SHA256SUMS" ] && ! (cd "$KIT" && { shasum -a 256 -c SHA256SUMS || sha256sum -c SHA256SUMS; } >/dev/null 2>&1); then
+  FORCED=error; finish error 5 "the kit's files do not match its SHA256SUMS: write them out again (MAC-FIELD-SETUP.md)"
+fi
+if ! mkdir -p "$FIELD_HOME/runs" "$FIELD_HOME/raw" "$FIELD_HOME/work" "$FIELD_HOME/pending" || ! chmod 700 "$FIELD_HOME"; then finish error 5 "cannot create $FIELD_HOME"; fi
+if mkdir "$FIELD_HOME/lock" 2>/dev/null; then LOCKED=1
+else
+  p=$(cat "$FIELD_HOME/lock/pid" 2>/dev/null)
+  if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then finish busy 75 "another field job is running; one at a time"; fi
+  rm -rf "$FIELD_HOME/lock"; mkdir "$FIELD_HOME/lock" 2>/dev/null || finish busy 75 "another field job took the lock"
+  LOCKED=1
+fi
+echo $$ >"$FIELD_HOME/lock/pid"
+ID=$(date -u +%Y%m%dT%H%M%SZ)-$$ STARTED=$(utc) START_S=$(now)
+DEADLINE=$((START_S + TIMEOUT_S))
+RUN=$FIELD_HOME/runs/$ID RAW=$FIELD_HOME/raw/$ID W=$FIELD_HOME/work/$ID
+mkdir -m 700 "$RUN" "$RAW" "$W" "$W/dev" || finish error 5 "cannot create the run's folders"
+for d in "$FIELD_HOME"/work/*; do [ "$d" = "$W" ] || rm -rf "$d"; done
+# shellcheck disable=SC2012
+for d in runs raw; do ls -1t "$FIELD_HOME/$d" | tail -n +21 | while IFS= read -r x; do rm -rf "${FIELD_HOME:?}/$d/$x"; done; done
+LOG=$RUN/log.txt LIVE=$RUN/live.jsonl RESULT=$RUN/result-body.json SRC=$FIELD_HOME/src
+: >"$LOG"
+exec 1>>"$LOG" 2>&1
+if [ -n "$PLAN" ]; then
+  if [ "$PLAN" = - ]; then head -c 16385 >"$W/plan.json"; else cp "$PLAN" "$W/plan.json"; fi
+  [ "$(wc -c <"$W/plan.json" | tr -d ' ')" -le 16384 ] || refuse "the plan is larger than 16 KB"
+fi
+exec </dev/null
+command -v caffeinate >/dev/null 2>&1 && { caffeinate -i -s -w $$ & }
+setup_env
+log "mac-field $VERSION: job=$JOB ref=${REF:--} time limit ${TIMEOUT_S}s"
+
+case "$JOB" in
+  hello) job_hello ;;
+  restore) job_restore ;;
+  web-engines) job_web_engines ;;
+  android-device-matrix) job_android_device_matrix ;;
+  drill-member | long-night) job_drill ;;
+esac
+rc=$?
+if [ -n "$FORCED" ]; then finish "$FORCED" "$rc"
+elif [ $rc -eq 0 ]; then finish pass 0
+elif [ $rc -eq 124 ]; then finish timeout 124
+else finish fail 1
+fi
