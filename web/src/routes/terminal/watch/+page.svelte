@@ -295,7 +295,8 @@
       status: e.status,
       note: floorNote(e, nowS),
       detail: floorDetail(e, nowS),
-      pin: floorPin(e, nowS)
+      pin: floorPin(e, nowS),
+      kept: !board.heardSignOn(e.operator)
     }))
   );
 

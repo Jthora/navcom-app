@@ -201,7 +201,10 @@ test('a team member whose phone has gone silent stays on the board, past their t
   await expect.soft(rowOf(L.page, 'Tern'), 'after a reload, Tern, silent and past their time, is not on the board').toBeVisible({ timeout: 30_000 });
   await expect.soft(rowOf(L.page, 'Tern')).toHaveAttribute('data-status', 'overdue', { timeout: 5_000 });
   await expect.soft(rowOf(L.page, 'Kite')).toHaveAttribute('data-status', 'active');
-  // Nothing on the row the record does not hold: no build of theirs was heard here to call older.
+  // From the team's record, and said to be; nothing on it the record does not hold: no build of theirs was
+  // heard here to call older.
+  await expect.soft(rowOf(L.page, 'Tern')).toHaveAttribute('data-kept', '');
+  await expect.soft(rowOf(L.page, 'Kite')).not.toHaveAttribute('data-kept', '');
   await expect.soft(rowOf(L.page, 'Tern').locator('[data-floor-build]')).toHaveCount(0);
 
   // 2. A new holder arrives, takes the team copy and the watch, and the first holder goes home.
@@ -213,6 +216,7 @@ test('a team member whose phone has gone silent stays on the board, past their t
   await expect.soft(rowOf(R.page, 'Tern'), 'after a handover, Tern, silent and past their time, is not on the new holder’s board').toBeVisible({ timeout: 30_000 });
   await expect.soft(rowOf(R.page, 'Tern')).toHaveAttribute('data-status', 'overdue', { timeout: 5_000 });
   await expect.soft(rowOf(R.page, 'Kite')).toHaveAttribute('data-status', 'active');
+  await expect.soft(rowOf(R.page, 'Tern')).toHaveAttribute('data-kept', '');
   await expect.soft(rowOf(R.page, 'Tern').locator('[data-floor-build]')).toHaveCount(0);
   for (const [who, H] of [['Lighthouse, reloaded', L.page], ['Relief', R.page]] as const) {
     const rows = await H.locator('.nc-floor-row').allInnerTexts().catch(() => []);
@@ -224,6 +228,7 @@ test('a team member whose phone has gone silent stays on the board, past their t
   await tern.phone.setSignal(true);
   await expect(panelOf(R.page, 'Tern').locator('[data-im-not-heard]'), 'Tern’s phone, back, is heard by the new holder').toHaveCount(0, { timeout: 90_000 });
   await expect(rowOf(R.page, 'Tern')).toHaveCount(1);
+  await expect(rowOf(R.page, 'Tern')).not.toHaveAttribute('data-kept', '', { timeout: 20_000 });
   await expect(rowOf(R.page, 'Tern')).toHaveAttribute('data-status', 'overdue');
 
   await standDown(R.page);

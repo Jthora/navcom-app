@@ -46,6 +46,8 @@
     detail?: string | null;
     /** Where they shared they were, handed off to a street map beside this screen. */
     pin?: { href: string; label: string } | null;
+    /** On the board from the private team's record, not heard by this board since it opened. */
+    kept?: boolean;
   }
 
   let {
@@ -61,7 +63,7 @@
 {:else}
   <div class="nc-floor" data-floor>
     {#each entries as e (e.operator)}
-      <div class="nc-floor-row" data-status={e.status} animate:flip={{ duration: 320 }}>
+      <div class="nc-floor-row" data-status={e.status} data-kept={e.kept ? '' : undefined} animate:flip={{ duration: 320 }}>
         <span class="nc-floor-mark"></span>
         <span>
           <span class="nc-floor-name">{e.callsign}</span>

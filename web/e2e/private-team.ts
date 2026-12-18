@@ -165,7 +165,8 @@ export async function privateTeamNight(holder: Phone, member: Phone, liaison: Ph
   // The relays still name her until she stands that claim down, or takes the watch again.
   await H.locator('[data-orphaned]').waitFor({ timeout: 20_000 }).catch(() => {});
   await takeWatch(H);
-  const row = H.locator('.nc-floor-row', { hasText: `Wren-${o.tag}` });
+  // The row the restate makes, not the one the private team's record shows until it comes (`data-kept`).
+  const row = H.locator('.nc-floor-row:not([data-kept])', { hasText: `Wren-${o.tag}` });
   await o.timed('the member’s restated sign-on reaches the reloaded board', () => expect(row).toBeVisible({ timeout: W }));
   // Due thirty minutes from the check-in they pressed, not from the restate: 27 or 28 min to go.
   const note = (await row.locator('.nc-floor-when').innerText()).trim();
