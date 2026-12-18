@@ -843,6 +843,39 @@ reads a restate as a check-in and dates a fix by its message, and failed; the ph
 the build before its fix and passed after; the held check-in runs beside a control relay that takes any
 stamp; each fixed defect has a unit test that failed on the code before it.
 
+## A member out and silent, on a board that has just opened, 2026-12-18
+
+The drill's rehearsal, a script holding a private team's watch through a compressed night against two
+scripted phones, found three things on the holders' screens that every spec above passed
+(`e2e/journey-silent-member.spec.ts`, in the journeys):
+
+- **A reload, or a new holder, lost a member whose phone had gone silent.** A board makes a row only from a
+  sign-on, and the relays keep one five minutes, so a member in airplane mode for longer was gone from "Who
+  is out" on a reloaded board and never on a new holder's, past their time, while the team panel beside it,
+  kept on the laptop, still had them. The two-holders journey could not see it: its members' phones kept
+  their signal, and restated at every change of hands. The laptop's record of each member now keeps whether
+  their latest word was a sign-on or a stand-down, and the board shows a member it keeps from that record
+  until it hears them [watch-state.spec.md, Handover], marked as such on the row (`data-kept`). Failed on the
+  build before: the row was not found, after the reload and on the new holder's board.
+- **The board and the team panel disagreed about who was past their time.** The board used core's 30
+  minutes' grace for everybody; the panel, the team's. With 15, the panel said "past their time" a quarter of
+  an hour before the board did. Failed on the build before: the row read active while the panel said past.
+- **A team copy could be taken only once.** The incoming holder's control was shown only while no team was
+  open, and the outgoing holder's copy was made once and then kept on screen. Failed on the build before:
+  the control was not there.
+
+Two more came from running the fix: a row from the record read as an older build, since it carries none,
+and the private team's journey, which read the reloaded board's first row as the restate's, would have
+passed a restate read as a check-in again once the record's row came first. Both fixed; the journey now
+waits for the row the restate makes.
+
+The one thing a spec here sets that a phone would not: the silent member's clock, set back so their
+sign-on reads as made long enough ago to be past their time, since a team's times are half an hour and more.
+
+At the fix, on relays here: the new journey's three tests in 8.1 minutes; the held check-in, the night's
+edges, the private team and the two holders' journeys, 13 tests in 36.1 minutes; the web unit suite, 1,887
+tests in 139 files; svelte-check, no errors.
+
 ## The part that is not architectural
 
 Several of the nine came from editing files by string replacement against text written from
