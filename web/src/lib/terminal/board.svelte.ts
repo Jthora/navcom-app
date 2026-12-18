@@ -86,7 +86,7 @@ import { routineTo, sendEach } from './refusing.svelte';
 import { subscribeLive, type LiveSubscription } from './subscribe';
 import { watchKey, watchPubkey } from './watch-key';
 import { night, waited } from './watch-night.svelte';
-import { internalHeard, shownHolder } from './internal/watch-side';
+import { internalHeard, shownHolder, teamOnBoard } from './internal/watch-side';
 
 /** How often watch state is republished. A stale state reads Dark, which is the point. */
 export const WATCH_BEAT_SECONDS = 120;
@@ -430,11 +430,30 @@ export const board = {
    * A screen passes a clock that moves. Read through `entries` alone, overdue was decided only when
    * something arrived, so on a quiet night somebody passed their time and the board still read
    * active until the next signal from anybody.
+   *
+   * While a private team is open here [`teamOnBoard`], its members are past their time by the team's
+   * grace, as the team panel marks them, and a member it keeps who is out and has not been heard by this
+   * board since it opened is on it from that record: a reload, or a new holder, otherwise lost a member
+   * whose phone had gone silent (the field bench, 2026-12). Read here, never kept in the board.
    */
   entriesAt(now: number): BoardEntry[] {
-    return entries
-      .map((e) => ({ ...e, status: isOverdue(e, now) ? ('overdue' as const) : e.status }))
+    const team = teamOnBoard();
+    const here = new Set(entries.map((e) => e.operator));
+    const kept = (team?.kept ?? [])
+      .filter((k) => !here.has(k.operator))
+      // A Distress of theirs on the board is what their row says [invariant 2].
+      .map((k) => (waiting.some((w) => w.type === 'distress' && w.operator === k.operator) ? { ...k, status: 'distress' as const } : k));
+    return [...entries, ...kept]
+      .map((e) => ({ ...e, status: isOverdue(e, now, team?.members.has(e.operator) ? team.lifetimes : undefined) ? ('overdue' as const) : e.status }))
       .sort(boardOrder);
+  },
+
+  /**
+   * Whether this board can ask them to check in: it has heard them sign on, so it knows where they
+   * listen and what to name. A member on the board from the private team's record alone has not been.
+   */
+  canAsk(operator: string): boolean {
+    return !!lastHeard[operator] && !!signedOnAs[operator];
   },
 
   /**

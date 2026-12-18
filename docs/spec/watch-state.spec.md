@@ -201,7 +201,7 @@ holds who is out, and someone who has stood down is not out.
 | | Default | Behaviour |
 |---|---|---|
 | Routine interval | 3600s | Set by operator at sign-on; `null` disables |
-| Overdue grace | 1800s | Past `expected_until`, or past `routine_due` |
+| Overdue grace | 1800s | Past `expected_until`, or past `routine_due`. A private team's members: the team's own grace (§Handover) |
 | Hard expiry | `expected_until + 14400s` | Entry is dropped — **except** `status = distress` |
 | Distress hold | Until human closure | A `distress` entry MUST NOT expire automatically, and MUST NOT be dropped by hard expiry |
 
@@ -295,6 +295,18 @@ So the incoming watch starts empty and fills from the operators themselves:
   each handover, a phone lying in a ditch included (found 2026-12-15)
 - Until it arrives, an empty board means *"nothing heard yet"*, and a client MUST NOT
   present it as *"nobody is out"*
+
+**A private team's members are the exception, and only on a device holding the team** (2026-12). A
+re-announce needs a phone with signal, and a member whose phone is silent for longer than the relays'
+five minutes was on no reloaded board and no new holder's, while the team panel beside it still had them
+past their time (the drill's rehearsal). A device holding an internal mission already keeps each member's
+latest record with tonight's data, and the copy a holder hands the next carries it; it keeps there too
+whether their latest word was a sign-on or a stand-down, by when each was said, and the time they gave to
+be back. A board MUST show a member it keeps whose latest word was a sign-on, from that record, until it
+hears them itself: their next check-in due from the last one they pressed, as for a re-announce, and their
+last fix with its age, none if they stopped sharing it. Read from the record on each reading, never kept in
+the board. Its members are past their time by the team's grace, which their links gave them and the team
+panel marks them by; anybody else on the board keeps the watch's.
 
 ### Retiring a key (2026-11-04)
 

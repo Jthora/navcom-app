@@ -471,3 +471,77 @@ describe('a change of shift', () => {
     expect(lastKnown.lastKnownOf(theirs.id)[0]).toMatchObject({ checkedInAt: NOW + 3600, viaHandover: false });
   });
 });
+
+/*
+ * Out or home, and when they are due back, kept with each member's latest (the field bench, 2026-12): what
+ * a board that has just opened needs to show a member who is out and silent, and nobody who went home.
+ */
+describe('out or home, kept with the latest check-in', () => {
+  function onTeam() {
+    const mission = start({ cadence: 30, grace: 15 });
+    const a = member(mission.id);
+    signOn(a.pubkey, a.proof, NOW, { expected_duration: 6 * 3600 });
+    roster.letIn(mission.id, a.pubkey, 'Heron');
+    return { mission, a, record: () => lastKnown.lastKnownOf(mission.id).find((r) => r.member === a.pubkey)! };
+  }
+
+  it('keeps the latest sign-on and stand-down by when each was said, whichever arrives first', () => {
+    const { a, record } = onTeam();
+    expect(record()).toMatchObject({ signedOnAt: NOW, expectedUntil: NOW + 6 * 3600 });
+    expect(record().stoodDownAt ?? null).toBeNull();
+    side.internalHeard('stood-down', a.pubkey, 'Kite', {}, NOW + 600, null);
+    expect(record()).toMatchObject({ signedOnAt: NOW, stoodDownAt: NOW + 600 });
+    // An older stand-down handed over late moves nothing back.
+    side.internalHeard('stood-down', a.pubkey, 'Kite', {}, NOW + 300, null);
+    expect(record().stoodDownAt).toBe(NOW + 600);
+    signOn(a.pubkey, a.proof, NOW + 900, { expected_duration: 3600 });
+    expect(record()).toMatchObject({ signedOnAt: NOW + 900, stoodDownAt: NOW + 600, expectedUntil: NOW + 900 + 3600 });
+  });
+
+  it('takes the time a restate gives to be back, never later than what is left, nor than this record has it', () => {
+    const { a, record } = onTeam();
+    signOn(a.pubkey, a.proof, NOW + 600, { restated: true, expected_duration: 0, expected_until: NOW + 7 * 3600 });
+    expect(record().expectedUntil).toBe(NOW + 600);
+    signOn(a.pubkey, a.proof, NOW + 900, { restated: true, expected_duration: 3600 });
+    expect(record().expectedUntil).toBe(NOW + 600);
+  });
+
+  it('goes across at a change of shift with the rest of the record', async () => {
+    const handover = await import('./handover');
+    const { mission, a } = onTeam();
+    side.internalHeard('stood-down', a.pubkey, 'Kite', {}, NOW + 600, null);
+    const text = handover.handOverText(mission.id);
+    store.clear();
+    storage.set('accruing', 'secret', secretToHex(newSecretKey()));
+    storage.set('accruing', 'watch_secret', secretToHex(watchSecret));
+    const theirs = handover.takeOver(text);
+    expect(lastKnown.lastKnownOf(theirs.id)[0]).toMatchObject({ signedOnAt: NOW, stoodDownAt: NOW + 600, viaHandover: true });
+  });
+
+  it('is what the board reads for the open team: its grace, who is on it, and a row for each who is out', () => {
+    const { mission, a } = onTeam();
+    const b = member(mission.id);
+    signOn(b.pubkey, b.proof, NOW + 60, { expected_duration: 3600 });
+    roster.letIn(mission.id, b.pubkey, 'Heron');
+    side.internalHeard('stood-down', b.pubkey, 'Kite', {}, NOW + 120, null);
+    const stranger = publicKeyOf(newSecretKey());
+    signOn(stranger, undefined, NOW + 60);
+    const team = side.teamOnBoard()!;
+    expect(team.lifetimes.overdueGrace).toBe(15 * 60);
+    expect([...team.members].sort()).toEqual([a.pubkey, b.pubkey].sort());
+    // b went home; the stranger is heard, marked, and nothing of theirs is kept.
+    expect(team.kept.map((r) => r.operator)).toEqual([a.pubkey]);
+    expect(team.kept[0]).toMatchObject({ routine_interval: 1800, routine_due: NOW + 1800, last_contact: NOW, expected_until: NOW + 6 * 3600, status: 'active' });
+    m.closeMission(mission.id, NOW + 200);
+    expect(side.teamOnBoard()).toBeNull();
+  });
+
+  it('shows no fix on the board once they stopped sharing it, though the team keeps it, marked', () => {
+    const { mission, a } = onTeam();
+    side.internalHeard('routine', a.pubkey, 'Kite', {}, NOW + 60, { lat: -40.1, lon: -130.4, precision_m: 500 });
+    expect(side.teamOnBoard()!.kept[0]).toMatchObject({ position: { lat: -40.1 }, position_at: NOW + 60 });
+    signOn(a.pubkey, a.proof, NOW + 120, { restated: true, share_position: false });
+    expect(lastKnown.lastKnownOf(mission.id)[0]?.stoppedSharingAt).toBe(NOW + 120);
+    expect(side.teamOnBoard()!.kept[0]).toMatchObject({ position: null, position_at: null });
+  });
+});

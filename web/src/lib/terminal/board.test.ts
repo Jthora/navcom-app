@@ -1799,3 +1799,146 @@ describe('another holder of this key, heard or gone quiet', () => {
   });
 });
 
+
+/*
+ * A private team open on this watch, as the board reads it (the field bench, 2026-12): its members past
+ * their time by the team's grace, as the team panel marks them, and a member it keeps who is out and
+ * silent on a board that has just opened. Storage stands in for the laptop's, with the team written as
+ * the team's screens write it; the key the board reads with opens what the team keeps.
+ */
+describe('a private team open on this watch (the field bench, 2026-12)', () => {
+  const MIN = 60;
+  const MISSION = 'ab'.repeat(16);
+  const kite = newSecretKey();
+  const kitePub = publicKeyOf(kite);
+  const raven = newSecretKey();
+  const ravenPub = publicKeyOf(raven);
+  const NOW = () => Math.floor(Date.now() / 1000);
+  /** A sign-on pressed at `at`, or one the phone restated, checking in every 30 minutes. */
+  const signOn = (who: Uint8Array, callsign: string, at: number, extra: Record<string, unknown> = {}) =>
+    finalizeEvent(
+      buildSignal(who, to, 'on-station', {
+        callsign, area: 'with the team', expected_duration: 6 * 3600,
+        routine_interval: 30 * MIN, share_position: false, position: null, ...extra
+      } as never, at),
+      who
+    );
+  const rowOf = (b: typeof board, pub: string, now: number) => b.entriesAt(now).find((e) => e.operator === pub);
+  /** The board after this laptop's page reloads: a fresh module, the same storage. */
+  const reloaded = async () => {
+    vi.resetModules();
+    const fresh = (await import('./board.svelte')).board;
+    fresh.start();
+    await settle();
+    return fresh;
+  };
+
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+      key: (i: number) => [...store.keys()][i] ?? null,
+      get length() { return store.size; },
+      clear: () => store.clear()
+    });
+    // A team checking in every 30 minutes with 15 minutes' grace, with Kite let in; Raven is not on it.
+    localStorage.setItem('navcom.wipeable', JSON.stringify({
+      internal_held: {
+        [MISSION]: {
+          id: MISSION, visibility: 'internal', label: 'Night', key: '00'.repeat(32), watch: watchPub,
+          cadence: 30, grace: 15, precision: 'coarse', startedAt: NOW() - 3 * 3600, ends: NOW() + 86_400,
+          keepDays: 0, holderNames: ['Watch'], links: []
+        }
+      },
+      internal_roster: {
+        [MISSION]: [{ pubkey: kitePub, callsign: 'Kite', print: null, joinedAt: NOW() - 3 * 3600, lastSignOn: NOW() - 3 * 3600, mark: null }]
+      }
+    }));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('marks a member past their time by the team’s grace, and anybody else by the watch’s', () => {
+    const now = NOW();
+    // Both signed on 50 minutes ago and have not checked in since: due 20 minutes ago.
+    deliver(signOn(kite, 'Kite', now - 50 * MIN));
+    deliver(signOn(raven, 'Raven', now - 50 * MIN));
+    expect(rowOf(board, kitePub, now)?.status).toBe('overdue');
+    expect(rowOf(board, ravenPub, now)?.status).toBe('active');
+    // Ten minutes earlier, Kite was inside the team's 15.
+    expect(rowOf(board, kitePub, now - 10 * MIN)?.status).toBe('active');
+  });
+
+  it('with no team open, reads every row by the watch’s grace, as it always did', () => {
+    localStorage.clear();
+    const now = NOW();
+    deliver(signOn(kite, 'Kite', now - 50 * MIN));
+    expect(rowOf(board, kitePub, now)?.status).toBe('active');
+  });
+
+  it('keeps a member who is out and silent on a reloaded board, past their time from the check-in they pressed', async () => {
+    const now = NOW();
+    deliver(signOn(kite, 'Kite', now - 70 * MIN));
+    // Kite checks in once, by a tap, then is heard no more.
+    deliver(finalizeEvent(buildSignal(kite, to, 'routine', {}, now - 55 * MIN), kite));
+    const fresh = await reloaded();
+    const row = rowOf(fresh, kitePub, now);
+    expect(row, 'Kite, out and silent, is not on the reloaded board').toBeDefined();
+    expect(row).toMatchObject({ callsign: 'Kite', routine_due: now - 25 * MIN, last_contact: now - 55 * MIN, status: 'overdue' });
+    // Read, never kept: the board still holds nothing it was not told.
+    expect(fresh.canAsk(kitePub)).toBe(false);
+    fresh.forget();
+  });
+
+  it('never shows a member whose last word was a stand-down, in whatever order the two arrive', async () => {
+    const now = NOW();
+    deliver(signOn(kite, 'Kite', now - 70 * MIN));
+    deliver(finalizeEvent(buildSignal(kite, to, 'stood-down', {}, now - 20 * MIN), kite));
+    let fresh = await reloaded();
+    expect(rowOf(fresh, kitePub, now)).toBeUndefined();
+    // A relay hands a reloaded board the stand-down first and the older sign-on after: still home.
+    fresh.forget();
+    fresh = await reloaded();
+    deliver(signOn(kite, 'Kite', now - 70 * MIN));
+    fresh.forget();
+    fresh = await reloaded();
+    expect(rowOf(fresh, kitePub, now)).toBeUndefined();
+    // Out again by a later sign-on: shown again.
+    deliver(signOn(kite, 'Kite', now - 10 * MIN));
+    fresh.forget();
+    fresh = await reloaded();
+    expect(rowOf(fresh, kitePub, now)?.status).toBe('active');
+    fresh.forget();
+  });
+
+  it('shows nobody this team does not keep: a key that is not on it is shown only while this board hears it', async () => {
+    const now = NOW();
+    deliver(signOn(raven, 'Raven', now - 70 * MIN));
+    expect(rowOf(board, ravenPub, now)).toBeDefined();
+    const fresh = await reloaded();
+    expect(rowOf(fresh, ravenPub, now)).toBeUndefined();
+    fresh.forget();
+  });
+
+  it('puts their own row in the kept one’s place once this board hears them, one row each', async () => {
+    const now = NOW();
+    deliver(signOn(kite, 'Kite', now - 70 * MIN));
+    const fresh = await reloaded();
+    deliver(signOn(kite, 'Kite', now - 5, { restated: true, checked_in_at: now - 70 * MIN }));
+    const rows = fresh.entriesAt(now).filter((e) => e.operator === kitePub);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ last_contact: now - 5, routine_due: now - 40 * MIN, status: 'overdue' });
+    expect(fresh.canAsk(kitePub)).toBe(true);
+    fresh.forget();
+  });
+
+  it('reads their Distress on their row, kept or heard', async () => {
+    const now = NOW();
+    deliver(signOn(kite, 'Kite', now - 70 * MIN));
+    const fresh = await reloaded();
+    deliver(finalizeEvent(buildDistress(kite, to, { position: null, area: 'with the team' }, now - 5), kite));
+    expect(rowOf(fresh, kitePub, now)?.status).toBe('distress');
+    fresh.forget();
+  });
+});

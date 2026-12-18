@@ -37,6 +37,16 @@ export interface LastKnown {
   heardAt: number;
   /** True while this record came from another holder's laptop at handover and nothing was heard here since. */
   viaHandover?: boolean;
+  /**
+   * Their latest sign-on, pressed or restated, and their latest stand-down, each by when it was said: out
+   * while the first is the later, or there is no stand-down (the field bench, 2026-12). So a board that
+   * has just opened shows a member who is out and silent, and never one who went home [`teamOnBoard`].
+   * Absent on a record kept before these were.
+   */
+  signedOnAt?: number | null;
+  stoodDownAt?: number | null;
+  /** The time they gave to be back, as their latest sign-on said it. Absent: none heard. */
+  expectedUntil?: number | null;
 }
 
 /** A signal's type, as the board read it: `on-station`, `routine`, `position`, a `distress`, and the rest. */
@@ -47,14 +57,26 @@ function sealedAll(): Record<string, string> {
   return v && typeof v === 'object' ? v : {};
 }
 
+/**
+ * The last sealed text opened, and what it held: the board reads the team on every redraw, and opening
+ * costs a key agreement each time. In this page only, and only ever for the text storage still holds.
+ */
+let opened: { by: string; text: string; records: LastKnown[] } | null = null;
+
 /** Every member's record for a mission, opened with this device's key. None, if this key cannot open them. */
 export function lastKnownOf(missionId: string): LastKnown[] {
   const me = loadIdentity();
   const text = sealedAll()[missionId];
-  if (!me || !text) return [];
+  if (!me || !text) {
+    opened = null;
+    return [];
+  }
+  if (opened && opened.by === me.pubkey && opened.text === text) return opened.records.map((r) => ({ ...r }));
   try {
     const records = open<LastKnown[]>(me.secretKey, me.pubkey, text);
-    return Array.isArray(records) ? records : [];
+    if (!Array.isArray(records)) return [];
+    opened = { by: me.pubkey, text, records: records.map((r) => ({ ...r })) };
+    return records;
   } catch {
     return [];
   }
@@ -113,6 +135,22 @@ export function noteHeard(
     if (at !== null && (next.checkedInAt === null || at > next.checkedInAt)) next.checkedInAt = at;
   } else if (type === 'routine' || type === 'on-station') {
     if (next.checkedInAt === null || pressed >= next.checkedInAt) next.checkedInAt = pressed;
+  }
+  // Out or home, by the later of the two, whichever order a relay hands them over in.
+  if (type === 'on-station') {
+    next.signedOnAt = Math.max(next.signedOnAt ?? said, said);
+    // The time they gave, as the board reads it [board.svelte.ts `apply`]: what is left, from the sign-on.
+    // A restate's own time counts too, and a restate never moves it later than this record has it.
+    const duration = payload.expected_duration;
+    const told = payload.expected_until;
+    const times = [
+      typeof duration === 'number' && Number.isFinite(duration) ? said + duration : null,
+      payload.restated === true && typeof told === 'number' && Number.isFinite(told) && told > 0 ? told : null,
+      payload.restated === true ? (next.expectedUntil ?? null) : null
+    ].filter((t): t is number => t !== null);
+    if (times.length > 0) next.expectedUntil = Math.min(...times);
+  } else if (type === 'stood-down') {
+    next.stoodDownAt = Math.max(next.stoodDownAt ?? said, said);
   }
   const usable = fix && isValidPosition(fix) ? fix : null;
   if (usable) {

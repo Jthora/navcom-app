@@ -903,7 +903,8 @@
         Asking somebody past their time to check in: what the spec asks a watch to do on overdue, and
         the holder's act, never the phone's. It reaches them silently, and nobody else.
       -->
-      {#each board.entriesAt(nowS).filter((e) => e.status === 'overdue') as e (e.operator)}
+      <!-- Only somebody this board has heard sign on: a member shown from the private team's record has no sign-on here to name. -->
+      {#each board.entriesAt(nowS).filter((e) => e.status === 'overdue' && board.canAsk(e.operator)) as e (e.operator)}
         <div class="ask-in" data-ask-in={e.callsign}>
           {#if board.askedAt(e.operator) !== null}
             <Readout value="Asked" tone="neutral" sub={`${e.callsign} · ${fixAge(board.askedAt(e.operator)!, nowS)}`} />
