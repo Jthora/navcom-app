@@ -1887,7 +1887,7 @@ describe('a private team open on this watch (the field bench, 2026-12)', () => {
     expect(row, 'Kite, out and silent, is not on the reloaded board').toBeDefined();
     expect(row).toMatchObject({ callsign: 'Kite', routine_due: now - 25 * MIN, last_contact: now - 55 * MIN, status: 'overdue' });
     // Read, never kept: the board still holds nothing it was not told.
-    expect(fresh.canAsk(kitePub)).toBe(false);
+    expect(fresh.heardSignOn(kitePub)).toBe(false);
     fresh.forget();
   });
 
@@ -1929,7 +1929,7 @@ describe('a private team open on this watch (the field bench, 2026-12)', () => {
     const rows = fresh.entriesAt(now).filter((e) => e.operator === kitePub);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ last_contact: now - 5, routine_due: now - 40 * MIN, status: 'overdue' });
-    expect(fresh.canAsk(kitePub)).toBe(true);
+    expect(fresh.heardSignOn(kitePub)).toBe(true);
     fresh.forget();
   });
 

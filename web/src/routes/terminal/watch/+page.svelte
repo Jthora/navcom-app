@@ -279,7 +279,9 @@
   const printOf = (operator: string, callsign: string) => (repeated.has(nameKey(callsign)) ? keyPrint(operator) : null);
 
   /** Who on the board is running a build older than this screen's. */
-  const behind = $derived(out.filter((e) => buildAgainst(e, { commit: BUILT_COMMIT, at: BUILT_AT }) === 'older').map((e) => withTeam(e.operator, e.callsign)));
+  /** Their phone's build against this screen's, read from a sign-on this board heard: a row from the private team's record has none to read. */
+  const buildOf = (e: (typeof out)[number]) => (board.heardSignOn(e.operator) ? buildAgainst(e, { commit: BUILT_COMMIT, at: BUILT_AT }) : null);
+  const behind = $derived(out.filter((e) => buildOf(e) === 'older').map((e) => withTeam(e.operator, e.callsign)));
 
   /** Who is out, with their times, in the order the board is read. */
   const floor = $derived(
@@ -288,7 +290,7 @@
       callsign: e.callsign,
       team: e.team ?? null,
       print: printOf(e.operator, e.callsign),
-      build: buildAgainst(e, { commit: BUILT_COMMIT, at: BUILT_AT }),
+      build: buildOf(e),
       area: e.area,
       status: e.status,
       note: floorNote(e, nowS),
@@ -904,7 +906,7 @@
         the holder's act, never the phone's. It reaches them silently, and nobody else.
       -->
       <!-- Only somebody this board has heard sign on: a member shown from the private team's record has no sign-on here to name. -->
-      {#each board.entriesAt(nowS).filter((e) => e.status === 'overdue' && board.canAsk(e.operator)) as e (e.operator)}
+      {#each board.entriesAt(nowS).filter((e) => e.status === 'overdue' && board.heardSignOn(e.operator)) as e (e.operator)}
         <div class="ask-in" data-ask-in={e.callsign}>
           {#if board.askedAt(e.operator) !== null}
             <Readout value="Asked" tone="neutral" sub={`${e.callsign} · ${fixAge(board.askedAt(e.operator)!, nowS)}`} />

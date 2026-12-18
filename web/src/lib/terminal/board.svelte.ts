@@ -449,10 +449,11 @@ export const board = {
   },
 
   /**
-   * Whether this board can ask them to check in: it has heard them sign on, so it knows where they
-   * listen and what to name. A member on the board from the private team's record alone has not been.
+   * Whether this board has heard them sign on itself: what an ask to check in names, with where they
+   * listen, and what their phone's build is read from. A member on the board from the private team's
+   * record alone has not been, and is neither asked nor called an older build.
    */
-  canAsk(operator: string): boolean {
+  heardSignOn(operator: string): boolean {
     return !!lastHeard[operator] && !!signedOnAs[operator];
   },
 

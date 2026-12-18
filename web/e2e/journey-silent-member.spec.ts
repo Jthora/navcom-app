@@ -201,6 +201,8 @@ test('a team member whose phone has gone silent stays on the board, past their t
   await expect.soft(rowOf(L.page, 'Tern'), 'after a reload, Tern, silent and past their time, is not on the board').toBeVisible({ timeout: 30_000 });
   await expect.soft(rowOf(L.page, 'Tern')).toHaveAttribute('data-status', 'overdue', { timeout: 5_000 });
   await expect.soft(rowOf(L.page, 'Kite')).toHaveAttribute('data-status', 'active');
+  // Nothing on the row the record does not hold: no build of theirs was heard here to call older.
+  await expect.soft(rowOf(L.page, 'Tern').locator('[data-floor-build]')).toHaveCount(0);
 
   // 2. A new holder arrives, takes the team copy and the watch, and the first holder goes home.
   const R = await holder(browser, watch, 1, 'Relief');
@@ -211,6 +213,7 @@ test('a team member whose phone has gone silent stays on the board, past their t
   await expect.soft(rowOf(R.page, 'Tern'), 'after a handover, Tern, silent and past their time, is not on the new holder’s board').toBeVisible({ timeout: 30_000 });
   await expect.soft(rowOf(R.page, 'Tern')).toHaveAttribute('data-status', 'overdue', { timeout: 5_000 });
   await expect.soft(rowOf(R.page, 'Kite')).toHaveAttribute('data-status', 'active');
+  await expect.soft(rowOf(R.page, 'Tern').locator('[data-floor-build]')).toHaveCount(0);
   for (const [who, H] of [['Lighthouse, reloaded', L.page], ['Relief', R.page]] as const) {
     const rows = await H.locator('.nc-floor-row').allInnerTexts().catch(() => []);
     console.log(`${who}: ${rows.map((r) => r.replace(/\s+/g, ' ')).join(' | ') || 'no rows'}`);
