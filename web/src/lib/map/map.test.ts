@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Color, expression, latest } from '@maplibre/maplibre-gl-style-spec';
+import { Color, expression, featureFilter, latest } from '@maplibre/maplibre-gl-style-spec';
 import type { BoardEntry } from '@navcom/core';
-import { ageWords, clockOf, freshness, operatorBlips, ownFix, stampOf, watchBlips, BLIP_AGING_SECONDS, BLIP_STALE_SECONDS } from './blips';
+import { ageWords, clockOf, freshness, inDistress, operatorBlips, ownFix, stampOf, watchBlips, BLIP_AGING_SECONDS, BLIP_STALE_SECONDS } from './blips';
 import { bearing, compassPoint, middle, offset, onRadar, ringsFor, turning, unwrapTurn } from './geometry';
 import { directionsTo } from './directions';
-import { blipLayers } from './blip-layers';
+import { blipLayers, ALARM_RING_PX, BROKEN_RING_DOTS } from './blip-layers';
 import { compass, headingOf, perFrame, screenAngle, screenHeading } from './compass.svelte';
 
 const NOW = 1_800_000_000;
@@ -242,23 +242,37 @@ describe('where one point is from another', () => {
 describe('the blips over the streets, as MapLibre paints them', () => {
   // The fallbacks streets.ts reads when the page has no tokens; distinct, as the real ones are.
   const colours = { station: '#7fbf7f', oncall: '#e0a030', alarm: '#e04030', ink: '#e8e8e8', ground: '#0b0e12', muted: '#8a8f98' };
-  const blip = blipLayers(colours, 'Noto Sans Medium').find((l) => l.id === 'blip') as { paint: Record<string, unknown> };
+  const layers = blipLayers(colours, 'Noto Sans Medium') as unknown as { id: string; filter?: unknown; paint: Record<string, unknown> }[];
+  const layer = (id: string) => layers.find((l) => l.id === id)!;
   const rgba = (c: { r: number; g: number; b: number; a: number }) => [c.r, c.g, c.b, c.a].map((v) => v.toFixed(3)).join();
-  const paint = (property: 'circle-color' | 'circle-stroke-color' | 'circle-stroke-width', properties: Record<string, string | boolean>) => {
-    const spec = (latest as unknown as Record<string, Record<string, unknown>>)['paint_circle']![property];
-    const made = expression.createExpression(blip.paint[property], spec as never);
+  type Painted = number | string | number[];
+  /** A circle layer's paint property for one feature, as MapLibre evaluates it; its default where the layer sets none. */
+  const paintOf = (id: string, property: string, properties: Record<string, string | boolean>): Painted => {
+    const spec = (latest as unknown as Record<string, Record<string, { default?: unknown }>>)['paint_circle']![property]!;
+    // As MapLibre parses a layer's paint: where it is in the style, and the property's own spec, so its types are checked too.
+    const made = expression.createExpression(layer(id).paint[property] ?? spec.default, `layers.${id}.paint.${property}`, spec as never);
     if (made.result !== 'success') throw new Error(JSON.stringify(made.value));
-    const out = made.value.evaluate({ zoom: 15 }, { type: 'Point', properties } as never) as number | string | Color;
+    const out = made.value.evaluate({ zoom: 15 }, { type: 'Point', properties } as never) as number | string | Color | number[];
     // A colour literal comes back as written; MapLibre parses it where it paints, and so does this.
-    return typeof out === 'number' ? out : rgba(typeof out === 'string' ? Color.parse(out)! : out);
+    return typeof out === 'number' || Array.isArray(out) ? out : rgba(typeof out === 'string' ? Color.parse(out)! : out);
   };
+  const paint = (property: 'circle-color' | 'circle-stroke-color' | 'circle-stroke-width', properties: Record<string, string | boolean>) =>
+    paintOf('blip', property, properties);
+  /** Whether a layer draws a feature at all, by its filter as MapLibre reads it. */
+  const draws = (id: string, properties: Record<string, string | boolean>) =>
+    featureFilter(layer(id).filter as never, `layers.${id}.filter`).filter({ zoom: 15 } as never, { type: 1, properties } as never);
   const ground = rgba(Color.parse(colours.ground)!);
   const muted = rgba(Color.parse(colours.muted)!);
+  const alarm = rgba(Color.parse(colours.alarm)!);
   const every = ['self', 'operator', 'place'].flatMap((kind) =>
     ['', 'out', 'overdue', 'distress'].flatMap((state) =>
-      ['fresh', 'aging', 'stale'].flatMap((fresh) => [true, false].map((selected) => ({ kind, state, asking: '', fresh, selected })))
+      ['', 'assist', 'distress'].flatMap((asking) =>
+        ['fresh', 'aging', 'stale'].flatMap((fresh) => [true, false].map((selected) => ({ kind, state, asking, fresh, selected })))
+      )
     )
   );
+  const inDistressOf = (b: (typeof every)[number]) =>
+    inDistress({ state: (b.state || null) as never, asking: (b.asking || null) as never });
 
   it('never paints a blip ground on ground, in any state', () => {
     for (const b of every) {
@@ -271,11 +285,56 @@ describe('the blips over the streets, as MapLibre paints them', () => {
   });
 
   it('draws somebody gone quiet as a hollow ring in the muted grey, two pixels or more', () => {
-    for (const b of every.filter((b) => b.fresh === 'stale' && b.kind !== 'place' && !b.selected)) {
+    for (const b of every.filter((b) => b.fresh === 'stale' && b.kind !== 'place' && !b.selected && !inDistressOf(b))) {
       expect(paint('circle-color', b), JSON.stringify(b)).toBe(ground);
       expect(paint('circle-stroke-color', b), JSON.stringify(b)).toBe(muted);
       expect(paint('circle-stroke-width', b) as number, JSON.stringify(b)).toBeGreaterThanOrEqual(2);
     }
+  });
+
+  /*
+   * Freshness was tested before Distress, so a Distress whose phone sent no new fix was painted ground
+   * with a grey edge: the sealed channel drawn as somebody gone quiet (map audit RC4, 2026-12-22).
+   */
+  it('paints a Distress in the alarm, whole and unfaded, however old its fix', () => {
+    const distress = every.filter(inDistressOf);
+    expect(new Set(distress.map((b) => b.fresh))).toEqual(new Set(['fresh', 'aging', 'stale']));
+    for (const b of distress.filter((b) => b.kind !== 'place')) {
+      const what = JSON.stringify(b);
+      expect(paint('circle-color', b), what).toBe(alarm);
+      expect(paintOf('blip', 'circle-opacity', b), what).toBe(1);
+      expect(paintOf('blip', 'circle-stroke-opacity', b), what).toBe(1);
+      if (!b.selected) expect(paint('circle-stroke-color', b), what).not.toBe(muted);
+    }
+  });
+
+  it('rings an ask of Distress in the alarm at every age, whole while current and broken once old, never fainter', () => {
+    const broken = Array.from({ length: BROKEN_RING_DOTS }, (_, i) => `alarm-old-${i}`);
+    for (const b of every.filter((b) => b.asking === 'distress')) {
+      const what = JSON.stringify(b);
+      const old = b.fresh === 'stale';
+      expect(draws('alarm', b), what).toBe(!old);
+      for (const id of broken) expect(draws(id, b), `${id} ${what}`).toBe(old);
+      // Whichever is drawn is the alarm at full strength.
+      expect(paintOf('alarm', 'circle-stroke-color', b), what).toBe(alarm);
+      expect(paintOf('alarm', 'circle-stroke-opacity', b), what).toBe(1);
+      expect(paintOf('alarm', 'circle-stroke-width', b) as number, what).toBeGreaterThanOrEqual(2.5);
+      for (const id of broken) {
+        expect(paintOf(id, 'circle-color', b), `${id} ${what}`).toBe(alarm);
+        expect(paintOf(id, 'circle-opacity', b), `${id} ${what}`).toBe(1);
+        // Each dot wider than the whole ring's stroke, so the broken ring carries no less of the alarm.
+        expect((paintOf(id, 'circle-radius', b) as number) * 2, `${id} ${what}`).toBeGreaterThan(paintOf('alarm', 'circle-stroke-width', b) as number);
+      }
+    }
+    // Nobody else is ringed, at any age.
+    for (const b of every.filter((b) => b.asking !== 'distress')) {
+      expect(draws('alarm', b)).toBe(false);
+      for (const id of broken) expect(draws(id, b)).toBe(false);
+    }
+    // The dots lie on the whole ring's circle, around it.
+    const at = broken.map((id) => layer(id).paint['circle-translate'] as [number, number]);
+    for (const [x, y] of at) expect(Math.hypot(x, y)).toBeCloseTo(ALARM_RING_PX, 6);
+    expect(new Set(at.map(([x, y]) => Math.round((Math.atan2(y, x) * 180) / Math.PI))).size).toBe(BROKEN_RING_DOTS);
   });
 });
 

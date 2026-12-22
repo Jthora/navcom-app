@@ -4,9 +4,11 @@
  *
  * Its own module, with no engine in it, so the paint is tested as MapLibre evaluates it without loading
  * MapLibre [map.test.ts]. Every hue here is a watch state [map.md]; a blip that has gone quiet is drawn
- * hollow, a ring in the muted grey, as the radar draws it [invariant 7].
+ * hollow, a ring in the muted grey, as the radar draws it [invariant 7]. **Except a Distress**, which
+ * is tested before how old it is: never faded, never hollow, and an old one's ring broken into dots
+ * with its time beside its name [blips.ts inDistress].
  */
-import type { LayerSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification, LayerSpecification } from 'maplibre-gl';
 
 /** The terminal's colours, read where the map is drawn. */
 export interface BlipColours {
@@ -18,8 +20,38 @@ export interface BlipColours {
   muted: string;
 }
 
+/** In Distress, by state or by an ask not dealt with [blips.ts inDistress]. */
+const DISTRESS: ExpressionSpecification = ['any', ['==', ['get', 'state'], 'distress'], ['==', ['get', 'asking'], 'distress']];
+const ASKING: ExpressionSpecification = ['==', ['get', 'asking'], 'distress'];
+const STALE: ExpressionSpecification = ['==', ['get', 'fresh'], 'stale'];
+
+/** The Distress ring's radius, in pixels from the blip's centre. */
+export const ALARM_RING_PX = 13;
+/**
+ * An old Distress's ring, as dots on the same circle: a circle layer has no dashes, so each dot is a layer
+ * of its own moved out by `circle-translate`, which is in screen pixels and so stays round as the map
+ * turns. The same alarm colour as the whole ring, and each dot wider than its stroke.
+ */
+export const BROKEN_RING_DOTS = 8;
+const DOT_PX = 2.25;
+
 /** OpenFreeMap's fonts name Noto Sans Regular, ours Medium too. */
 export function blipLayers(c: BlipColours, font: string): LayerSpecification[] {
+  const broken: LayerSpecification[] = Array.from({ length: BROKEN_RING_DOTS }, (_, i) => {
+    const a = (i / BROKEN_RING_DOTS) * 2 * Math.PI;
+    return {
+      id: `alarm-old-${i}`,
+      type: 'circle',
+      source: 'blips',
+      filter: ['all', ASKING, STALE],
+      paint: {
+        'circle-radius': DOT_PX,
+        'circle-color': c.alarm,
+        'circle-translate': [ALARM_RING_PX * Math.sin(a), -ALARM_RING_PX * Math.cos(a)],
+        'circle-translate-anchor': 'viewport'
+      }
+    };
+  });
   return [
     // The last ten minutes, on the watch only: a thin line in ink, under everything else drawn here.
     { id: 'trail', type: 'line', source: 'trails', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.ink, 'line-width': 2, 'line-opacity': 0.45 } },
@@ -29,28 +61,31 @@ export function blipLayers(c: BlipColours, font: string): LayerSpecification[] {
       id: 'alarm',
       type: 'circle',
       source: 'blips',
-      filter: ['==', ['get', 'asking'], 'distress'],
-      paint: { 'circle-radius': 13, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': c.alarm, 'circle-stroke-width': 2.5 }
+      // Whole while the fix is current; broken, never fainter, once it is old.
+      filter: ['all', ASKING, ['!', STALE]],
+      paint: { 'circle-radius': ALARM_RING_PX, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': c.alarm, 'circle-stroke-width': 2.5 }
     },
+    ...broken,
     {
       id: 'blip',
       type: 'circle',
       source: 'blips',
       paint: {
         'circle-radius': ['case', ['==', ['get', 'kind'], 'self'], 6, 8],
+        // A Distress first, before how old it is: the alarm whatever its age [blips.ts inDistress].
         'circle-color': [
           'case',
-          ['==', ['get', 'fresh'], 'stale'], c.ground,
+          DISTRESS, c.alarm,
+          STALE, c.ground,
           ['==', ['get', 'kind'], 'place'], c.ground,
           ['==', ['get', 'kind'], 'self'], c.ink,
-          ['==', ['get', 'state'], 'distress'], c.alarm,
           ['==', ['get', 'state'], 'overdue'], c.oncall,
           c.station
         ],
         // Hollow is a ring, never ground on ground: a stale fill is the ground, so its edge carries it.
-        'circle-stroke-color': ['case', ['get', 'selected'], c.ink, ['==', ['get', 'kind'], 'place'], c.ink, ['==', ['get', 'fresh'], 'stale'], c.muted, c.ground],
-        'circle-stroke-width': ['case', ['get', 'selected'], 3, ['==', ['get', 'kind'], 'place'], 2.5, ['==', ['get', 'fresh'], 'stale'], 2, 1.5],
-        'circle-opacity': ['case', ['==', ['get', 'fresh'], 'aging'], 0.7, 1]
+        'circle-stroke-color': ['case', ['get', 'selected'], c.ink, ['==', ['get', 'kind'], 'place'], c.ink, DISTRESS, c.ground, STALE, c.muted, c.ground],
+        'circle-stroke-width': ['case', ['get', 'selected'], 3, ['==', ['get', 'kind'], 'place'], 2.5, DISTRESS, 1.5, STALE, 2, 1.5],
+        'circle-opacity': ['case', DISTRESS, 1, ['==', ['get', 'fresh'], 'aging'], 0.7, 1]
       }
     },
     {

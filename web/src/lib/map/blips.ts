@@ -68,6 +68,19 @@ export function freshness(b: Blip, now: number): 'fresh' | 'aging' | 'stale' {
   return age >= BLIP_STALE_SECONDS ? 'stale' : age >= BLIP_AGING_SECONDS ? 'aging' : 'fresh';
 }
 
+/**
+ * Somebody in Distress: by their state, or by a Distress of theirs the watch has not dealt with.
+ *
+ * **It comes before how old their fix is, on every view.** A Distress is never faded and never hollow:
+ * it keeps the alarm's colour and its ring, and an old one says so by a broken ring and the time beside
+ * its name, which are shapes and words, never dimmer. Freshness was tested first, so a Distress whose
+ * phone sent no new fix was drawn grey and its ring faded below 3:1, the sealed channel quietest at the
+ * moment it matters most (map audit RC4).
+ */
+export function inDistress(b: Pick<Blip, 'state' | 'asking'>): boolean {
+  return b.state === 'distress' || b.asking === 'distress';
+}
+
 /** Past this, a time of day no longer says which night, so an age is said as how long ago instead. */
 export const CLOCK_FOR_SECONDS = 12 * 3600;
 

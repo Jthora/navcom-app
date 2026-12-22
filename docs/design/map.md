@@ -1067,7 +1067,9 @@ heard is held in memory only, and a reload forgets it (map audit LC4, 2026-12-22
 fix's, not the message it rode on: a peer's fix by how long before sending their phone took it, read on
 their own clock, so a phone whose clock is off is drawn neither older nor newer (*fix from 23:11* for
 somebody heard since, LF4); your own by when your phone took it, and the map says in words when the
-phone refuses, has no fix, or has given none since a time (LC3).
+phone refuses, has no fix, or has given none since a time (LC3). **A Distress comes before its age**:
+never faded and never hollow, it keeps the alarm's colour and ring on both views, and an old one says so
+by a broken ring and its time, shapes and words rather than a fainter mark (map audit RC4).
 
 **Two views of the same blips.**
 

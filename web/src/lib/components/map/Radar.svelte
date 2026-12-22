@@ -7,8 +7,12 @@
    * North up, or heading up where the phone has a compass. Every blip says how old it is: fading from a
    * minute, then hollow once nothing has been heard for five, with the time it was last heard beside its
    * name [invariant 7; blips.ts BLIP_STALE_SECONDS].
+   *
+   * A Distress is the exception, and comes first: never faded and never hollow, its colour and ring set
+   * on the marks themselves, where no rule in the sheet can restyle them; an old one's ring is broken,
+   * and its time is beside its name [blips.ts inDistress].
    */
-  import { freshness, stampOf, trailLine, type Blip } from '$lib/map/blips';
+  import { freshness, inDistress, stampOf, trailLine, type Blip } from '$lib/map/blips';
   import { metresApart, onRadar, ringsFor, type LatLon } from '$lib/map/geometry';
   import { distance } from '$lib/terminal/lookup';
 
@@ -62,6 +66,7 @@
     {@const p = place(b)}
     {@const f = freshness(b, now)}
     {@const stamp = stampOf(b, f, now)}
+    {@const alarm = inDistress(b)}
     <g
       class="blip"
       transform="translate({p.x} {p.y})"
@@ -69,6 +74,7 @@
       data-kind={b.kind}
       data-state={b.state ?? b.kind}
       data-fresh={f}
+      data-alarm={alarm || undefined}
       data-selected={b.id === selected}
       role="button"
       tabindex="0"
@@ -80,9 +86,9 @@
       {#if b.kind === 'place'}
         <rect class="mark" x="-3" y="-3" width="6" height="6" />
       {:else}
-        <circle class="mark" r={b.kind === 'self' ? 2.6 : 3.4} />
+        <circle class="mark" r={b.kind === 'self' ? 2.6 : 3.4} style:fill={alarm ? 'var(--t-alarm)' : undefined} />
       {/if}
-      {#if b.asking === 'distress'}<circle class="alarm" r="6" />{/if}
+      {#if b.asking === 'distress'}<circle class="alarm" r="6" style:stroke="var(--t-alarm)" data-broken={f === 'stale' || undefined} />{/if}
       <text class="label" x="5.5" y="1.8">{b.label}{#if b.team}<tspan class="team" dx="1.6">{initials(b.team)}</tspan>{/if}{#if stamp}<tspan class="when" dx="1.6" data-stamp>{stamp}</tspan>{/if}</text>
     </g>
   {/each}
@@ -101,12 +107,13 @@
   .blip[data-kind='self'] .mark { fill: var(--t-ink); }
   .blip[data-kind='place'] .mark { fill: none; stroke: var(--t-ink); stroke-width: 1; }
   .blip[data-state='overdue'] .mark { fill: var(--t-oncall); }
-  .blip[data-state='distress'] .mark { fill: var(--t-alarm); }
-  .blip .alarm { fill: none; stroke: var(--t-alarm); stroke-width: 0.8; }
+  /* Its colour is on the element, for a Distress; an old one is broken into eight, each wider than the whole ring's stroke. */
+  .blip .alarm { fill: none; stroke-width: 0.8; }
+  .blip .alarm[data-broken] { stroke-width: 1.4; stroke-dasharray: 2.356 2.356; }
   .blip .spread { fill: var(--t-station); fill-opacity: 0.08; stroke: var(--t-station); stroke-opacity: 0.3; stroke-width: 0.3; }
-  .blip[data-fresh='aging'] { opacity: 0.7; }
-  .blip[data-fresh='stale'] .mark { fill: var(--t-ground); stroke: var(--t-muted); stroke-width: 1; }
-  .blip[data-fresh='stale'] { opacity: 0.6; }
+  .blip[data-fresh='aging']:not([data-alarm]) { opacity: 0.7; }
+  .blip[data-fresh='stale']:not([data-alarm]) .mark { fill: var(--t-ground); stroke: var(--t-muted); stroke-width: 1; }
+  .blip[data-fresh='stale']:not([data-alarm]) { opacity: 0.6; }
   .blip[data-selected='true'] .mark, .blip:focus-visible .mark { stroke: var(--t-ink); stroke-width: 1.4; }
   .label { fill: var(--t-ink); font: 4.4px var(--font-mono); }
   .label .team, .label .when { fill: var(--t-muted); }
