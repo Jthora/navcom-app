@@ -21,7 +21,7 @@ import { layers, namedFlavor } from '@protomaps/basemaps';
 import { stampOf, trailLine, type Blip } from '$lib/map/blips';
 import { holderOf, tileEdges, type StreetArea } from '$lib/map/tiles';
 import { localFirst } from '$lib/map/labels';
-import { blipLayers } from '$lib/map/blip-layers';
+import { blipLayers, readColours, repaint } from '$lib/map/blip-layers';
 import { AREA_SOURCE, HATCH, POINTS_SOURCE, areaCollection, areaLayers, hatch, pointsCollection } from '$lib/map/area-layers';
 import type { MissionArea } from '@navcom/core/areas';
 import type { DroppedPoint } from '$lib/areas/points';
@@ -118,12 +118,6 @@ function ring(b: Blip): [number, number][] {
   return out;
 }
 
-/** The terminal's own colours, read where it draws, so a watch state is the same hue on every screen. */
-function token(name: string, fallback: string): string {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return v || fallback;
-}
-
 let registered = false;
 type Engine = typeof import('maplibre-gl');
 let engine: Engine | null = null;
@@ -201,12 +195,13 @@ export async function mountStreets(
   /** A pack cut at a lower zoom is drawn larger past it rather than blank. */
   const maxzoom = Math.min(15, ...(ours?.packs ?? []).map((p) => p.maxzoom));
 
-  const station = token('--t-station', '#7fbf7f');
-  const oncall = token('--t-oncall', '#e0a030');
-  const alarm = token('--t-alarm', '#e04030');
-  const ink = token('--t-ink', '#e8e8e8');
-  const ground = token('--t-ground', '#0b0e12');
-  const muted = token('--t-muted', '#8a8f98');
+  /*
+   * The terminal's own colours, read from the box the map is drawn in, so a watch state is the same hue
+   * on every screen, in either signature [blip-layers.ts readColours]. Read again when the signature
+   * changes, below.
+   */
+  let colours = readColours(container);
+  const { ground, muted } = colours;
   /*
    * Neutral, as every surface here is drawn: every hue on these screens is a watch state [map.md], and
    * the dark flavor's places of interest were blue, green and orange, so a park beside somebody's blip
@@ -219,8 +214,9 @@ export async function mountStreets(
     earth: ground,
     pois: { blue: muted, green: muted, lapis: muted, pink: muted, red: muted, slategray: muted, tangerine: muted, turquoise: muted }
   };
-  /** The blips, the same over either streets [$lib/map/blip-layers]. */
-  const colours = { station, oncall, alarm, ink, ground, muted };
+  /** The area and the blips, the same over either streets [$lib/map/blip-layers], in the colours read last. */
+  const font = ours ? 'Noto Sans Medium' : 'Noto Sans Regular';
+  const overlays = () => [...areaLayers(colours, font), ...blipLayers(colours, font)];
   const blipSources: Record<string, SourceSpecification> = {
     [AREA_SOURCE]: { type: 'geojson', data: empty },
     [POINTS_SOURCE]: { type: 'geojson', data: empty },
@@ -261,7 +257,7 @@ export async function mountStreets(
             ...blipSources
           },
           // Local names first, English beneath (map decision 29) [$lib/map/labels].
-          layers: [...localFirst(layers('protomaps', flavor, { lang: 'en' })), ...areaLayers({ ink, muted, ground }, 'Noto Sans Medium'), ...blipLayers(colours, 'Noto Sans Medium')]
+          layers: [...localFirst(layers('protomaps', flavor, { lang: 'en' })), ...overlays()]
         }
       : (options.source as { style: string }).style
   });
@@ -269,17 +265,28 @@ export async function mountStreets(
     // OpenFreeMap's own style, with the blips laid over it once it has loaded.
     map.once('style.load', () => {
       for (const [id, source] of Object.entries(blipSources)) map.addSource(id, source);
-      for (const layer of [...areaLayers({ ink, muted, ground }, 'Noto Sans Regular'), ...blipLayers(colours, 'Noto Sans Regular')]) map.addLayer(layer);
+      for (const layer of overlays()) map.addLayer(layer);
     });
   }
   // The hatching an area is drawn with, made here rather than fetched: ink at a quarter, on nothing.
   const hatchColour = (): [number, number, number, number] => {
-    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(ink);
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colours.ink);
     return m ? [parseInt(m[1]!, 16), parseInt(m[2]!, 16), parseInt(m[3]!, 16), 255] : [232, 232, 232, 255];
   };
   map.on('styleimagemissing', (e: { id: string }) => {
     if (e.id === HATCH && !map.hasImage(HATCH)) map.addImage(HATCH, hatch(hatchColour()));
   });
+  /*
+   * Low signature changes every token, and is set on the document itself (`html[data-signature]`), which
+   * nothing the map listens to sees: the blips, their names and the area are painted again when it
+   * changes, as the grid redraws [GridMap.svelte]. The streets beneath keep what they were built with.
+   */
+  const signature = new MutationObserver(() => {
+    colours = readColours(container);
+    repaint(map, overlays());
+    if (map.hasImage(HATCH)) map.updateImage(HATCH, hatch(hatchColour()));
+  });
+  signature.observe(document.documentElement, { attributes: true, attributeFilter: ['data-signature'] });
   map.addControl(new gl.NavigationControl({ showCompass: true, visualizePitch: false }), 'top-right');
   map.on('click', 'blip', (e) => {
     const id = e.features?.[0]?.properties?.['id'];
@@ -379,6 +386,7 @@ export async function mountStreets(
       if (ours) useArchive(area, blob);
     },
     destroy() {
+      signature.disconnect();
       sized.disconnect();
       map.remove();
     }

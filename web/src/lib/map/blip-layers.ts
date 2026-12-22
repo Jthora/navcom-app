@@ -8,7 +8,7 @@
  * is tested before how old it is: never faded, never hollow, and an old one's ring broken into dots
  * with its time beside its name [blips.ts inDistress].
  */
-import type { ExpressionSpecification, LayerSpecification } from 'maplibre-gl';
+import type { ExpressionSpecification, LayerSpecification, Map as MapLibre } from 'maplibre-gl';
 
 /** The terminal's colours, read where the map is drawn. */
 export interface BlipColours {
@@ -18,6 +18,53 @@ export interface BlipColours {
   ink: string;
   ground: string;
   muted: string;
+}
+
+/** Each colour's token, and what it is drawn in where the page has none: distinct, as the real ones are. */
+export const TOKENS: Readonly<Record<keyof BlipColours, readonly [token: string, fallback: string]>> = {
+  station: ['--t-station', '#7fbf7f'],
+  oncall: ['--t-oncall', '#e0a030'],
+  alarm: ['--t-alarm', '#e04030'],
+  ink: ['--t-ink', '#e8e8e8'],
+  ground: ['--t-ground', '#0b0e12'],
+  muted: ['--t-muted', '#8a8f98']
+};
+
+/**
+ * The terminal's colours, read from the element the map is drawn in.
+ *
+ * Not from the document: only `--t-ground` is declared on `:root`, every other token on `.terminal`, and
+ * a custom property inherits downward only, so the document's own style has none of them. Read there,
+ * every colour fell back to its literal: in Low signature a near-white self and names on black, and an
+ * alarm that was not `--t-alarm` (map audit RC40, 10 F1). The map's own box is inside `.terminal`, so it
+ * inherits every token in whichever signature is set, as the grid reads its canvas [GridMap.svelte].
+ */
+export function readColours(
+  el: Element,
+  styleOf: (el: Element) => Pick<CSSStyleDeclaration, 'getPropertyValue'> = getComputedStyle
+): BlipColours {
+  const style = styleOf(el);
+  const read = ([token, fallback]: readonly [string, string]) => style.getPropertyValue(token).trim() || fallback;
+  return {
+    station: read(TOKENS.station),
+    oncall: read(TOKENS.oncall),
+    alarm: read(TOKENS.alarm),
+    ink: read(TOKENS.ink),
+    ground: read(TOKENS.ground),
+    muted: read(TOKENS.muted)
+  };
+}
+
+/**
+ * Every paint property of `layers` set again on a map that has them: the overlays repainted in colours
+ * read again, as when the signature changes, without building the map again. A layer the map does not
+ * have yet (OpenFreeMap's, before its style has loaded) is left for when it is added.
+ */
+export function repaint(map: Pick<MapLibre, 'getLayer' | 'setPaintProperty'>, layers: readonly LayerSpecification[]): void {
+  for (const layer of layers) {
+    if (!('paint' in layer) || !layer.paint || !map.getLayer(layer.id)) continue;
+    for (const [property, value] of Object.entries(layer.paint)) map.setPaintProperty(layer.id, property, value);
+  }
 }
 
 /** In Distress, by state or by an ask not dealt with [blips.ts inDistress]. */
