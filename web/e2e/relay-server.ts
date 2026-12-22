@@ -353,7 +353,8 @@ export async function startRelay(options: RelayOptions = {}): Promise<LocalRelay
         ephemeral(event.kind) && event.created_at < clock - STRFRY.ephemeralOlderThan
           ? 'invalid: ephemeral event expired'
           : event.created_at > clock + STRFRY.newerThan
-            ? 'invalid: created_at too early'
+            ? // strfry's word for a stamp too far ahead is "too late"; "too early" is a stored event too old.
+              'invalid: created_at too late'
             : null;
       if (why) {
         count.refusedForTime += 1;

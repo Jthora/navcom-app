@@ -26,6 +26,7 @@
   import { Slot, Elapsed, Readout, Action } from '$lib/components/panel';
   import { screenOn } from '$lib/terminal/screen-on.svelte';
   import { gotOut, yourStop } from '$lib/terminal/distress-stop.svelte';
+  import { clockLine } from '$lib/terminal/distress-clock';
   import {
     callLink,
     distressMessage,
@@ -279,7 +280,8 @@
       case 'sent': return `Attempt ${p.attempt} — left the phone`;
       // "Never left the phone" was untrue of a relay that refused it, or took it and confirmed too
       // late; the attempt's account says which [G3 phase 1].
-      case 'unreachable': return `Attempt ${p.attempt} — no relay took it: ${p.error}`;
+      // Refused for this phone's clock: the cause in plain words, and what helps [`distress-clock.ts`].
+      case 'unreachable': return p.clock ? clockLine(p.attempt, p.clock) : `Attempt ${p.attempt} — no relay took it: ${p.error}`;
       case 'accounted': {
         const of = p.took.length + p.refused.length + p.unconfirmed.length + p.unreached.length;
         const heard = p.heard ? `, the watch heard on ${p.heard.length}` : '';

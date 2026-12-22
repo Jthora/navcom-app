@@ -43,3 +43,49 @@ export function stampOffset(measured: number | null | undefined): number {
 export function stampNow(measured: number | null | undefined, nowMs: number = Date.now()): number {
   return Math.floor(nowMs / 1000) + stampOffset(measured);
 }
+
+/**
+ * Which way a relay says an event's time is wrong: `behind` when the stamp is too old for it, `ahead`
+ * when it is too far in the future.
+ */
+export type ClockRefusal = 'behind' | 'ahead';
+
+/*
+ * The words relays use, matched as their own words and nothing looser.
+ *
+ * strfry: `invalid: ephemeral event expired` and `invalid: created_at too early` (too old for it),
+ * `invalid: created_at too late` (too far ahead), `src/events.cpp`. khatru's policies: `event too
+ * old`, `event too much in the future`. Other relays say "N seconds in the future" or "too far in the past".
+ * Anything else -- `blocked:`, `rate-limited:`, a timeout -- is not about the clock, and reading it as
+ * the clock would send an operator to change a setting that was never the problem.
+ */
+const BEHIND = /ephemeral event expired|created_at too early|\bevent too old\b|too far in the past/i;
+const AHEAD = /created_at too late|too (?:much |far )?in the future|\bin the future\b|too far ahead/i;
+
+/** Whether a relay's refusal is about the event's time, and which way; null when it is about anything else. */
+export function clockRefusalOf(reason: unknown): ClockRefusal | null {
+  if (typeof reason !== 'string' || reason === '') return null;
+  if (BEHIND.test(reason)) return 'behind';
+  if (AHEAD.test(reason)) return 'ahead';
+  return null;
+}
+
+/** Why no relay took an attempt, where the reason was its time. */
+export interface ClockCause {
+  /** Which way the relays said its time is wrong. */
+  refused: ClockRefusal;
+  /**
+   * This phone's clock as measured when they said it, in whole seconds to add to it (positive:
+   * behind), as the caller measured it; null where it has never been measured.
+   */
+  measured: number | null;
+  /** How far the refused attempt's stamp was moved from this phone's clock, in seconds. */
+  stamped: number;
+  /** How far the next attempt's will be. */
+  next: number;
+  /**
+   * Whether the next attempt goes at once rather than after the wait: it is stamped differently, the
+   * way the relays asked for, on a stamp that has not gone at once before in this `Distress`.
+   */
+  again: boolean;
+}

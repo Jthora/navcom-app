@@ -173,6 +173,28 @@ describe('while it is sending', () => {
     expect(page.text).toMatch(/Keep NavCom open\.\s*Sending stops if it is closed\./);
   });
 
+  it('says the cause when relays refused an attempt for this phone’s clock, and the relays’ words otherwise', async () => {
+    fake.operator.distress = [
+      { phase: 'sending', attempt: 1 },
+      {
+        phase: 'unreachable',
+        attempt: 1,
+        error: 'Failed to publish to any relay (1 tried): wss://a: invalid: ephemeral event expired',
+        clock: { refused: 'behind', measured: null, stamped: 0, next: 0, again: false }
+      },
+      { phase: 'sending', attempt: 2 },
+      { phase: 'unreachable', attempt: 2, error: 'Failed to publish to any relay (1 tried): wss://a: blocked: no' }
+    ];
+    const page = await screen();
+    const lines = page.querySelectorAll('section.live ol li').map(text);
+    expect(lines).toContain(
+      'Attempt 1 — refused: this phone’s clock is behind, by more than the relays allow. ' +
+        'Set the time to automatic — it keeps trying by itself — or reach somebody another way.'
+    );
+    expect(lines).toContain('Attempt 2 — no relay took it: Failed to publish to any relay (1 tried): wss://a: blocked: no');
+    expect(page.text, 'said an attempt left that no relay took').not.toMatch(/left the phone/);
+  });
+
   it('says each new attempt to a screen reader as it arrives', async () => {
     const page = await screen();
     expect(page.querySelector('section.live ol')!.getAttribute('aria-live')).toBe('polite');

@@ -140,3 +140,18 @@ describe('a Distress from a phone 90 s slow', () => {
     session.operator.standDownDistress();
   });
 });
+
+describe('a Distress from a phone 90 s slow that has never been measured', () => {
+  it('says on the operator’s screen that the clock is the cause, and never that it left', async () => {
+    relayAhead = 90;
+    void session.operator.raiseDistress('');
+    await until(() => session.operator.distress.filter((p) => p.phase === 'unreachable').length >= 2, 8_000, 'two attempts refused');
+    const refused = session.operator.distress.filter((p) => p.phase === 'unreachable');
+    for (const p of refused) {
+      expect(p).toMatchObject({ clock: { refused: 'behind', measured: null, again: false } });
+    }
+    expect(session.operator.distress.some((p) => p.phase === 'sent')).toBe(false);
+    expect(taken).toHaveLength(0);
+    session.operator.standDownDistress();
+  });
+});

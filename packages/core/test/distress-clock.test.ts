@@ -15,7 +15,7 @@ import type { Event } from 'nostr-tools/core';
 import { openFromGroup, watchtowerAt } from '../src/crypto/group';
 import { KIND_DISTRESS } from '../src/events/kinds';
 import type { DistressPayload } from '../src/events/signal';
-import { CLOCK_APPLY_FROM_SECONDS, stampNow, stampOffset } from '../src/signing-clock';
+import { CLOCK_APPLY_FROM_SECONDS, clockRefusalOf, stampNow, stampOffset } from '../src/signing-clock';
 import { sendDistressUntilAcknowledged, type DistressOptions } from '../src/transport';
 import {
   OPERATOR,
@@ -201,5 +201,162 @@ describe('the fix inside a Distress whose stamp moved', () => {
     const fixAt = nowS() - 40;
     const { payload } = await sealed(fixAt, null);
     expect(payload.position!.at).toBe(fixAt);
+  });
+});
+
+describe('a relay’s reason, read as the clock only where it is about the clock', () => {
+  it('reads strfry’s and khatru’s words for a stamp too old or too new, and nothing else', () => {
+    expect(clockRefusalOf('invalid: ephemeral event expired')).toBe('behind');
+    expect(clockRefusalOf('invalid: created_at too early')).toBe('behind');
+    expect(clockRefusalOf('invalid: event too old')).toBe('behind');
+    expect(clockRefusalOf('invalid: created_at too late')).toBe('ahead');
+    expect(clockRefusalOf('invalid: event too much in the future')).toBe('ahead');
+    expect(clockRefusalOf('invalid: created_at is more than 900 seconds in the future')).toBe('ahead');
+    for (const other of [
+      'blocked: not on the list',
+      'rate-limited: slow down',
+      'publish timed out',
+      'auth-required: members only',
+      'invalid: bad signature',
+      'duplicate: already have this event',
+      '',
+      undefined,
+      42
+    ]) {
+      expect(clockRefusalOf(other), String(other)).toBeNull();
+    }
+  });
+});
+
+describe('a Distress a relay refuses for its time', () => {
+  it('with no offset known: says the cause on every attempt, never claims it left, and keeps its wait', async () => {
+    const r = await relay();
+    const taken = strfryClock(r, 90);
+    const run = distress(guardedPool().pool, [r.url], { backoffMs: 300, maxBackoffMs: 300 });
+    await eventually(() => expect(run.said('unreachable').length).toBeGreaterThanOrEqual(3), 10_000);
+    expect(taken).toHaveLength(0);
+    expect(run.said('sent'), 'claimed an attempt left that every relay refused').toHaveLength(0);
+    for (const u of run.said('unreachable')) {
+      expect(u.clock).toEqual({ refused: 'behind', measured: null, stamped: 0, next: 0, again: false });
+      // The relay's own words are still there for whoever reads the detail.
+      expect(u.error).toMatch(/ephemeral event expired/);
+    }
+    // Nothing to sign differently, so every attempt waits its turn: no loop of refusals.
+    const [a, b] = run.said('unreachable');
+    expect(b!.at - a!.at).toBeGreaterThanOrEqual(250);
+  });
+
+  it('a phone 90 s slow whose offset lands after the attempt is signed: sent again at once on it, and taken', async () => {
+    const r = await relay();
+    const taken = strfryClock(r, 90);
+    // Not measured when the first attempt is signed; measured by the time its refusal comes back.
+    let reads = 0;
+    const slept: number[] = [];
+    const run = distress(guardedPool().pool, [r.url], {
+      // A long wait, so an attempt that waited it out could not pass for one sent at once.
+      backoffMs: 30_000,
+      maxBackoffMs: 30_000,
+      clockOffset: () => (reads++ === 0 ? null : 89),
+      sleep: async (ms, signal) => {
+        slept.push(ms);
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, ms);
+          signal?.addEventListener('abort', () => {
+            clearTimeout(t);
+            resolve();
+          });
+        });
+      }
+    });
+    await eventually(() => expect(run.said('sent').length).toBeGreaterThanOrEqual(1), 5_000);
+    const first = run.said('unreachable')[0]!;
+    expect(first.attempt).toBe(1);
+    expect(first.clock).toEqual({ refused: 'behind', measured: 89, stamped: 0, next: 89, again: true });
+    expect(run.said('sent')[0]!.attempt).toBe(2);
+    expect(slept.filter((ms) => ms === 30_000), 'waited out the backoff before signing again').toHaveLength(0);
+    expect(taken).toHaveLength(1);
+    expect(taken[0]!.created_at).toBeGreaterThanOrEqual(nowS() - 5 + 89);
+    expect(taken[0]!.created_at).toBeLessThanOrEqual(nowS() + 89);
+  });
+
+  it('a site whose Date is wrong cannot make it worse: a stamp refused the way it was moved is signed again on the phone’s own clock', async () => {
+    // The phone is right; the measurement says it is twenty minutes fast.
+    const r = await relay();
+    const taken = strfryClock(r, 0);
+    const run = distress(guardedPool().pool, [r.url], { backoffMs: 30_000, maxBackoffMs: 30_000, clockOffset: () => -1_200 });
+    await eventually(() => expect(run.said('sent').length).toBeGreaterThanOrEqual(1), 5_000);
+    expect(run.said('unreachable')[0]!.clock).toEqual({ refused: 'behind', measured: -1_200, stamped: -1_200, next: 0, again: true });
+    expect(run.said('sent')[0]!.attempt).toBe(2);
+    expect(Math.abs(taken[0]!.created_at - nowS())).toBeLessThanOrEqual(2);
+  });
+
+  it('measured, signed on it, and still refused: says so with the measurement, once, and keeps its wait', async () => {
+    // The relay's clock is ten minutes ahead of what the site says: nothing this phone can sign fixes it.
+    const r = await relay();
+    strfryClock(r, 600);
+    const run = distress(guardedPool().pool, [r.url], { backoffMs: 300, maxBackoffMs: 300, clockOffset: () => 89 });
+    await eventually(() => expect(run.said('unreachable').length).toBeGreaterThanOrEqual(2), 10_000);
+    expect(run.said('sent')).toHaveLength(0);
+    for (const u of run.said('unreachable')) {
+      expect(u.clock).toEqual({ refused: 'behind', measured: 89, stamped: 89, next: 89, again: false });
+    }
+  });
+
+  it('a mixed set of relays where one takes it: taken, and no clock is blamed', async () => {
+    const strict = await relay();
+    const strictTaken = strfryClock(strict, 90);
+    const loose = await relay();
+    const run = distress(guardedPool().pool, [strict.url, loose.url]);
+    await eventually(() => expect(run.said('accounted').length).toBeGreaterThanOrEqual(1));
+    expect(run.said('sent')[0]!.attempt).toBe(1);
+    expect(run.said('unreachable')).toHaveLength(0);
+    const account = run.said('accounted')[0]!;
+    expect(account.took).toEqual([loose.url]);
+    expect(account.refused).toEqual([{ url: strict.url, reason: 'invalid: ephemeral event expired' }]);
+    expect(strictTaken).toHaveLength(0);
+  });
+
+  it('refused for anything but its time: no clock in it, and nothing signed again at once', async () => {
+    const r = await relay();
+    r.refuseEvent = () => 'blocked: not on the list';
+    const run = distress(guardedPool().pool, [r.url], { backoffMs: 300, maxBackoffMs: 300, clockOffset: () => 89 });
+    await eventually(() => expect(run.said('unreachable').length).toBeGreaterThanOrEqual(2), 10_000);
+    for (const u of run.said('unreachable')) expect(u.clock).toBeUndefined();
+  });
+
+  it('relays whose window holds neither stamp it could use: a few at once at most, then its wait', async () => {
+    // The relay reads 1,000 s behind this machine; the site says the phone is 1,200 s fast. On the
+    // phone's own clock the stamp is too new for the relay, and on the site's too old.
+    const r = await relay();
+    strfryClock(r, -1_000);
+    const before: number[] = [];
+    let attempts = 0;
+    const controller = new AbortController();
+    const run = distress(guardedPool().pool, [r.url], {
+      backoffMs: 30_000,
+      maxBackoffMs: 30_000,
+      clockOffset: () => -1_200,
+      signal: controller.signal,
+      onPhase: (p) => {
+        if (p.phase === 'sending') attempts = p.attempt;
+      },
+      sleep: async () => {
+        before.push(attempts);
+        controller.abort();
+      }
+    });
+    await eventually(() => expect(before.length).toBeGreaterThanOrEqual(1), 5_000);
+    expect(before[0], 'signed again at once with no end').toBeLessThanOrEqual(3);
+    expect(run.said('sent')).toHaveLength(0);
+    // Each refusal was said, with its cause.
+    expect(run.said('unreachable').every((u) => u.clock !== undefined)).toBe(true);
+  });
+
+  it('a phone 20 minutes fast with nothing measured: told its clock is ahead', async () => {
+    const r = await relay();
+    strfryClock(r, -1_200);
+    const run = distress(guardedPool().pool, [r.url]);
+    await eventually(() => expect(run.said('unreachable').length).toBeGreaterThanOrEqual(1));
+    expect(run.said('unreachable')[0]!.clock).toEqual({ refused: 'ahead', measured: null, stamped: 0, next: 0, again: false });
   });
 });
