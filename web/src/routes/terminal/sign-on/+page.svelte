@@ -205,8 +205,13 @@
   </select>
   <p class="note">Only your watch and paired peers see it.</p>
   {#if share === 'coarse' || share === 'exact'}
-    <!-- Before they commit [invariant 9]: the departure rule holds everything until they are a short way off (S3 §1.5). -->
-    <p class="note" data-hold-line>Your watch sees you once you're a short way from here. Distress goes at once.</p>
+    <!--
+      Before they commit [invariant 9]: the departure rule holds everything until they are a short way off
+      (S3 §1.5). A state, read as Status reads it while held, and not a sentence [panel.md].
+    -->
+    <Slot k="Your watch sees you">
+      <span data-hold-line><Readout value="A short way from here" sub="Distress goes at once" /></span>
+    </Slot>
   {/if}
   {#if operator.error}
     <p class="error">{operator.error}</p>
