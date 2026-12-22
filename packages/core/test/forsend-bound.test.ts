@@ -11,6 +11,8 @@
  * row's latitude for longitude; true metres are haversine at R = 6,399,594 m, WGS84's largest radius of
  * curvature, which is the worst case.
  */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   BOUND_M,
@@ -56,9 +58,24 @@ const REACH = COARSE_M / 2 + MARGIN_M;
 const LATITUDES = [0, 45, -45, 60, -60, 84.99, -84.99];
 
 describe('the bound, made to find the corner', () => {
-  it('holds on the constants, asserted when the module loads', () => {
+  it('holds on the constants, here and in forSend before it rounds', () => {
     expect(Math.SQRT2 * REACH).toBeLessThanOrEqual(BOUND_M);
     expect(BOUND_M).toBeLessThan(500);
+  });
+
+  /*
+   * Core's main entry re-exports every position module, so a statement that runs when one loads is a side
+   * effect every importer of `@navcom/core` must keep, with the module and what it imports. A check here
+   * that threw at load took fix.js and the ML-KEM stack into the landing page's mount (12.5 kB, budget,
+   * 2026-12-22). Declarations only, at the top level of each.
+   */
+  it('runs nothing when a position module loads', () => {
+    for (const name of ['lattice.ts', 'fix.ts', 'departure.ts', 'index.ts']) {
+      const source = readFileSync(fileURLToPath(new URL(`../src/position/${name}`, import.meta.url)), 'utf8');
+      const top = source.split('\n').filter((line) => /^[^\s/*}\])]/.test(line));
+      const ran = top.filter((line) => !/^(import|export|const|let|function|class|type|interface|declare)\b/.test(line));
+      expect(ran, name).toEqual([]);
+    }
   });
 
   it('holds the cell 0.01 m inside every corner, within 495 m lattice and 500 m true', () => {

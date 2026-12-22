@@ -200,9 +200,16 @@ export const SURFACES = {
 /**
  * Imported by `+page.svelte` on mount, on every visit. Keys as Vite's manifest spells them. Com's
  * own code is one of them: its list of screens and the one component that draws each, so that the
- * page's first paint names no entry [$lib/com/screens].
+ * page's first paint names no entry [$lib/com/screens]. Placing a visitor is another, since
+ * 2026-12-22: the one-shot fix and core's lattice it rounds on, wanted only once a fix comes.
  */
-export const ROOT_MOUNT = ['src/lib/components/grid/GridMap.svelte', 'src/lib/missions/live.ts', 'src/lib/components/com/index.ts', 'src/lib/console/BuildLine.svelte'];
+export const ROOT_MOUNT = [
+  'src/lib/components/grid/GridMap.svelte',
+  'src/lib/missions/live.ts',
+  'src/lib/components/com/index.ts',
+  'src/lib/console/BuildLine.svelte',
+  'src/lib/console/position-once.ts'
+];
 /**
  * Loaded the first time somebody opens one of Com's screens [com.md §6], by entry name. Imported by
  * Com's registry (`ENTRIES` in `src/lib/com/screens.ts`), never by the page, so each is a tier the

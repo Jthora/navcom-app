@@ -9,7 +9,7 @@
  * Scoped to operator positions. `sendSignal`, the watchtower CLI (`--precision`, default 1000) and a
  * dropped point sent as a spot report (a place, not a position) never meet any of this.
  */
-import { accuracyOf, type Position } from '../events/signal.js';
+import type { Position } from '../events/signal.js';
 import {
   COARSE_M,
   METRES_PER_DEGREE,
@@ -133,8 +133,6 @@ export const WORST_WINDOW_SECONDS = 300;
 /** The base grid's `accuracy_m` is this while the worst over the window is no worse, and {@link COARSE_M} past it. */
 export const BASE_ACCURACY_LINE_M = 100;
 
-/** A 68% radius to a 95% one, for a circular Gaussian: 2.448 / 1.510 [memo §2.3; research finding 8]. */
-export const R95_PER_R68 = 1.62;
 
 /**
  * How far past a held cell's edge, on either axis, a fix must be before the cell changes: the stopgap's
@@ -151,10 +149,18 @@ export const BOUND_M = 495;
 
 /*
  * The bound, by construction: a per-axis error of at most c/2 + M (a keyed scheme adds B), so at most
- * √2 of that across both. Asserted on the constants when this loads, so no change to them can ship one
- * that breaks the promise [memo A1].
+ * √2 of that across both [memo A1]. Asserted on the constants by `forsend-bound.test.ts`, a deploy
+ * gate, and checked again by `forSend` before it rounds: a set of constants that broke it sends nothing.
+ *
+ * **Not asserted when this module loads**, as A1 first had it. Core's main entry re-exports this
+ * module, so a statement that runs at load is a side effect every importer of `@navcom/core` must keep:
+ * the landing page's map and mission feed took this whole module with it, and, through `accuracyOf`,
+ * the ML-KEM stack behind `events/signal.js`, 12.5 kB at the root's mount (budget, 2026-12-22). No
+ * statement here runs at load, and `forsend-bound.test.ts` says so.
  */
-if (Math.SQRT2 * (COARSE_M / 2 + MARGIN_M) > BOUND_M) throw new Error('the coarse grid and its margin break within 500 m');
+function boundHolds(): boolean {
+  return Math.SQRT2 * (COARSE_M / 2 + MARGIN_M) <= BOUND_M;
+}
 
 /**
  * What one sharer's rounding remembers between fixes, in memory only: the cell it holds, and the
@@ -209,20 +215,6 @@ function bucketUp(accuracy: number | null): { accuracy_m?: number } {
   return { accuracy_m: ACCURACY_BUCKETS.find((b) => b >= accuracy) ?? ACCURACY_BUCKETS[ACCURACY_BUCKETS.length - 1] };
 }
 
-/**
- * How far from where a position is drawn the person may be, at 95%, in metres; null where nothing says
- * (an exact fix with no `accuracy_m`). One ring per drawn position, and this is its radius [memo §2.3]:
- * - exact: 1.62 × `accuracy_m`;
- * - the base grid: `precision_m` + 1.62 × `accuracy_m`, or `precision_m` alone where the writer gave
- *   none (an older one: the phone's own error not given);
- * - a rough grid: 2.62 × `precision_m`, since its accuracy is no greater than the grid.
- */
-export function r95(p: { precision_m: number; accuracy_m?: unknown }): number | null {
-  const a = accuracyOf(p).accuracy_m;
-  if (!(p.precision_m > 0)) return a !== undefined ? R95_PER_R68 * a : null;
-  if (p.precision_m > COARSE_M) return (1 + R95_PER_R68) * p.precision_m;
-  return a !== undefined ? p.precision_m + R95_PER_R68 * a : p.precision_m;
-}
 
 /** Times `forSend` refused its own output. Counted, never logged with a coordinate. */
 let breaches = 0;
@@ -242,6 +234,10 @@ export function forSendBreaches(): number {
  * [memo §2.2]: it is for the ring alone, and nothing that decides a send reads it.
  */
 export function forSend(raw: RawFix, choice: 'coarse' | 'exact', state?: CoarseState | null): SentFix | null {
+  if (!boundHolds()) {
+    breaches++;
+    return null;
+  }
   const worst = worstRecent(state, raw);
   const metres = choice === 'coarse' ? gridFor('coarse', worst) : gridFor('exact', raw.accuracy());
   if (metres === 0) {

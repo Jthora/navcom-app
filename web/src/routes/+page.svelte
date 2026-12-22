@@ -21,7 +21,7 @@
   import type {
     ConsoleRecordEntry, ConsoleCentroid, ConsoleRegionFigures
   } from '$lib/console/types';
-  import { locateIfAllowed, nearest, type Fix } from '$lib/console/position-once';
+  import type { Fix } from '$lib/console/position-once';
   import { get, onWipe, set } from '$lib/terminal/storage';
   import { forgetMission, pendingMission } from '$lib/missions/pending';
   import type { Feed } from '$lib/missions/live';
@@ -317,8 +317,10 @@
    * network — and the visitor was never placed at all [found writing the location test].
    */
   let fix = $state<Fix | null>(null);
+  /** Arrives with the fix, on mount [onMount]: the fix is set only once it has. */
+  let nearest: typeof import('$lib/console/position-once').nearest | null = null;
   $effect(() => {
-    if (!fix || centroids.length === 0) return;
+    if (!fix || centroids.length === 0 || !nearest) return;
     nearRegion = nearest(fix, centroids);
     fix = null;
   });
@@ -442,8 +444,18 @@
      * in the host's request log, before they had asked for anything. Their region's records load
      * when they search, like any page they choose to read. And only where the permission was already
      * given: asked for here, it was a prompt at launch that nobody had pressed anything for (LC6).
+     *
+     * Its code loads as the page mounts, beside the map's, rather than at first paint: rounding through
+     * core's lattice (S3) put first paint 0.2 kB over its ceiling, and nothing here is wanted before a
+     * fix, which comes later than the page does [scripts/lib/budget.mjs ROOT_MOUNT].
      */
-    void locateIfAllowed().then((f) => (fix = f));
+    void import('$lib/console/position-once')
+      .then((m) => {
+        nearest = m.nearest;
+        return m.locateIfAllowed();
+      })
+      .then((f) => (fix = f))
+      .catch(() => {});
 
     /*
      * An operator on this device gets Distress, in its own layer that nothing covers

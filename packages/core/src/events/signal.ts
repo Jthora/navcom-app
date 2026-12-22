@@ -9,6 +9,7 @@
  */
 
 import { sealToWatch, type WatchtowerAddress } from '../crypto/group.js';
+import { accuracyOf } from '../position/lattice.js';
 import { AREA_MAX, TEXT_MAX, withinLimit } from '../limits.js';
 import type { SecretKey } from '../crypto/keys.js';
 import { KIND_DISTRESS, KIND_SIGNAL, tagRecipient, tagSignalType, type SignalType } from './kinds.js';
@@ -260,15 +261,6 @@ export interface SpotPayload {
   seen_at: number;
 }
 
-/**
- * A position's `accuracy_m` as a reader may take it: a finite radius above 0, or nothing. Anything else
- * a sender put there is dropped rather than refusing the fix, as a reader never refuses a point for its
- * shape [S3 decision memo §2.2]. Spread into a copy, so a copy that names its fields keeps this one.
- */
-export function accuracyOf(p: object | null | undefined): { accuracy_m?: number } {
-  const a = (p as { accuracy_m?: unknown } | null | undefined)?.accuracy_m;
-  return typeof a === 'number' && Number.isFinite(a) && a > 0 ? { accuracy_m: a } : {};
-}
 
 /** A spot report as a reader takes it, or null: any other visibility, word or shape is refused whole. */
 export function readSpot(value: unknown): SpotPayload | null {
