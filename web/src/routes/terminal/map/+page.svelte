@@ -14,6 +14,7 @@
   import Radar from '$lib/components/map/Radar.svelte';
   import { freshness, operatorBlips, watchBlips, type Blip, type Destination } from '$lib/map/blips';
   import { bearing, compassPoint, metresApart, middle, type LatLon } from '$lib/map/geometry';
+  import { frameBlips, type Frame, type FramePoint, type Size } from '$lib/map/framing';
   import { directionsTo } from '$lib/map/directions';
   import { compass } from '$lib/map/compass.svelte';
   import { placeById } from '$lib/map/places';
@@ -38,6 +39,8 @@
   let destination = $state<Destination | null>(null);
   let selected = $state<string | null>(null);
   let following = $state<string | null>(null);
+  /** The person moved the streets themselves while following: the camera holds still until Follow again. */
+  let followPaused = $state(false);
   let compassOn = $state(false);
 
   onMount(() => {
@@ -96,6 +99,45 @@
   /** Nearest the middle first: on a phone, whoever is closest to you. */
   const listed = $derived(centre ? [...blips].sort((a, b) => metresApart(centre!, a) - metresApart(centre!, b)) : blips);
   const way = $derived(me && chosen && chosen.id !== me.id ? bearing(me, chosen) : null);
+
+  function deselect() {
+    selected = null;
+    following = null;
+    followPaused = false;
+  }
+  function follow(id: string) {
+    if (following === id && !followPaused) following = null;
+    else {
+      following = id;
+      followPaused = false;
+    }
+  }
+
+  /*
+   * Where the streets open, and what Show everyone shows [$lib/map/framing]: everybody where they can
+   * all be read at once; where they cannot, every Distress and the nearest to it, so a Distress is
+   * never opened off screen (audit M7). On a phone, the person holding it, and where they are going,
+   * in place of a Distress.
+   */
+  const isDistress = (b: Blip) => b.asking === 'distress' || b.state === 'distress';
+  const framePoints = (bs: readonly Blip[]): FramePoint[] =>
+    bs.map((b) => ({ lat: b.lat, lon: b.lon, must: isDistress(b) || b.kind === 'self' || b.kind === 'place' }));
+  const frameFor = (size: Size, everyone = false): Frame | null => frameBlips(framePoints(untrack(() => blips)), size, { everyone });
+  /** Fewer than everybody in view, said so, with the way to the rest; gone once the map is moved. */
+  let framed = $state<{ shown: number; of: number } | null>(null);
+  /** The person has moved the streets themselves since they opened: nothing reframes them unasked but a new Distress. */
+  let cameraTouched = false;
+  function frameOn(s: Streets, everyone = false) {
+    const f = frameFor(s.size(), everyone);
+    if (!f) return;
+    s.view(f);
+    framed = f.shown < f.of ? { shown: f.shown, of: f.of } : null;
+  }
+  function showEveryone() {
+    if (!streets) return;
+    frameOn(streets, true);
+    followPaused = true;
+  }
 
   async function useCompass() {
     compassOn = await compass.start();
@@ -187,13 +229,24 @@
           areaAt(at) || packs.length > 0
             ? ({ kind: 'ours', areas: STREET_AREAS, saved: blobs, packs } as const)
             : ({ kind: 'openfreemap', style: OPENFREEMAP.style } as const);
-        const made = await mountStreets(el, { source, centre: at, onselect: (id) => (selected = id) });
+        cameraTouched = false;
+        const made = await mountStreets(el, {
+          source,
+          centre: at,
+          opening: (size) => frameFor(size),
+          onselect: (id) => (selected = id),
+          ondeselect: deselect,
+          ongesture: () => {
+            followPaused = true;
+            cameraTouched = true;
+            framed = null;
+          }
+        });
         if (gone) made.destroy();
         else {
+          // Everybody heard while the engine loaded, unless the person has already moved the map.
+          if (!cameraTouched) frameOn(made);
           streets = made;
-          // Where the middle of everybody is now, if it moved while the engine loaded.
-          const now = untrack(() => centre);
-          if (now && (now.lat !== at.lat || now.lon !== at.lon)) made.centre(now);
         }
       } catch {
         unreachable = true;
@@ -223,7 +276,23 @@
     }
   });
   $effect(() => {
-    if (streets && followed) streets.centre(followed);
+    if (streets && followed && !followPaused) streets.follow(followed);
+  });
+  /*
+   * A Distress heard while the streets are open, and off the screen: the camera goes to it, as it would
+   * have opened, once. Following stops for it; Follow again picks it back up.
+   */
+  const distressSeen = new Set<string>();
+  $effect(() => {
+    const s = streets;
+    const asking = blips.filter(isDistress);
+    if (!s) return;
+    const fresh = asking.filter((b) => !distressSeen.has(b.id));
+    for (const b of fresh) distressSeen.add(b.id);
+    if (fresh.some((b) => !s.shows(b))) {
+      frameOn(s);
+      followPaused = true;
+    }
   });
   onMount(() => {
     let unwatch: (() => void) | null = null;
@@ -345,10 +414,21 @@
     <div class="views" role="group" aria-label="View">
       <button aria-pressed={view === 'streets'} onclick={() => (view = 'streets')} data-view="streets">Streets</button>
       <button aria-pressed={view === 'radar'} onclick={() => (view = 'radar')} data-view="radar">Radar</button>
+      {#if drawStreets && streets && blips.length > 1}
+        <button class="everyone" onclick={showEveryone} data-show-everyone>Show everyone</button>
+      {/if}
     </div>
     {#if drawStreets}
       <!-- MapLibre draws into the inner box, whose classes are its own: Svelte set the outer one's, and took MapLibre's away. -->
-      <div class="streets" data-streets data-drawn={streets !== null}><div bind:this={streetsEl} style="position: absolute; inset: 0;"></div></div>
+      <div class="streets" data-streets data-drawn={streets !== null}>
+        <div bind:this={streetsEl} style="position: absolute; inset: 0;"></div>
+        {#if !streets}<p class="loading" data-streets-loading>Loading the street map…</p>{/if}
+      </div>
+      {#if framed && streets}
+        <p class="framed" data-framed>
+          {framed.shown} of {framed.of} in view: {watching ? 'the Distress and whoever is nearest it' : 'you and whoever is nearest'}. Show everyone for the rest.
+        </p>
+      {/if}
     {:else}
       <Radar {blips} {centre} {selected} heading={compassOn ? compass.heading : null} now={nowS} onselect={(id) => (selected = id)} />
     {/if}
@@ -441,9 +521,10 @@
         </Slot>
       </Panel>
       <div class="acts">
-        <button data-follow onclick={() => (following = following === chosen.id ? null : chosen.id)} aria-pressed={following === chosen.id}>
-          {following === chosen.id ? 'Stop following' : 'Follow'}
+        <button data-follow onclick={() => follow(chosen.id)} aria-pressed={following === chosen.id && !followPaused}>
+          {following === chosen.id ? (followPaused ? 'Follow again' : 'Stop following') : 'Follow'}
         </button>
+        <button data-deselect onclick={deselect}>Close</button>
         {#if chosen.kind !== 'self'}
           <!-- Turn-by-turn is the phone's own map app: tapped, never automatic, and never with a referrer. -->
           {#each directionsTo(chosen, chosen.kind === 'place' ? chosen.label : null) as h (h.label)}
@@ -472,7 +553,10 @@
   .views { display: flex; gap: 0.4rem; }
   .views button { min-height: 2.4rem; font-size: 0.85rem; padding: 0 0.8rem; border-color: var(--t-line); color: var(--t-faint); }
   .views button[aria-pressed='true'] { border-color: var(--t-ink); color: var(--t-ink); }
+  .views .everyone { margin-left: auto; color: var(--t-muted); }
   .streets { position: relative; overflow: hidden; width: 100%; height: min(70vh, 36rem); min-height: 20rem; border: 1px solid var(--t-line); }
+  .streets .loading { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; font: 0.8rem var(--font-mono); color: var(--t-muted); }
+  .framed { margin: 0; font: 0.72rem var(--font-mono); color: var(--t-muted); }
   /* MapLibre's own controls, in the terminal's colours: white boxes are the brightest thing on a dark street. */
   .streets :global(.maplibregl-ctrl-group) { background: var(--t-raised); border: 1px solid var(--t-line); box-shadow: none; }
   .streets :global(.maplibregl-ctrl-group button + button) { border-top-color: var(--t-line); }

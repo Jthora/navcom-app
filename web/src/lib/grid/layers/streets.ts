@@ -24,6 +24,7 @@ import { localFirst } from '$lib/map/labels';
 import { AREA_SOURCE, HATCH, POINTS_SOURCE, areaCollection, areaLayers, hatch, pointsCollection } from '$lib/map/area-layers';
 import type { MissionArea } from '@navcom/core/areas';
 import type { DroppedPoint } from '$lib/areas/points';
+import { strayed, type Frame, type Size } from '$lib/map/framing';
 
 /** A saved extract read straight from the phone: a slice of the file, never the network. */
 class SavedSource implements Source {
@@ -53,6 +54,17 @@ export interface PackArchive {
 export interface Streets {
   draw(blips: Blip[], fresh: (b: Blip) => 'fresh' | 'aging' | 'stale', selected: string | null, from: Blip | null): void;
   centre(at: { lat: number; lon: number }): void;
+  /**
+   * Keeps somebody in the middle as they move: the camera moves only once they have moved by more than
+   * a few pixels on the screen, rather than every time the board ticks (audit LC9).
+   */
+  follow(at: { lat: number; lon: number }): void;
+  /** The box the streets are drawn in, for working out a camera [`$lib/map/framing`]. */
+  size(): Size;
+  /** Puts the camera where a frame says, at once. */
+  view(frame: Pick<Frame, 'center' | 'zoom'>): void;
+  /** Whether a point is on the screen, clear of its edges. */
+  shows(at: { lat: number; lon: number }): boolean;
   /** The mission area and this member's points over the streets, or nothing. Drawn only here, never sent. */
   area(area: MissionArea | null, points: readonly DroppedPoint[]): void;
   /** Frames a box: west, south, east, north. */
@@ -173,7 +185,17 @@ export type StreetSource =
 
 export async function mountStreets(
   container: HTMLElement,
-  options: { source: StreetSource; centre: { lat: number; lon: number }; onselect: (id: string) => void }
+  options: {
+    source: StreetSource;
+    centre: { lat: number; lon: number };
+    /** The camera to open on, for the box as it is laid out; without one, `centre` at zoom 15. */
+    opening?: (size: Size) => Pick<Frame, 'center' | 'zoom'> | null;
+    onselect: (id: string) => void;
+    /** A tap on the streets that is not on a blip. */
+    ondeselect?: () => void;
+    /** The person dragged or zoomed the map themselves: whatever was following them stops. */
+    ongesture?: () => void;
+  }
 ): Promise<Streets> {
   const gl = await load();
   const ours = options.source.kind === 'ours' ? options.source : null;
@@ -269,10 +291,13 @@ export async function mountStreets(
     blips: { type: 'geojson', data: empty }
   };
 
+  const box = (): Size => ({ width: container.clientWidth, height: container.clientHeight });
+  // Opened where it is going to be looked at, so the first tiles asked for are the ones that are drawn.
+  const opening = options.opening?.(box()) ?? null;
   const map = new gl.Map({
     container,
-    center: [options.centre.lon, options.centre.lat],
-    zoom: 15,
+    center: opening ? [opening.center.lon, opening.center.lat] : [options.centre.lon, options.centre.lat],
+    zoom: opening?.zoom ?? 15,
     maxZoom: 19,
     attributionControl: { compact: true },
     // Labels' fonts, from navcom.app, under names without spaces.
@@ -321,6 +346,19 @@ export async function mountStreets(
     const id = e.features?.[0]?.properties?.['id'];
     if (typeof id === 'string') options.onselect(id);
   });
+  // Anywhere else on the streets lets the chosen blip go.
+  map.on('click', (e) => {
+    if (map.getLayer('blip') && map.queryRenderedFeatures(e.point, { layers: ['blip'] }).length > 0) return;
+    options.ondeselect?.();
+  });
+  /*
+   * A drag is only ever a hand; a zoom is one when it carries the event that caused it. The camera's own
+   * moves — following, framing — carry none, so they do not count as the person taking over.
+   */
+  map.on('dragstart', () => options.ongesture?.());
+  map.on('zoomstart', (e) => {
+    if (e.originalEvent) options.ongesture?.();
+  });
   map.on('mouseenter', 'blip', () => (map.getCanvas().style.cursor = 'pointer'));
   map.on('mouseleave', 'blip', () => (map.getCanvas().style.cursor = ''));
   await new Promise<void>((done) => (map.loaded() ? done() : map.once('load', () => done())));
@@ -363,6 +401,21 @@ export async function mountStreets(
     },
     centre(at) {
       map.easeTo({ center: [at.lon, at.lat], duration: 400 });
+    },
+    follow(at) {
+      const { width, height } = box();
+      const p = map.project([at.lon, at.lat]);
+      if (strayed(p, { x: width / 2, y: height / 2 })) map.easeTo({ center: [at.lon, at.lat], duration: 400 });
+    },
+    size: box,
+    view(frame) {
+      map.jumpTo({ center: [frame.center.lon, frame.center.lat], zoom: frame.zoom });
+    },
+    shows(at) {
+      const { width, height } = box();
+      const p = map.project([at.lon, at.lat]);
+      const m = 16;
+      return p.x >= m && p.x <= width - m && p.y >= m && p.y <= height - m;
     },
     area(area, points) {
       (map.getSource(AREA_SOURCE) as GeoJSONSource | undefined)?.setData(areaCollection(area) as never);
