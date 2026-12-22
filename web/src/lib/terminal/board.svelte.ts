@@ -86,7 +86,8 @@ import { routineTo, sendEach } from './refusing.svelte';
 import { subscribeLive, type LiveSubscription } from './subscribe';
 import { watchKey, watchPubkey } from './watch-key';
 import { night, waited } from './watch-night.svelte';
-import { internalHeard, shownHolder, teamOnBoard } from './internal/watch-side';
+import { forgetSpots, internalHeard, shownHolder, teamOnBoard } from './internal/watch-side';
+import { onWipe } from './storage';
 
 /** How often watch state is republished. A stale state reads Dark, which is the point. */
 export const WATCH_BEAT_SECONDS = 120;
@@ -1024,6 +1025,8 @@ export const board = {
     told = null;
     retold = new Set();
     trails = {};
+    // Said to go with the board, and nothing took them: each names who sent it.
+    forgetSpots();
     otherHolders = {};
     unlisten();
     if (beat) clearInterval(beat);
@@ -1051,6 +1054,13 @@ export const board = {
     distressDropped = false;
   }
 };
+
+/*
+ * A wipe or a burn in another tab, or while this page sat in the back-forward cache, as well as the
+ * wipe screen's own: it named `forget` in its own tab only, so a second tab holding the watch went on
+ * drawing everybody on its board, and where they had been, after the phone was wiped [invariant 5].
+ */
+onWipe(() => board.forget());
 
 /** Closes the listener and forgets what it was hearing. */
 function unlisten(): void {

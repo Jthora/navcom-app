@@ -19,7 +19,7 @@
 
 import { isValidPosition, open, pressedAt, seal, type Position } from '@navcom/core';
 import { loadIdentity } from '../identity';
-import { clearField, get, set } from '../storage';
+import { clearField, get, onWipe, set } from '../storage';
 /** Named here, as `mission.ts` names it, so the field registry's check can read every call [fields.test.ts]. */
 const LAST_KNOWN = 'internal_last_known';
 
@@ -62,6 +62,8 @@ function sealedAll(): Record<string, string> {
  * costs a key agreement each time. In this page only, and only ever for the text storage still holds.
  */
 let opened: { by: string; text: string; records: LastKnown[] } | null = null;
+// Opened, every member's last fix sat here after a wipe or a burn took the text, until something next read it.
+onWipe(() => (opened = null));
 
 /** Every member's record for a mission, opened with this device's key. None, if this key cannot open them. */
 export function lastKnownOf(missionId: string): LastKnown[] {

@@ -21,7 +21,7 @@
  */
 
 import type { Position } from '@navcom/core';
-import { get, set } from './storage';
+import { get, onWipe, set } from './storage';
 
 export type Precision = 'off' | 'area' | 'coarse' | 'exact';
 
@@ -190,3 +190,9 @@ export const position = {
     unavailable = false;
   }
 };
+
+/*
+ * And a wipe or a burn, wherever it ran: the wipe screen stops the patrol in its own tab, and another
+ * tab's map went on drawing you where you were, and following [invariant 5; map audit F4].
+ */
+onWipe(() => position.stop());
