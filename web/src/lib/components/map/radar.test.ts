@@ -109,3 +109,17 @@ describe('a Distress on the radar (map audit RC4)', () => {
     expect(faded.some((s) => root.querySelectorAll(s).includes(g))).toBe(true);
   });
 });
+
+describe('a blip whose time is not a number, on the radar (map audit RC42)', () => {
+  it('is drawn hollow and labelled unknown, never fresh', () => {
+    for (const at of [NaN, Infinity, -Infinity, '1800000000', undefined] as unknown[]) {
+      const root = radar([someone({ id: 'kite', state: 'out', asking: null, at: at as never })]);
+      const g = root.querySelector('[data-blip="kite"]')!;
+      expect(g.getAttribute('data-fresh'), String(at)).toBe('stale');
+      expect(g.querySelector('[data-stamp]')?.text, String(at)).toBe('unknown');
+      const hollow = RULES.filter((r) => r.declares.get('fill') === 'var(--t-ground)').flatMap((r) => r.selectors);
+      expect(hollow.some((s) => root.querySelectorAll(s).includes(g.querySelector('.mark')!)), String(at)).toBe(true);
+      expect(root.toString(), String(at)).not.toMatch(/NaN|Infinity/);
+    }
+  });
+});

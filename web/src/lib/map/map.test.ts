@@ -202,6 +202,79 @@ describe('your own blip', () => {
   });
 });
 
+/*
+ * A time that is not a finite number fails every comparison, so `freshness` read it as younger than a
+ * minute: fresh, for as long as the screen was open, with `NaN:NaN` beside it once anything else read it
+ * (map audit RC42, 2026-12-22). Every reader of a blip's age, over every kind of time that is not one.
+ */
+describe('a fix whose time is not a number', () => {
+  const NOT_A_TIME: unknown[] = [NaN, Infinity, -Infinity, '1800000000', undefined, true, {}, [NOW], Number.MAX_VALUE * 2];
+  const CLOCKS = [NOW, NOW + BLIP_STALE_SECONDS, NOW + 14 * 3600, 0, -1];
+  const blip = (kind: 'self' | 'operator' | 'place', at: unknown, over: Record<string, unknown> = {}) =>
+    ({ id: 'x', kind, label: 'Owl', team: null, ...penn, precision_m: 0, at, state: kind === 'place' ? null : 'out', asking: null, ...over }) as never;
+  const said = (...parts: unknown[]) => expect(parts.map(String).join(' ')).not.toMatch(/NaN|Infinity|undefined|object/);
+
+  it('is unknown and hollow for a person, at any clock, and never fresh', () => {
+    for (const at of NOT_A_TIME)
+      for (const now of CLOCKS)
+        for (const kind of ['self', 'operator'] as const)
+          for (const over of [{}, { state: 'overdue' }, { state: 'distress', asking: 'distress' }, { heard: now }]) {
+            const b = blip(kind, at, over);
+            const what = `${kind} ${String(at)} at ${now} ${JSON.stringify(over)}`;
+            const f = freshness(b, now);
+            expect(f, what).toBe('stale');
+            expect(ageWords(b, now), what).toBe('unknown');
+            expect(stampOf(b, f, now), what).toBe('unknown');
+          }
+  });
+
+  it('is unknown when the clock reading it is not one, whatever the fix says', () => {
+    for (const now of [NaN, Infinity, -Infinity]) {
+      const b = blip('operator', NOW);
+      expect(freshness(b, now)).toBe('stale');
+      expect(ageWords(b, now)).toBe('unknown');
+      expect(stampOf(b, 'stale', now)).toBe('unknown');
+    }
+  });
+
+  it('leaves a place on record without an age, as one with no time', () => {
+    for (const at of [null, ...NOT_A_TIME]) {
+      const b = blip('place', at);
+      expect(freshness(b, NOW)).toBe('fresh');
+      expect(ageWords(b, NOW)).toBeNull();
+      expect(stampOf(b, 'stale', NOW)).toBeNull();
+    }
+  });
+
+  it('says nothing about your own fix it cannot read, and never a number that is not one', () => {
+    for (const at of NOT_A_TIME)
+      for (const now of CLOCKS)
+        for (const denied of [true, false])
+          for (const unavailable of [true, false]) {
+            const out = ownFix({ denied, unavailable, at: at as never }, now);
+            // Read as a phone with no fix yet: exactly what it says with none.
+            expect(out, `${String(at)} at ${now}`).toEqual(ownFix({ denied, unavailable, at: null }, now));
+            if (out) said(out.value, out.sub ?? '');
+          }
+  });
+
+  it('reads every blip the map builds as unknown where it could not be dated, never as current', () => {
+    for (const at of NOT_A_TIME) {
+      const fix = { ...herald, precision_m: 0, at } as never;
+      const blips = [
+        ...operatorBlips(fix, NOW, [{ pubkey: 'p', callsign: 'Kite', heard: NOW, at: at as never, payload: { position: fix } }], () => 'out', null),
+        ...watchBlips([], [{ operator: 'z', callsign: 'Owl', type: 'distress', position: fix, at: NOW, before: at as never }])
+      ];
+      expect(blips.length).toBe(3);
+      for (const b of blips.filter((b) => !(typeof b.at === 'number' && Number.isFinite(b.at)))) {
+        // One that could not be dated reads as unknown, never as current.
+        expect(freshness(b, NOW), `${b.id} ${String(at)}`).toBe('stale');
+      }
+      for (const b of blips) said(ageWords(b, NOW), stampOf(b, freshness(b, NOW), NOW));
+    }
+  });
+});
+
 describe('the prose about a blip’s age', () => {
   it('says the thresholds the code has', async () => {
     const { readFileSync } = await import('node:fs');

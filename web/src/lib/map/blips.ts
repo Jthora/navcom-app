@@ -61,10 +61,22 @@ export const BLIP_STALE_SECONDS = 300;
 /** Past this, it starts to fade. */
 export const BLIP_AGING_SECONDS = 60;
 
+/**
+ * How long ago a fix was taken, or null when that cannot be known: no time, or one that is not a finite
+ * number, or a clock that is not. A `NaN` fails every comparison, so it read as younger than a minute:
+ * fresh, for as long as the screen was open (map audit RC42). Every reader of a blip's age goes through
+ * this, so a new one cannot read it raw.
+ */
+function ageOf(at: unknown, now: number): number | null {
+  if (typeof at !== 'number' || typeof now !== 'number') return null;
+  const age = now - at;
+  return Number.isFinite(age) ? age : null;
+}
+
 export function freshness(b: Blip, now: number): 'fresh' | 'aging' | 'stale' {
   // Only a place on record has no age. A person's fix with no time is unknown, never fresh (map audit LF5).
-  if (b.at === null) return b.kind === 'place' ? 'fresh' : 'stale';
-  const age = now - b.at;
+  const age = ageOf(b.at, now);
+  if (age === null) return b.kind === 'place' ? 'fresh' : 'stale';
   return age >= BLIP_STALE_SECONDS ? 'stale' : age >= BLIP_AGING_SECONDS ? 'aging' : 'fresh';
 }
 
@@ -97,18 +109,25 @@ export function clockOf(at: number): string {
  * Null for a place on record, which does not move; *unknown* for a person whose fix has no time.
  */
 export function ageWords(b: Blip, now: number): string | null {
-  if (b.at === null) return b.kind === 'place' ? null : 'unknown';
-  const age = Math.max(0, now - b.at);
+  const known = ageOf(b.at, now);
+  if (known === null) return b.kind === 'place' ? null : 'unknown';
+  const at = b.at as number;
+  const age = Math.max(0, known);
   if (age < BLIP_STALE_SECONDS) return `${ago(age)} ago`;
   // Heard since the fix was taken: the place is from then, and they are not *last heard* then.
-  const last = b.kind === 'self' ? 'last fix' : b.heard !== undefined && b.heard - b.at >= BLIP_AGING_SECONDS ? 'fix from' : 'last heard';
-  return age < CLOCK_FOR_SECONDS ? `${last} ${clockOf(b.at)}` : `${last} ${ago(age)} ago`;
+  const last = b.kind === 'self' ? 'last fix' : b.heard !== undefined && b.heard - at >= BLIP_AGING_SECONDS ? 'fix from' : 'last heard';
+  return age < CLOCK_FOR_SECONDS ? `${last} ${clockOf(at)}` : `${last} ${ago(age)} ago`;
 }
 
-/** The time a hollow blip carries beside its name on the map; nothing while it is current. */
+/**
+ * The time a hollow blip carries beside its name on the map; nothing while it is current. A person whose
+ * fix has no time it can be read by carries *unknown*, as their row says, rather than nothing [invariant 7].
+ */
 export function stampOf(b: Blip, f: 'fresh' | 'aging' | 'stale', now: number): string | null {
-  if (f !== 'stale' || b.at === null) return null;
-  return now - b.at < CLOCK_FOR_SECONDS ? clockOf(b.at) : `${ago(now - b.at)} ago`;
+  if (f !== 'stale') return null;
+  const age = ageOf(b.at, now);
+  if (age === null) return b.kind === 'place' ? null : 'unknown';
+  return age < CLOCK_FOR_SECONDS ? clockOf(b.at as number) : `${ago(age)} ago`;
 }
 
 /** This phone's own fix, as the position store has it. */
@@ -128,11 +147,12 @@ export interface OwnFix {
  */
 export function ownFix(s: OwnFix, now: number): { value: string; tone: Tone; sub: string | null } | null {
   // Five words at most, as a readout is [panel.ts READOUT_WORD_LIMIT].
-  const none =
-    s.at === null ? null : now - s.at < CLOCK_FOR_SECONDS ? `No new fix since ${clockOf(s.at)}` : `No fix for ${ago(now - s.at)}`;
+  const age = ageOf(s.at, now);
+  const none = age === null ? null : age < CLOCK_FOR_SECONDS ? `No new fix since ${clockOf(s.at as number)}` : `No fix for ${ago(age)}`;
   if (s.denied) return { value: 'Refused', tone: 'warn', sub: `check this phone’s location permission${none ? ` · ${none.toLowerCase()}` : ''}` };
   if (s.unavailable) return { value: none ?? 'No fix', tone: 'warn', sub: 'weak signal or indoors' };
-  if (none && now - s.at! >= BLIP_STALE_SECONDS) return { value: none, tone: 'cold', sub: 'your mark is where you were then' };
+  // A time that is not a number is read as none, so nothing here says `NaN` (map audit RC42).
+  if (none && age! >= BLIP_STALE_SECONDS) return { value: none, tone: 'cold', sub: 'your mark is where you were then' };
   return null;
 }
 
