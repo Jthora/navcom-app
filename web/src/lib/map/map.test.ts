@@ -21,7 +21,7 @@ describe('the watch’s blips', () => {
         entry({ operator: 'b', callsign: 'Raven', status: 'distress', position: { ...penn, precision_m: 500 }, position_at: NOW - 5 }),
         entry({ operator: 'c', callsign: 'Quiet' })
       ],
-      [{ operator: 'b', callsign: 'Raven', type: 'distress', position: null }, { operator: 'a', callsign: 'Kite', type: 'assist', position: null }]
+      [{ operator: 'b', callsign: 'Raven', type: 'distress', position: null, at: NOW - 5 }, { operator: 'a', callsign: 'Kite', type: 'assist', position: null, at: NOW - 20 }]
     );
     expect(blips.map((b) => [b.label, b.team, b.state, b.asking, b.precision_m])).toEqual([
       ['Kite', 'Rescue Rangers', 'out', 'assist', 0],
@@ -30,8 +30,34 @@ describe('the watch’s blips', () => {
   });
 
   it('include somebody asking from a fix whose sign-on this board has not heard', () => {
-    const blips = watchBlips([], [{ operator: 'z', callsign: 'Owl', type: 'distress', position: { ...penn, precision_m: 0 } }]);
+    const blips = watchBlips([], [{ operator: 'z', callsign: 'Owl', type: 'distress', position: { ...penn, precision_m: 0 }, at: NOW - 30 }]);
     expect(blips.map((b) => [b.label, b.state])).toEqual([['Owl', 'distress']]);
+  });
+
+  /*
+   * A Distress from somebody not on this board was drawn with no time: it read fresh for as long as the
+   * screen was open, and its panel called it a place on record (map audit LF5, 2026-12-22).
+   */
+  it('date somebody asking off the board by their signal, or by their fix where it is older, and let it age', () => {
+    const ask = { operator: 'z', callsign: 'Owl', type: 'distress', position: { ...penn, precision_m: 0 }, at: NOW - 30 };
+    const [b] = watchBlips([], [ask]);
+    expect(b!.at).toBe(NOW - 30);
+    expect(ageWords(b!, NOW)).toBe('30s ago');
+    expect(freshness(b!, NOW + BLIP_STALE_SECONDS)).toBe('stale');
+    // Sent before this board was listening: dated by when they sent it.
+    expect(watchBlips([], [{ ...ask, before: NOW - 400 }])[0]!.at).toBe(NOW - 400);
+    // Their fix taken earlier than the signal: the fix's own time. Never later than the signal.
+    expect(watchBlips([], [{ ...ask, position: { ...penn, precision_m: 0, at: NOW - 900 } }])[0]!.at).toBe(NOW - 900);
+    expect(watchBlips([], [{ ...ask, position: { ...penn, precision_m: 0, at: NOW + 900 } }])[0]!.at).toBe(NOW - 30);
+  });
+
+  it('read a person with no time as unknown and hollow, and only a place on record as having none', () => {
+    const person = { id: 'x', kind: 'operator', label: 'Owl', team: null, lat: penn.lat, lon: penn.lon, precision_m: 0, at: null, state: 'distress', asking: 'distress' } as const;
+    expect(freshness(person, NOW)).toBe('stale');
+    expect(ageWords(person, NOW)).toBe('unknown');
+    const place = { ...person, id: 'p', kind: 'place', state: null, asking: null } as const;
+    expect(freshness(place, NOW)).toBe('fresh');
+    expect(ageWords(place, NOW)).toBeNull();
   });
 });
 

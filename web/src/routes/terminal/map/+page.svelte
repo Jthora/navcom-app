@@ -445,7 +445,7 @@
         {/if}
         <Slot k="Heard">
           <Readout
-            value={ageOf(chosen) ?? 'a place on record'}
+            value={ageOf(chosen) ?? (chosen.kind === 'place' ? 'a place on record' : 'unknown')}
             tone={freshness(chosen, nowS) === 'stale' ? 'warn' : 'neutral'}
             sub={chosen.precision_m > 0 ? `within ${distance(chosen.precision_m)}` : null}
           />

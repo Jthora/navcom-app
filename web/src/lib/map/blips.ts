@@ -25,7 +25,10 @@ export interface Blip {
   lon: number;
   /** How far it may be from where it is drawn; 0 for exact. */
   precision_m: number;
-  /** When its fix was heard, in this device's seconds; null for a place, which does not move. */
+  /**
+   * When its fix was taken, in this device's seconds; null for a place, which does not move. A person's
+   * blip with none reads as unknown and hollow, never as current [freshness].
+   */
   at: number | null;
   state: BlipState | null;
   /** An Assist or a Distress of theirs the watch has not dealt with. */
@@ -54,7 +57,8 @@ export const BLIP_STALE_SECONDS = 300;
 export const BLIP_AGING_SECONDS = 60;
 
 export function freshness(b: Blip, now: number): 'fresh' | 'aging' | 'stale' {
-  if (b.at === null) return 'fresh';
+  // Only a place on record has no age. A person's fix with no time is unknown, never fresh (map audit LF5).
+  if (b.at === null) return b.kind === 'place' ? 'fresh' : 'stale';
   const age = now - b.at;
   return age >= BLIP_STALE_SECONDS ? 'stale' : age >= BLIP_AGING_SECONDS ? 'aging' : 'fresh';
 }
@@ -72,10 +76,10 @@ export function clockOf(at: number): string {
  * How old a blip is, as the list and its panel say it: seconds or minutes while it is current, and once
  * it is hollow the time it was last heard, *last heard 23:41*, since somebody who has stopped being heard
  * is somewhere they were, at a time. Nothing more than that: never missing, never late [invariant 3].
- * Null for a place on record, which does not move.
+ * Null for a place on record, which does not move; *unknown* for a person whose fix has no time.
  */
 export function ageWords(b: Blip, now: number): string | null {
-  if (b.at === null) return null;
+  if (b.at === null) return b.kind === 'place' ? null : 'unknown';
   const age = Math.max(0, now - b.at);
   if (age < BLIP_STALE_SECONDS) return `${ago(age)} ago`;
   const last = b.kind === 'self' ? 'last fix' : 'last heard';
@@ -119,6 +123,10 @@ interface Asking {
   type: string;
   position: Position | null;
   team?: string;
+  /** When the board had it [board.svelte.ts `Waiting.at`]. */
+  at: number;
+  /** When its sender says they sent it, never later than it arrived: one handed over as history. */
+  before?: number;
 }
 
 /** The watch's blips: everybody on its board who shares where they are, with what they are asking. */
@@ -156,12 +164,22 @@ export function watchBlips(entries: readonly BoardEntry[], waiting: readonly Ask
       lat: w.position.lat,
       lon: w.position.lon,
       precision_m: w.position.precision_m,
-      at: null,
+      /*
+       * Dated by the signal it came in, or its fix's own time where that is earlier, as the board dates
+       * a fix [board.svelte.ts `fixAt`]. It was null, which read fresh for as long as the screen was
+       * open and was labelled a place on record (map audit LF5).
+       */
+      at: fixTime(w.position, w.before ?? w.at),
       state: w.type === 'distress' ? 'distress' : 'out',
       asking: w.type === 'distress' ? 'distress' : 'assist'
     });
   }
   return out;
+}
+
+/** When a fix was taken: its own time where it gives one, never later than `bound`; `bound` otherwise. */
+function fixTime(p: Position, bound: number): number {
+  return typeof p.at === 'number' && Number.isFinite(p.at) ? Math.min(p.at, bound) : bound;
 }
 
 interface Peer {
@@ -193,7 +211,7 @@ export function operatorBlips(
      * Dated by when the phone took the fix, never later than now: it read *now* at every tick, so a
      * phone that had lost its GPS an hour ago still said "0s ago" over where it had been (map audit LC3).
      */
-    const at = typeof self.at === 'number' && Number.isFinite(self.at) ? Math.min(self.at, now) : now;
+    const at = fixTime(self, now);
     out.push({ id: 'self', kind: 'self', label: 'You', team: null, lat: self.lat, lon: self.lon, precision_m: self.precision_m, at, state: null, asking: null });
   }
   for (const p of peers) {
