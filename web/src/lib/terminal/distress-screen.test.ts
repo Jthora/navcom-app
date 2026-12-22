@@ -173,6 +173,48 @@ describe('while it is sending', () => {
     expect(page.text).toMatch(/Keep NavCom open\.\s*Sending stops if it is closed\./);
   });
 
+  it('says the cause when relays refused an attempt for this phone’s clock, and the relays’ words otherwise', async () => {
+    fake.operator.distress = [
+      { phase: 'sending', attempt: 1 },
+      {
+        phase: 'unreachable',
+        attempt: 1,
+        error: 'Failed to publish to any relay (1 tried): wss://a: invalid: ephemeral event expired',
+        clock: { refused: 'behind', relays: 2, others: [], measured: null, stamped: 0, next: 0, again: false }
+      },
+      { phase: 'sending', attempt: 2 },
+      { phase: 'unreachable', attempt: 2, error: 'Failed to publish to any relay (1 tried): wss://a: blocked: no' },
+      { phase: 'sending', attempt: 3 },
+      // One relay's word, the site's time reading the phone right: the relays' words, not the phone.
+      {
+        phase: 'unreachable',
+        attempt: 3,
+        error: 'Failed to publish to any relay (2 tried): wss://a: invalid: ephemeral event expired; wss://b: connection failure',
+        clock: {
+          refused: 'behind',
+          relays: 1,
+          others: [{ url: 'wss://b', reason: 'connection failure' }],
+          measured: 0,
+          stamped: 0,
+          next: 0,
+          again: false
+        }
+      }
+    ];
+    const page = await screen();
+    const lines = page.querySelectorAll('section.live ol li').map(text);
+    expect(lines).toContain(
+      'Attempt 1 — refused: this phone’s clock is behind, by more than the relays allow. ' +
+        'Set the time to automatic — it keeps trying by itself — or reach somebody another way.'
+    );
+    expect(lines).toContain('Attempt 2 — no relay took it: Failed to publish to any relay (1 tried): wss://a: blocked: no');
+    expect(lines).toContain(
+      'Attempt 3 — no relay took it: Failed to publish to any relay (2 tried): wss://a: invalid: ephemeral event expired; wss://b: connection failure'
+    );
+    expect(lines.filter((l) => /this phone’s clock is/.test(l)), 'blamed the phone on one relay’s word').toHaveLength(1);
+    expect(page.text, 'said an attempt left that no relay took').not.toMatch(/left the phone/);
+  });
+
   it('says each new attempt to a screen reader as it arrives', async () => {
     const page = await screen();
     expect(page.querySelector('section.live ol')!.getAttribute('aria-live')).toBe('polite');

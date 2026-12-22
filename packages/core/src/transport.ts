@@ -20,6 +20,7 @@ import { checkedText, type DistressPayload, type SignalPayload } from './events/
 import { answerSignedByResponder, answersNothing, type ResponsePayload } from './events/response.js';
 import { CLOCK_TOLERANCE_SECONDS, STALE_AFTER_SECONDS } from './events/watch-state.js';
 import { whyNotListable } from './relays.js';
+import { CLOCK_APPLY_FROM_SECONDS, RESIGN_AT_ONCE_AT_MOST, clockRefusalOf, stampOffset, type ClockCause, type ClockRefusal } from './signing-clock.js';
 
 /** A relay address, and something said about it: why it refused, or why nothing was sent there. */
 export interface RelayReason {
@@ -382,16 +383,31 @@ export async function sendSignal(
   return event;
 }
 
-/** A `Distress`, signed and sealed to whoever holds the watch. */
-function sealDistress(secret: SecretKey, watchtower: WatchtowerAddress, payload: DistressPayload): Event {
+/**
+ * A `Distress`, signed and sealed to whoever holds the watch.
+ *
+ * `offset` is the whole seconds to add to this phone's clock, from its measured offset
+ * ({@link stampOffset}); zero signs on the phone's clock as it reads, exactly as before. A fix inside
+ * is moved with the stamp only when the stamp moves earlier, so the fix's age inside the message
+ * never reads younger than the phone's own clock said: on a fast phone the fix's time is on the same
+ * wrong clock and moves with it; on a slow one it is left where it was, which can only overstate its
+ * age, and a fix timed by the satellites rather than the phone is never pulled ahead of the truth.
+ */
+function sealDistress(secret: SecretKey, watchtower: WatchtowerAddress, payload: DistressPayload, offset = 0): Event {
   checkedText(payload);
+  const createdAt = Math.floor(Date.now() / 1000) + offset;
+  const fix = payload.position;
+  const sealed =
+    offset < 0 && fix && typeof fix.at === 'number' && Number.isFinite(fix.at)
+      ? { ...payload, position: { ...fix, at: Math.min(fix.at + offset, createdAt) } }
+      : payload;
   return finalizeEvent(
     {
       kind: KIND_DISTRESS,
       // No `t` tag: identified by kind, so a subscriber filtering signal types cannot miss it.
       tags: [['p', watchtower.pubkey]],
-      content: sealToWatch(secret, watchtower, payload, 'distress'),
-      created_at: Math.floor(Date.now() / 1000)
+      content: sealToWatch(secret, watchtower, sealed, 'distress'),
+      created_at: createdAt
     },
     secret
   );
@@ -619,8 +635,15 @@ export type DistressPhase =
    * **Not always "it never left."** A relay that says OK after nostr-tools has stopped waiting holds
    * the attempt. The attempt's `accounted`, said after this, puts each relay under `refused`,
    * `unconfirmed` (it may have it) or `unreached` (it does not).
+   *
+   * **`clock`, when a relay refused it for its time** -- strfry's `ephemeral event expired` for a stamp
+   * more than a minute behind it, `created_at too late` for one far ahead -- and none took it. Every
+   * later attempt signed on the same clock would be refused the same way, so it says which way, how
+   * far this phone's clock was measured off, and whether the next attempt goes at once on a different
+   * stamp ({@link ClockCause}). Without it a phone a minute slow said "no relay took it" on every
+   * attempt, with the relay's words and nothing about the clock.
    */
-  | { phase: 'unreachable'; attempt: number; error: string }
+  | { phase: 'unreachable'; attempt: number; error: string; clock?: ClockCause }
   /**
    * Nothing answered this attempt — not a person, not an agent, not the watch's ladder — **and
    * this phone was listening, for the whole of its window, on a relay where an answer would
@@ -830,6 +853,17 @@ export interface DistressOptions {
   /** Injected for tests. Real code has no business reading a clock it cannot control. */
   clock?: () => number;
   /**
+   * How far this phone's clock is off, measured against a clock it trusts, in seconds to add to it
+   * (positive: the phone is behind); null or undefined where nothing has been measured.
+   *
+   * Read again before every attempt is signed, and each attempt is stamped on it
+   * ({@link stampOffset}: nothing moves under `CLOCK_APPLY_FROM_SECONDS`). Without it every
+   * attempt is stamped on the phone's own clock, and a phone a minute slow has every one refused by
+   * every relay running strfry's defaults. Give the measurement's bound nearest zero: a stamp is
+   * never moved further than was measured. Never fatal: a throw reads as nothing measured.
+   */
+  clockOffset?: () => number | null | undefined;
+  /**
    * How long ago this phone last read the watch's state from a relay, in milliseconds, or null when
    * it has read none there.
    *
@@ -958,6 +992,105 @@ export async function sendDistressUntilAcknowledged(
 
   const clock = opts.clock ?? (() => Date.now());
   const localExhaustedAfter = opts.localExhaustedAfterMs ?? 600_000;
+  /** This phone's clock as measured, read now: a throw, or nothing measured, is no correction. */
+  const measured = (): number | null => {
+    try {
+      const said = opts.clockOffset?.();
+      return typeof said === 'number' && Number.isFinite(said) ? said : null;
+    } catch {
+      return null;
+    }
+  };
+  /**
+   * A correction the relays refused in the very direction it moved the stamp: not applied again in
+   * this `Distress` while it is still what the caller measures. The relay's word outranks the
+   * measurement -- a site answering with a wrong `Date` must never make a `Distress` worse than no
+   * correction at all.
+   */
+  let refusedOffset: number | null = null;
+  /** The stamp a measurement gives, in seconds added to this phone's clock, less a correction set aside. */
+  const offsetFrom = (m: number | null): number => {
+    const offset = stampOffset(m);
+    return offset !== 0 && offset === refusedOffset ? 0 : offset;
+  };
+  /** What the next attempt is stamped with, in seconds added to this phone's clock. */
+  const offsetNow = (): number => offsetFrom(measured());
+  /**
+   * Each stamp an attempt has gone out on at once after a refusal for its time: at most once each in a
+   * `Distress`. Relays that disagree about the time -- one stamp too new for them, the next too old --
+   * would otherwise have it re-signed and sent as fast as they could refuse it.
+   */
+  const resignedOn = new Set<number>();
+  /** How many attempts have gone at once in this `Distress`: never past {@link RESIGN_AT_ONCE_AT_MOST}. */
+  let resignedAtOnce = 0;
+  /** Which way a relay refused an attempt for its time, or null where it took it or said anything else. */
+  const wayOf = (a: RelayAnswer): ClockRefusal | null => (a.ok || a.failure !== 'refused' ? null : clockRefusalOf(a.reason));
+  /**
+   * Why no relay took an attempt stamped `stamped`, where a relay refused it for its time: which way
+   * (the most relays' word), and what the next attempt is stamped with. `atOnce`: this attempt itself
+   * went at once.
+   *
+   * The next goes at once only where all of these hold, and otherwise after the ladder's wait, as any
+   * attempt does:
+   * - this one did not itself go at once: never two in a row
+   * - fewer than {@link RESIGN_AT_ONCE_AT_MOST} have gone at once in this `Distress`
+   * - its stamp moves the way the relays asked, by at least `CLOCK_APPLY_FROM_SECONDS`: a measurement
+   *   a second or two different is the same clock read again, not a correction
+   * - that stamp has not gone at once before
+   *
+   * The measurement is read once here, so an offset that changes on every read is one reading: the
+   * stamp the cause names is the stamp the next attempt goes on.
+   */
+  const clockCause = (
+    result: PublishResult,
+    stamped: number,
+    away: readonly RelayReason[],
+    atOnce: boolean
+  ): ClockCause | undefined => {
+    let behind = 0;
+    let ahead = 0;
+    for (const a of result.answers) {
+      const way = wayOf(a);
+      if (way === 'behind') behind++;
+      else if (way === 'ahead') ahead++;
+    }
+    if (behind + ahead === 0) return undefined;
+    const refused: ClockRefusal = behind >= ahead ? 'behind' : 'ahead';
+    // Every relay that did not take it but for its time this way, in its own words [`ClockCause.others`].
+    const others = [
+      ...result.answers
+        .filter((a) => !a.ok && wayOf(a) !== refused)
+        .map((a) => ({ url: a.url, reason: a.reason || UNSAID[a.failure ?? 'unconfirmed'] })),
+      ...away.map((w) => ({ url: w.url, reason: `not sent, ${w.reason}` }))
+    ];
+    const towards = (offset: number) => (refused === 'behind' ? offset > stamped : offset < stamped);
+    const m = measured();
+    // Refused in the direction the measurement moved it: the measurement is what is wrong for them.
+    if ((refused === 'behind' && stamped < 0) || (refused === 'ahead' && stamped > 0)) refusedOffset = stamped;
+    // And one set aside earlier is taken up again where it is what they now ask for.
+    const applied = stampOffset(m);
+    if (refusedOffset !== null && applied === refusedOffset && towards(applied)) refusedOffset = null;
+    const next = offsetFrom(m);
+    const again =
+      !atOnce &&
+      resignedAtOnce < RESIGN_AT_ONCE_AT_MOST &&
+      towards(next) &&
+      Math.abs(next - stamped) >= CLOCK_APPLY_FROM_SECONDS &&
+      !resignedOn.has(next);
+    if (again) {
+      resignedOn.add(next);
+      resignedAtOnce++;
+    }
+    return {
+      refused,
+      relays: refused === 'behind' ? behind : ahead,
+      others,
+      measured: m === null ? null : Math.trunc(m),
+      stamped,
+      next,
+      again
+    };
+  };
   const startedAt = clock();
 
   let backoff = opts.backoffMs ?? 2_000;
@@ -1595,6 +1728,14 @@ export async function sendDistressUntilAcknowledged(
   // The first attempt goes where it was given, at once, and waits on nothing [G3 phase 1].
   for (const relay of widen()) listen(relay.key);
 
+  /**
+   * The attempt after one refused for its time, where it goes at once [`clockCause`]: on the stamp the
+   * cause named, and only to the relays that refused the last for its time. A relay that said anything
+   * else -- `rate-limited:`, `blocked:`, nothing at all -- waits for the ladder's next attempt, as it
+   * would have: sending to it again at once is the flood its refusal was about.
+   */
+  let atOnce: { to: ReadonlySet<string>; stamp: number } | null = null;
+
   try {
     for (;;) {
       // A person's answer first, after every await: one heard a moment before a stand-down is
@@ -1605,10 +1746,13 @@ export async function sendDistressUntilAcknowledged(
       answeredNow = false;
       agentSaidNow = false;
       earlierSaidNow = false;
+      const thisAtOnce = atOnce;
+      atOnce = null;
 
       // A relay first named now is listened on before anything goes there, so an answer to this
-      // attempt that arrives only there is not published to nobody.
-      const added = attempt === 1 ? [] : widen();
+      // attempt that arrives only there is not published to nobody. Not on an attempt that goes at
+      // once: a new relay waits for the next, which goes everywhere.
+      const added = attempt === 1 || thisAtOnce ? [] : widen();
       for (const relay of added) listen(relay.key);
       if (added.length > 0) say({ phase: 'also-sending', attempt, relays: added.map((r) => r.url) });
       relisten();
@@ -1620,12 +1764,14 @@ export async function sendDistressUntilAcknowledged(
       /** The relays that have taken this attempt so far. */
       let took: ReadonlySet<string> = new Set();
       try {
-        const event = sealDistress(secret, watchtower, payload);
+        const stamped = thisAtOnce ? thisAtOnce.stamp : offsetNow();
+        const event = sealDistress(secret, watchtower, payload, stamped);
         // Recorded before it is sent, so an answer that beats a slow relay's OK names an id this
         // loop knows [audit: relay paths, D2 review].
         sent.add(event.id);
         const fresh = new Set(added.map((r) => r.key));
-        const going = publishEach(pool, targets.map((r) => r.url), event, {
+        const to = thisAtOnce ? targets.filter((r) => thisAtOnce.to.has(r.url)) : targets;
+        const going = publishEach(pool, to.map((r) => r.url), event, {
           gate: (key) => (fresh.has(key) ? within(listeners.get(key)?.ready, LISTENER_CONNECT_MS + 1_000) : undefined),
           // Nothing still waiting on a new relay's listener goes out once this is over, a person
           // having answered included [review: G3 phase 1].
@@ -1633,7 +1779,13 @@ export async function sendDistressUntilAcknowledged(
         });
         took = going.took;
         const n = attempt;
-        const away = [...withheld.values()];
+        const away = [
+          ...withheld.values(),
+          // Said in the account as not sent, and why, so an attempt to fewer relays never reads as all of them.
+          ...targets
+            .filter((r) => !to.includes(r))
+            .map((r) => ({ url: r.url, reason: 'waits for the next attempt: its last answer was not about the time' }))
+        ];
         void going.settled.then((result) => {
           if (!over()) report(accountOf(n, result, away));
         });
@@ -1643,7 +1795,17 @@ export async function sendDistressUntilAcknowledged(
           say({ phase: 'sent', attempt });
         } else if (outcome === false) {
           const result = await going.settled;
-          say({ phase: 'unreachable', attempt, error: failureOf({ answers: result.answers, withheld: away }) });
+          const cause = clockCause(result, stamped, away, thisAtOnce !== null);
+          if (cause?.again) {
+            const refused = cause.refused;
+            atOnce = { to: new Set(result.answers.filter((a) => wayOf(a) === refused).map((a) => a.url)), stamp: cause.next };
+          }
+          say({
+            phase: 'unreachable',
+            attempt,
+            error: failureOf({ answers: result.answers, withheld: away }),
+            ...(cause ? { clock: cause } : {})
+          });
         }
       } catch (e) {
         say({ phase: 'unreachable', attempt, error: e instanceof Error ? e.message : String(e) });
@@ -1695,6 +1857,15 @@ export async function sendDistressUntilAcknowledged(
         });
       }
 
+      /*
+       * Refused for its time, and the next stamp is different: signed again at once, not after the
+       * wait, to the relays that said so. Waited out, the wait reaches a minute, and a phone whose
+       * offset landed just after its attempt went sat on a stamp it already knew would be refused.
+       * Bounded in `clockCause` -- never two at once in a row, never twice on one stamp, never past
+       * `RESIGN_AT_ONCE_AT_MOST` in a Distress -- so this cannot become a loop: the backoff is
+       * skipped, not reset.
+       */
+      if (atOnce) continue;
       await pause(backoff, true);
       if (latched) return acknowledged(latched);
       if (stopped()) throw cancelled();

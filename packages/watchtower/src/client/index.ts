@@ -219,7 +219,18 @@ program
                 case "sending": console.log(`   attempt ${p.attempt} sending`); break;
                 case "sent": console.log(`   attempt ${p.attempt} left the client`); break;
                 // No relay took it: refused, never reached, or not confirmed in time. The account says which.
-                case "unreachable": console.log(`   attempt ${p.attempt} NO RELAY TOOK IT: ${p.error}`); break;
+                case "unreachable":
+                  console.log(`   attempt ${p.attempt} NO RELAY TOOK IT: ${p.error}`);
+                  // Refused for its time: every attempt on the same clock would be [strfry's 60 s]. Said
+                  // as how many relays said so, never as this client's clock on one relay's word.
+                  if (p.clock) {
+                    console.log(
+                      `   -- ${p.clock.relays} relay(s) refused it for its time (${p.clock.refused}` +
+                        (p.clock.measured !== null ? `; this client measured ${p.clock.measured} s off` : "; not measured") +
+                        (p.clock.again ? "); sending again now on another stamp" : "); if the system time is not automatic, set it so"),
+                    );
+                  }
+                  break;
                 case "also-sending": console.log(`   attempt ${p.attempt} also sending to ${p.relays.join(", ")}`); break;
                 case "accounted":
                   console.log(

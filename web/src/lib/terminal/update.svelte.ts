@@ -41,6 +41,7 @@
  */
 
 import { BUILT_COMMIT } from '$lib/built';
+import { clocksNow, measuredClock } from './measured-clock';
 import { sending } from './sending.svelte';
 import { takeOver } from './take-over';
 
@@ -211,8 +212,12 @@ async function readDeployed(): Promise<void> {
   lastFetch = now;
   online = navigator.onLine !== false;
   try {
+    const sent = clocksNow();
     // Past every cache: the worker never stores this file, and the browser is told not to either.
     const response = await fetch('/version.json', { cache: 'no-store' });
+    const got = clocksNow();
+    // Its `Date` is this phone's clock check too, where this page reads the time here: no second request.
+    measuredClock.noted(`${location.origin}/version.json`, { sentWall: sent.wall, sentMono: sent.mono, gotWall: got.wall, gotMono: got.mono }, response);
     if (!response.ok) return;
     deployed = commitOf(((await response.json()) as { commit?: unknown } | null)?.commit);
   } catch {

@@ -30,6 +30,20 @@ vi.mock('./config', () => ({ loadConfig: () => ({ watchtower: watchPub, relays: 
 vi.mock('./watch-key', () => ({ watchKey: () => watch, watchPubkey: () => watchPub }));
 vi.mock('./relays', () => ({ relays: () => watchList, watchRelays: () => watchList }));
 vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), pq: { known: {} } }));
+/** This phone's clock against the site's, as `measured-clock.ts` hands it over: nothing measured unless a test says. */
+const clock = vi.hoisted(() => ({ offset: null as number | null }));
+vi.mock('./measured-clock', async () => {
+  const { stampNow, stampOffset } = await import('@navcom/core');
+  return {
+    measuredClock: {
+      offset: () => clock.offset,
+      current: () => clock.offset,
+      now: () => stampNow(clock.offset),
+      stamp: (at: number) => at + stampOffset(clock.offset),
+      read: async () => {}
+    }
+  };
+});
 
 /** The watch's relays, as Setup last saved them. A holder can change them mid-shift. */
 let watchList = ['wss://r'];
@@ -164,6 +178,8 @@ const settle = async () => {
 let board: typeof import('./board.svelte').board;
 /** How long a relay must keep answering before the holder's claim is renewed there. */
 let HEARD_FOR = 0;
+/** How long a Distress card takes attempts with none heard. */
+let DISTRESS_JOINS = 0;
 
 const T = 1_800_000_000;
 const to = { pubkey: watchPub, holders: [watchPub] };
@@ -204,6 +220,7 @@ const distress = (): Event => {
 };
 
 beforeEach(async () => {
+  clock.offset = null;
   watchList = ['wss://r'];
   relaysUp = true;
   refusing = new Set();
@@ -214,7 +231,7 @@ beforeEach(async () => {
   subs.length = 0;
   order.length = 0;
   vi.resetModules();
-  ({ board, HEARD_FOR_MS: HEARD_FOR } = await import('./board.svelte'));
+  ({ board, HEARD_FOR_MS: HEARD_FOR, DISTRESS_JOINS_FOR_SECONDS: DISTRESS_JOINS } = await import('./board.svelte'));
   board.start();
   await settle();
 });
@@ -612,6 +629,128 @@ describe('the watch’s own state, from relays that disagree [audit: relay paths
     deliver(advertisedState('Raven', now - 180));
     await board.standDown();
     expect(states().at(-1), 'an older Station from one relay stopped the stand-down').toBe('dark');
+  });
+});
+
+describe('the watch’s own state, stamped on this phone’s measured clock', () => {
+  const signed = () => published.filter((p) => p.event.kind === KIND_WATCH_STATE).map((p) => p.event);
+
+  it('a holder three minutes slow claims the watch at the measured time, and a stand-down after it is later still', async () => {
+    // On its own clock its Station sat three minutes behind a Dark another holder signed a minute
+    // ago, and a relay keeping the newest kept the Dark: every operator read nobody watching.
+    clock.offset = 179;
+    const before = Math.floor(Date.now() / 1000);
+    await board.takeWatch();
+    const station = signed().at(-1)!;
+    expect(JSON.parse(station.content).state).toBe('station');
+    expect(station.created_at).toBeGreaterThanOrEqual(before + 179);
+    // Never further than was measured.
+    expect(station.created_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 179);
+    await board.standDown();
+    const dark = signed().at(-1)!;
+    expect(JSON.parse(dark.content).state).toBe('dark');
+    expect(dark.created_at).toBeGreaterThan(station.created_at);
+  });
+
+  it.each([20, null])('a holder whose offset reads %s claims it on the phone’s own clock', async (offset) => {
+    clock.offset = offset;
+    const before = Math.floor(Date.now() / 1000);
+    await board.takeWatch();
+    const station = signed().at(-1)!;
+    expect(station.created_at).toBeGreaterThanOrEqual(before);
+    expect(station.created_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+  });
+});
+
+describe('what the watch sends the people out, from a holder whose phone is 90 s slow', () => {
+  /**
+   * Whether a relay running strfry's defaults, its clock 90 s ahead of this phone's, takes it: a
+   * `20912` is ephemeral, and one stamped more than 60 s behind its clock is refused.
+   */
+  const taken = (e: Event) => e.created_at >= Math.floor(Date.now() / 1000) + 90 - 60;
+  const responses = () => published.filter((p) => p.event.kind === KIND_RESPONSE).map((p) => p.event);
+  const kite = newSecretKey();
+  const kitePub = getPublicKey(kite);
+  const out = () =>
+    deliver(
+      finalizeEvent(
+        buildSignal(kite, to, 'on-station', {
+          callsign: 'Kite', area: 'north', expected_duration: 60, routine_interval: null, share_position: false, position: null
+        }, T),
+        kite
+      )
+    );
+
+  it('an answer: refused on the phone’s own clock, taken once its offset is measured, and moved no further', async () => {
+    const ask = () => finalizeEvent(buildSignal(kite, to, 'query', { text: 'bed tonight', area: 'north' }, T + 20), kite);
+    deliver(ask());
+    expect(await board.answer(board.waiting[0]!, 'St Mark’s, till 11')).toBe(true);
+    expect(taken(responses().at(-1)!), 'the failure this fixes did not happen without it').toBe(false);
+
+    clock.offset = 89;
+    deliver(ask());
+    const before = Math.floor(Date.now() / 1000);
+    expect(await board.answer(board.waiting.at(-1)!, 'St Mark’s, till 11')).toBe(true);
+    const sent = responses().at(-1)!;
+    expect(taken(sent)).toBe(true);
+    expect(sent.created_at).toBeGreaterThanOrEqual(before + 89);
+    expect(sent.created_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 89);
+  });
+
+  it('an answer to a Distress is taken', async () => {
+    clock.offset = 89;
+    deliver(finalizeEvent(buildDistress(kite, to, { position: null, area: 'north' }, T + 5), kite));
+    expect(await board.answer(board.distress[0]!, 'on my way')).toBe(true);
+    expect(taken(responses().at(-1)!)).toBe(true);
+  });
+
+  it('asking somebody past their time to check in is taken', async () => {
+    clock.offset = 89;
+    out();
+    published.length = 0;
+    expect(await board.askToCheckIn(kitePub)).toBe(true);
+    expect(responses()).toHaveLength(1);
+    expect(taken(responses()[0]!)).toBe(true);
+  });
+
+  it('an Assist passed on is taken', async () => {
+    clock.offset = 89;
+    out();
+    const owl = newSecretKey();
+    deliver(finalizeEvent(buildSignal(owl, to, 'assist', { urgency: 'now', area: 'north' }, T + 30), owl));
+    published.length = 0;
+    expect(await board.passOn(board.waiting.find((w) => w.type === 'assist')!, 'Owl asks for someone, now.')).toEqual(['Kite']);
+    expect(responses().every(taken)).toBe(true);
+  });
+
+  it('what the watch told everybody is taken, told again on the same stamp, and its time on screen stays on this phone’s clock', async () => {
+    clock.offset = 89;
+    const before = Math.floor(Date.now() / 1000);
+    out();
+    published.length = 0;
+    expect(await board.tellOut('Police line across 8th Ave at 33rd.')).toEqual(['Kite']);
+    const told = responses()[0]!;
+    expect(taken(told)).toBe(true);
+    // The screen reads it against this phone's clock: never minutes into its future.
+    expect(board.told!.at).toBeGreaterThanOrEqual(before);
+    expect(board.told!.at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+    expect(told.created_at).toBe(board.told!.at + 89);
+
+    // Somebody signing on later is told it as first said: the same stamp.
+    const owl = newSecretKey();
+    deliver(withTeam(owl, T + 60, 'Owl', undefined));
+    await new Promise((r) => setTimeout(r, 20));
+    const again = responses().filter((e) => e.tags.some((t) => t[0] === 'p' && t[1] === getPublicKey(owl)));
+    expect(again).toHaveLength(1);
+    expect(again[0]!.created_at).toBe(told.created_at);
+
+    published.length = 0;
+    expect(await board.clearNotice()).toBe(true);
+    expect(responses().length).toBeGreaterThan(0);
+    for (const e of responses()) {
+      expect(taken(e)).toBe(true);
+      expect(e.created_at, 'the clearing is not later than what it clears').toBeGreaterThan(told.created_at);
+    }
   });
 });
 
@@ -1248,6 +1387,155 @@ describe('standing down while something else happens [review: relay paths]', () 
     const at = watchStates.map((e) => e.created_at);
     expect(at[1]!, 'Dark and the claim it replaces share a second').toBeGreaterThan(at[0]!);
     expect(at[2]!).toBeGreaterThan(at[1]!);
+  });
+});
+
+describe('a Distress re-sent while nobody answers it (safety audit D1, D2)', () => {
+  const NOW = () => Math.floor(Date.now() / 1000);
+  const raven = newSecretKey();
+  const ravenPub = publicKeyOf(raven);
+  /** A fix taken half an hour before `T`, underground, and carried by every attempt since. */
+  const lost = () => ({ lat: 40.7505, lon: -73.9934, precision_m: 0, at: T - 1_800 });
+  const attempt = (at: number, position: ReturnType<typeof lost> | null = lost(), text?: string) =>
+    finalizeEvent(buildDistress(raven, to, { position, area: 'Midtown', ...(text ? { text } : {}) }, at), raven);
+
+  it('is one card however many attempts arrive, aging from the first, its fix dated by when it was taken', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(T * 1000));
+    const first = attempt(NOW());
+    deliver(first);
+    const at = board.distress[0]!.at;
+    vi.setSystemTime(new Date((T + 80) * 1000));
+    const second = attempt(NOW());
+    deliver(second);
+    vi.setSystemTime(new Date((T + 160) * 1000));
+    const third = attempt(NOW(), lost(), 'under the station');
+    deliver(third);
+
+    expect(board.distress, 'each retry made a card of its own').toHaveLength(1);
+    const card = board.distress[0]!;
+    expect(card.id).toBe(first.id);
+    expect(card.attempts).toEqual([first.id, second.id, third.id]);
+    // Raised when the first arrived, received again when the newest did.
+    expect(card.at).toBe(at);
+    expect(card.lastAt).toBe(T + 160);
+    expect(card.text).toBe('under the station');
+    // Taken half an hour before the first attempt, and read as that, never as when a retry arrived.
+    expect(card.position_at).toBe(T - 1_800);
+    const { cardFix } = await import('./distress-card');
+    const f = cardFix(card, board.entries.find((e) => e.operator === ravenPub))!;
+    expect(T + 160 - f.at, 'the card read a half-hour-old fix as the age of the newest retry').toBeGreaterThanOrEqual(1_800);
+  });
+
+  it('keeps the newest fix by when it was taken, not by which attempt brought it', () => {
+    deliver(attempt(NOW(), { lat: 40.75, lon: -73.99, precision_m: 0, at: NOW() - 60 }));
+    // A later attempt from a phone that restarted, carrying an older fix it had kept.
+    deliver(attempt(NOW(), { lat: 40.7, lon: -74, precision_m: 0, at: NOW() - 3_600 }));
+    expect(board.distress[0]!.position!.lat).toBe(40.75);
+    // And a later attempt with no fix keeps the one it had.
+    deliver(attempt(NOW(), null));
+    expect(board.distress[0]!.position!.lat).toBe(40.75);
+    expect(board.distress[0]!.attempts).toHaveLength(3);
+  });
+
+  it('is answered by its newest attempt, and the watch’s answer to any of them marks it answered', async () => {
+    const first = attempt(NOW());
+    deliver(first);
+    const second = attempt(NOW());
+    deliver(second);
+    // The card as the screen drew it before the second joined: the answer still names the newest.
+    const drawn = { ...board.distress[0]!, attempts: [first.id] };
+    expect(await board.answer(drawn, 'on my way')).toBe(true);
+    const sent = published.filter((p) => p.event.kind === KIND_RESPONSE).at(-1)!.event;
+    expect(sent.tags.filter((t) => t[0] === 'e').map((t) => t[1])).toEqual([second.id]);
+    deliver(sent);
+    expect(board.distress).toHaveLength(1);
+    expect(board.distress[0]!.answered).toBe(true);
+  });
+
+  it('an attempt after the watch answered is shown anew, not folded into the answered card', async () => {
+    deliver(attempt(NOW()));
+    expect(await board.answer(board.distress[0]!, 'on my way')).toBe(true);
+    deliver(published.filter((p) => p.event.kind === KIND_RESPONSE).at(-1)!.event);
+    const after = attempt(NOW());
+    deliver(after);
+    expect(board.distress).toHaveLength(2);
+    expect(board.distress.map((w) => w.answered ?? false)).toEqual([true, false]);
+    expect(board.distress[1]!.id).toBe(after.id);
+  });
+
+  it('two people in Distress are two cards', () => {
+    deliver(attempt(NOW()));
+    deliver(distress());
+    deliver(attempt(NOW()));
+    expect(board.distress).toHaveLength(2);
+  });
+
+  it('raised again hours after the last stopped: a card of its own, aging from now, and its retries join it, not the old one', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(T * 1000));
+    const first = attempt(NOW());
+    deliver(first);
+    vi.setSystemTime(new Date((T + 80) * 1000));
+    deliver(attempt(NOW()));
+    // Stood down, and nothing for three hours. Then raised again, from somewhere else, with new words.
+    vi.setSystemTime(new Date((T + 3 * 3600) * 1000));
+    const again = attempt(NOW(), { lat: 40.76, lon: -73.98, precision_m: 0, at: NOW() - 5 }, 'by the river');
+    deliver(again);
+
+    expect(board.distress, 'a Distress three hours later was folded into the old card').toHaveLength(2);
+    const [old, fresh] = board.distress;
+    expect(old!.id).toBe(first.id);
+    expect(old!.attempts).toHaveLength(2);
+    expect(old!.text).toBeNull();
+    expect(fresh!.id).toBe(again.id);
+    expect(fresh!.attempts).toEqual([again.id]);
+    expect(fresh!.at, 'the new Distress read as old as the first').toBe(T + 3 * 3600);
+    expect(fresh!.text).toBe('by the river');
+    expect(fresh!.position_at).toBe(T + 3 * 3600 - 5);
+
+    // Its retries join it, not the card that stopped.
+    vi.setSystemTime(new Date((T + 3 * 3600 + 60) * 1000));
+    const retry = attempt(NOW());
+    deliver(retry);
+    expect(board.distress).toHaveLength(2);
+    expect(board.distress[1]!.attempts).toEqual([again.id, retry.id]);
+    expect(board.distress[0]!.attempts).toHaveLength(2);
+    // And the night's record has both.
+    const { night } = await import('./watch-night.svelte');
+    expect(night.entries.filter((e) => /^Distress from /.test(e.what))).toHaveLength(2);
+  });
+
+  it('a card goes on taking attempts for as long as a ladder lasts with none heard, and no longer', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(T * 1000));
+    deliver(attempt(NOW()));
+    // Silent for exactly the window: still the same Distress (a phone underground, a ladder still live).
+    vi.setSystemTime(new Date((T + DISTRESS_JOINS) * 1000));
+    deliver(attempt(NOW()));
+    expect(board.distress).toHaveLength(1);
+    // Each attempt heard keeps it open: the window runs from the newest, not the first.
+    vi.setSystemTime(new Date((T + 2 * DISTRESS_JOINS) * 1000));
+    deliver(attempt(NOW()));
+    expect(board.distress).toHaveLength(1);
+    expect(board.distress[0]!.attempts).toHaveLength(3);
+    // A second past it: raised again.
+    vi.setSystemTime(new Date((T + 3 * DISTRESS_JOINS + 1) * 1000));
+    deliver(attempt(NOW()));
+    expect(board.distress).toHaveLength(2);
+  });
+
+  it('an attempt heard again on another relay adds where it was heard, and makes nothing new', async () => {
+    board.forget();
+    watchList = ['wss://r', 'wss://s'];
+    board.start();
+    await settle();
+    deliver(attempt(NOW()), 'wss://r');
+    const second = attempt(NOW());
+    deliver(second, 'wss://r');
+    deliver(second, 'wss://s');
+    expect(board.distress).toHaveLength(1);
+    expect(board.distress[0]!.heardOn).toEqual(['wss://r', 'wss://s']);
   });
 });
 

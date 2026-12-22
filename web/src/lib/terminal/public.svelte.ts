@@ -39,6 +39,7 @@ import { sendRoutine } from './refusing.svelte';
 import { subscribeLive } from './subscribe';
 import { isHidden } from '../hidden';
 import { internalActive } from './internal/active';
+import { measuredClock } from './measured-clock';
 
 /**
  * How often *"out tonight"* is republished.
@@ -369,7 +370,8 @@ export async function announceListed(): Promise<void> {
   // Said on a city's board: a card that names none is on no board, so there is nowhere to say it.
   if (!secret || !card || card.region === EARTH || urls.length === 0) return;
 
-  const event = buildPublicPresence(secret, card.region, Math.floor(Date.now() / 1000));
+  // On the measured clock: a `20914` is ephemeral, and strfry refuses one a minute behind its own.
+  const event = buildPublicPresence(secret, card.region, measuredClock.now());
   // Routine: a relay refusing this phone for volume is left alone until it cools down [refusing].
   await sendRoutine(urls, event);
 }

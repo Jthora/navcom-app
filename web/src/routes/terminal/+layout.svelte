@@ -21,6 +21,7 @@
   import { sending } from '$lib/terminal/sending.svelte';
   import { screenOn } from '$lib/terminal/screen-on.svelte';
   import { distressFoot } from '$lib/terminal/distress-foot';
+  import { keepMeasured } from '$lib/terminal/measured-clock';
   // Every terminal page hears a wipe or a burn in another tab, or one it slept through in the
   // back-forward cache, and lets go of tonight as the wiping page did [invariant 5].
   import '$lib/terminal/wiped-elsewhere';
@@ -113,11 +114,19 @@
     const ticking = setInterval(() => (nowS = Math.floor(Date.now() / 1000)), 60_000);
     // A burn takes the operator with it: the strip goes with them, on this screen and not the next.
     const unWipe = onWipe(() => (operatorHere = someone()));
+    /*
+     * How far this phone's clock is off, read from the site that served it, before anybody needs it
+     * [`measured-clock.ts`, `keepMeasured`]: a `Distress` from a phone a minute slow is refused by every
+     * relay running strfry. Only on a device with an operator, so somebody reading the directory asks
+     * nothing; now, when the screen is shown again and when the network comes back.
+     */
+    const unClock = keepMeasured(someone);
     document.documentElement.dataset.hydrated = 'true';
     return () => {
       saving.stop();
       clearInterval(ticking);
       unWipe();
+      unClock();
     };
   });
 </script>

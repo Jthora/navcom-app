@@ -19,7 +19,8 @@
   import { setWatchTeams, watchTeams } from '$lib/terminal/teams';
   import { phrases, setPhrases, PHRASES_MAX } from '$lib/terminal/phrases';
   import Phrases from '$lib/components/watch/Phrases.svelte';
-  import { board, type Waiting } from '$lib/terminal/board.svelte';
+  import { board, newestAttempt, type Waiting } from '$lib/terminal/board.svelte';
+  import { cardFix } from '$lib/terminal/distress-card';
   import { createWatch, foundedHere, joinWatch, leaveWatch, otherHolders as keptHolders, setOtherHolders, watchKey, watchPubkey, watchSecretHex, WatchKeyError } from '$lib/terminal/watch-key';
   import { buildRetirement } from '@navcom/core';
   import { pool } from '$lib/terminal/pool';
@@ -73,13 +74,19 @@
 
   /** Whether this phone sounds a Distress while it holds the watch [raise.svelte.ts]. */
   let sound = $state(true);
-  /** Distress this holder has silenced without answering: they still show, and stop sounding. */
+  /**
+   * Distress this holder has silenced without answering: they still show, and stop sounding.
+   *
+   * By the newest attempt each card holds [`newestAttempt`], so a new attempt sounds again, as it did
+   * when every attempt was a card of its own: joining retries into one card changed what the card
+   * says, not when the alarm sounds.
+   */
   let silenced = $state<string[]>([]);
   /** Assists marked now that have chimed, so each chimes once. */
   const chimed = new Set<string>();
 
   const unanswered = $derived(board.distress.filter((w) => !w.answered));
-  const ringing = $derived(board.onStation && sound && unanswered.some((w) => !silenced.includes(w.id)));
+  const ringing = $derived(board.onStation && sound && unanswered.some((w) => !silenced.includes(newestAttempt(w))));
 
   // Sounds while there is a Distress nobody here has answered or silenced, and stops when there is not.
   $effect(() => raise.alarm(ringing));
@@ -301,14 +308,14 @@
   );
 
   /**
-   * Where somebody waiting on you is: the fix they sent with it, or else the last one they shared,
-   * said as that. A Distress carries their last fix, and the board kept only its words.
+   * Where somebody waiting on you is: the fix they sent with it, or one they shared since, or else the
+   * last one they shared, said as that -- each dated by when their phone took it, never by when the
+   * signal arrived [`distress-card.ts`]. A Distress carries their last fix, and the board kept only its words.
    */
-  function fixOf(w: Waiting): { p: NonNullable<Waiting['position']>; at: number } | null {
-    if (w.position) return { p: w.position, at: w.before ?? w.at };
-    const e = board.entries.find((x) => x.operator === w.operator);
-    return e?.position && e.position_at !== null ? { p: e.position, at: e.position_at } : null;
-  }
+  const fixOf = (w: Waiting) => cardFix(w, board.entries.find((x) => x.operator === w.operator));
+  /** When a Distress last reached this watch, and how many attempts have: a value, apart from the fix's age. */
+  const receivedOf = (w: Waiting, at: number) =>
+    `last attempt received ${fixAge(at, nowS)}${(w.attempts?.length ?? 1) > 1 ? ` · ${w.attempts!.length} attempts` : ''}`;
 
   /** Telling the people out what is happening [core `notice`]: everybody, or the teams chosen. */
   let telling = $state(false);
@@ -501,7 +508,7 @@
       box?.focus();
       box?.scrollIntoView({ block: 'center' });
     } else if (k.do === 'silence') {
-      if (ringing) silenced = [...silenced, ...unanswered.map((w) => w.id)];
+      if (ringing) silenced = [...silenced, ...unanswered.map((w) => newestAttempt(w))];
     } else if (k.do === 'tell') {
       if (!telling && !document.querySelector('[data-tell-open]')) return;
       telling = true;
@@ -571,7 +578,7 @@
     <section class="urgent">
       <h2>Distress</h2>
       {#if ringing}
-        <button data-silence onclick={() => (silenced = [...silenced, ...unanswered.map((w) => w.id)])} aria-keyshortcuts={ARIA_KEYS.silence} title={keyLabel('Q', mac)}>Silence</button>
+        <button data-silence onclick={() => (silenced = [...silenced, ...unanswered.map((w) => newestAttempt(w))])} aria-keyshortcuts={ARIA_KEYS.silence} title={keyLabel('Q', mac)}>Silence</button>
       {/if}
       {#if board.distressDropped}
         <p class="cost" data-distress-dropped>More Distress is arriving than this board will hold.</p>
@@ -964,10 +971,15 @@
             {#if w.area}<div class="where" data-ask-area>{w.area}</div>{/if}
             {#if fixOf(w)}
               {@const f = fixOf(w)!}
-              <div class="where" data-ask-fix>
-                <span class="coords">{coordinates(f.p)}</span> · {within(f.p)} · {fixAge(f.at, nowS)} ·
+              <!-- How old the fix is, by when the phone took it; a newer one shared since is said as that. -->
+              <div class="where" data-ask-fix data-fix-from={f.from}>
+                <span class="coords">{coordinates(f.p)}</span> · {within(f.p)} · {f.from === 'since' ? 'shared' : 'taken'} {fixAge(f.at, nowS)} ·
                 <a href={mapLink(f.p)} target="_blank" rel="noreferrer">Map</a>
               </div>
+            {/if}
+            {#if w.type === 'distress' && w.lastAt !== undefined}
+              <!-- When it last reached this watch, apart from how old the fix is: still sending is not still there. -->
+              <div class="where" data-ask-received>{receivedOf(w, w.lastAt)}</div>
             {/if}
             <!--
               A window that is running, or a Distress that is not.

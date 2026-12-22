@@ -472,3 +472,53 @@ describe('update.start', () => {
     stop();
   });
 });
+
+describe('what is deployed, read for the time as well [measured-clock.ts]', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-09T12:00:00Z'));
+  });
+  afterEach(async () => {
+    (await import('./measured-clock')).measuredClock.forget();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** The harness on navcom.app, its answer carrying a `Date` three minutes ahead of this phone. */
+  async function onSite() {
+    const h = await harness(worker(MINE));
+    vi.stubGlobal('location', { reload: h.reload, protocol: 'https:', hostname: 'navcom.app', origin: 'https://navcom.app' });
+    const date = new Date(Date.now() + 180_000).toUTCString();
+    h.fetch.mockImplementation(async () => new Response(JSON.stringify({ commit: MINE }), { headers: { date } }));
+    const { measuredClock } = await import('./measured-clock');
+    return { h, measuredClock };
+  }
+
+  it('keeps the answer’s Date as this phone’s clock check, with no second request', async () => {
+    const { h, measuredClock } = await onSite();
+    expect(measuredClock.offset()).toBeNull();
+    const stop = h.update.start();
+    await settle();
+    expect(fetchesOf(h)).toBe(1);
+    expect(h.fetch.mock.calls.map((c) => c[0])).toEqual(['/version.json']);
+    const offset = measuredClock.offset();
+    expect(offset).toBeGreaterThanOrEqual(179);
+    expect(offset).toBeLessThanOrEqual(180);
+    // Counted as a read: the clock is not asked again while it holds.
+    await measuredClock.read(h.fetch as unknown as typeof fetch);
+    expect(fetchesOf(h)).toBe(1);
+    stop();
+  });
+
+  it('an answer it cannot read the time from measures nothing, and still says what is deployed', async () => {
+    const { h, measuredClock } = await onSite();
+    h.deployed.commit = OTHER;
+    // Not a `Response`: what the harness answered before, with no headers to read.
+    h.fetch.mockImplementation(async () => ({ ok: true, json: async () => ({ commit: OTHER }) }) as never);
+    const stop = h.update.start();
+    await settle();
+    expect(measuredClock.offset()).toBeNull();
+    expect(h.update.fetchFirst || h.update.waiting).toBe(true);
+    stop();
+  });
+});
