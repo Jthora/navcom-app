@@ -63,7 +63,7 @@ export function readColours(
 export function repaint(map: Pick<MapLibre, 'getLayer' | 'setPaintProperty'>, layers: readonly LayerSpecification[]): void {
   for (const layer of layers) {
     if (!('paint' in layer) || !layer.paint || !map.getLayer(layer.id)) continue;
-    for (const [property, value] of Object.entries(layer.paint)) map.setPaintProperty(layer.id, property, value);
+    for (const [property, value] of Object.entries(layer.paint)) map.setPaintProperty(layer.id, property as Parameters<typeof map.setPaintProperty>[1], value);
   }
 }
 
