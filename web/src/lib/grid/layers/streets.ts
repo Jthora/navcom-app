@@ -7,7 +7,7 @@
  * the night, or else from navcom.app a range at a time; never from anybody else. Labels are drawn with
  * fonts and sprites served from navcom.app too, so drawing the map asks no third party anything.
  */
-import type { GeoJSONSource, LayerSpecification, SourceSpecification } from 'maplibre-gl';
+import type { GeoJSONSource, SourceSpecification } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 /*
  * The engine and its worker, by URL rather than bundled: files of their own, under their own names, so
@@ -21,6 +21,7 @@ import { layers, namedFlavor } from '@protomaps/basemaps';
 import { trailLine, type Blip } from '$lib/map/blips';
 import type { StreetArea } from '$lib/map/tiles';
 import { localFirst } from '$lib/map/labels';
+import { blipLayers } from '$lib/map/blip-layers';
 import { AREA_SOURCE, HATCH, POINTS_SOURCE, areaCollection, areaLayers, hatch, pointsCollection } from '$lib/map/area-layers';
 import type { MissionArea } from '@navcom/core/areas';
 import type { DroppedPoint } from '$lib/areas/points';
@@ -219,47 +220,8 @@ export async function mountStreets(
     earth: ground,
     pois: { blue: muted, green: muted, lapis: muted, pink: muted, red: muted, slategray: muted, tangerine: muted, turquoise: muted }
   };
-  /** The blips, the same over either streets. OpenFreeMap's fonts name Noto Sans Regular, ours Medium too. */
-  const blipLayers = (font: string): LayerSpecification[] => [
-      // The last ten minutes, on the watch only: a thin line in ink, under everything else drawn here.
-      { id: 'trail', type: 'line', source: 'trails', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ink, 'line-width': 2, 'line-opacity': 0.45 } },
-      { id: 'spread', type: 'fill', source: 'spread', paint: { 'fill-color': station, 'fill-opacity': 0.1, 'fill-outline-color': station } },
-      { id: 'go', type: 'line', source: 'go', paint: { 'line-color': ink, 'line-width': 2, 'line-dasharray': [2, 1.5] } },
-      {
-        id: 'alarm',
-        type: 'circle',
-        source: 'blips',
-        filter: ['==', ['get', 'asking'], 'distress'],
-        paint: { 'circle-radius': 13, 'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': alarm, 'circle-stroke-width': 2.5 }
-      },
-      {
-        id: 'blip',
-        type: 'circle',
-        source: 'blips',
-        paint: {
-          'circle-radius': ['case', ['==', ['get', 'kind'], 'self'], 6, 8],
-          'circle-color': [
-            'case',
-            ['==', ['get', 'fresh'], 'stale'], ground,
-            ['==', ['get', 'kind'], 'place'], ground,
-            ['==', ['get', 'kind'], 'self'], ink,
-            ['==', ['get', 'state'], 'distress'], alarm,
-            ['==', ['get', 'state'], 'overdue'], oncall,
-            station
-          ],
-          'circle-stroke-color': ['case', ['get', 'selected'], ink, ['==', ['get', 'kind'], 'place'], ink, ground],
-          'circle-stroke-width': ['case', ['get', 'selected'], 3, ['==', ['get', 'kind'], 'place'], 2.5, 1.5],
-          'circle-opacity': ['case', ['==', ['get', 'fresh'], 'aging'], 0.7, 1]
-        }
-      },
-      {
-        id: 'blip-label',
-        type: 'symbol',
-        source: 'blips',
-        layout: { 'text-field': ['get', 'text'], 'text-font': [font], 'text-size': 13, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-allow-overlap': true },
-        paint: { 'text-color': ink, 'text-halo-color': ground, 'text-halo-width': 1.5 }
-      }
-    ];
+  /** The blips, the same over either streets [$lib/map/blip-layers]. */
+  const colours = { station, oncall, alarm, ink, ground, muted };
   const blipSources: Record<string, SourceSpecification> = {
     [AREA_SOURCE]: { type: 'geojson', data: empty },
     [POINTS_SOURCE]: { type: 'geojson', data: empty },
@@ -297,7 +259,7 @@ export async function mountStreets(
             ...blipSources
           },
           // Local names first, English beneath (map decision 29) [$lib/map/labels].
-          layers: [...localFirst(layers('protomaps', flavor, { lang: 'en' })), ...areaLayers({ ink, muted, ground }, 'Noto Sans Medium'), ...blipLayers('Noto Sans Medium')]
+          layers: [...localFirst(layers('protomaps', flavor, { lang: 'en' })), ...areaLayers({ ink, muted, ground }, 'Noto Sans Medium'), ...blipLayers(colours, 'Noto Sans Medium')]
         }
       : (options.source as { style: string }).style
   });
@@ -305,7 +267,7 @@ export async function mountStreets(
     // OpenFreeMap's own style, with the blips laid over it once it has loaded.
     map.once('style.load', () => {
       for (const [id, source] of Object.entries(blipSources)) map.addSource(id, source);
-      for (const layer of [...areaLayers({ ink, muted, ground }, 'Noto Sans Regular'), ...blipLayers('Noto Sans Regular')]) map.addLayer(layer);
+      for (const layer of [...areaLayers({ ink, muted, ground }, 'Noto Sans Regular'), ...blipLayers(colours, 'Noto Sans Regular')]) map.addLayer(layer);
     });
   }
   // The hatching an area is drawn with, made here rather than fetched: ink at a quarter, on nothing.

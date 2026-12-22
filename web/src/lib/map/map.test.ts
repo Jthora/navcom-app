@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { Color, expression, latest } from '@maplibre/maplibre-gl-style-spec';
 import type { BoardEntry } from '@navcom/core';
 import { freshness, operatorBlips, watchBlips, BLIP_STALE_SECONDS } from './blips';
 import { bearing, compassPoint, middle, offset, onRadar, ringsFor } from './geometry';
 import { directionsTo } from './directions';
+import { blipLayers } from './blip-layers';
 import { headingOf } from './compass.svelte';
 
 const NOW = 1_800_000_000;
@@ -80,6 +82,46 @@ describe('where one point is from another', () => {
   it('finds the middle of a laptop’s blips, and none of nothing', () => {
     expect(middle([penn, herald])!.lat).toBeCloseTo((penn.lat + herald.lat) / 2, 6);
     expect(middle([])).toBeNull();
+  });
+});
+
+describe('the blips over the streets, as MapLibre paints them', () => {
+  // The fallbacks streets.ts reads when the page has no tokens; distinct, as the real ones are.
+  const colours = { station: '#7fbf7f', oncall: '#e0a030', alarm: '#e04030', ink: '#e8e8e8', ground: '#0b0e12', muted: '#8a8f98' };
+  const blip = blipLayers(colours, 'Noto Sans Medium').find((l) => l.id === 'blip') as { paint: Record<string, unknown> };
+  const rgba = (c: { r: number; g: number; b: number; a: number }) => [c.r, c.g, c.b, c.a].map((v) => v.toFixed(3)).join();
+  const paint = (property: 'circle-color' | 'circle-stroke-color' | 'circle-stroke-width', properties: Record<string, string | boolean>) => {
+    const spec = (latest as unknown as Record<string, Record<string, unknown>>)['paint_circle']![property];
+    const made = expression.createExpression(blip.paint[property], spec as never);
+    if (made.result !== 'success') throw new Error(JSON.stringify(made.value));
+    const out = made.value.evaluate({ zoom: 15 }, { type: 'Point', properties } as never) as number | string | Color;
+    // A colour literal comes back as written; MapLibre parses it where it paints, and so does this.
+    return typeof out === 'number' ? out : rgba(typeof out === 'string' ? Color.parse(out)! : out);
+  };
+  const ground = rgba(Color.parse(colours.ground)!);
+  const muted = rgba(Color.parse(colours.muted)!);
+  const every = ['self', 'operator', 'place'].flatMap((kind) =>
+    ['', 'out', 'overdue', 'distress'].flatMap((state) =>
+      ['fresh', 'aging', 'stale'].flatMap((fresh) => [true, false].map((selected) => ({ kind, state, asking: '', fresh, selected })))
+    )
+  );
+
+  it('never paints a blip ground on ground, in any state', () => {
+    for (const b of every) {
+      const fill = paint('circle-color', b);
+      const stroke = paint('circle-stroke-color', b);
+      const width = paint('circle-stroke-width', b) as number;
+      const seen = fill !== ground || (stroke !== ground && width >= 2);
+      expect(seen, JSON.stringify(b)).toBe(true);
+    }
+  });
+
+  it('draws somebody gone quiet as a hollow ring in the muted grey, two pixels or more', () => {
+    for (const b of every.filter((b) => b.fresh === 'stale' && b.kind !== 'place' && !b.selected)) {
+      expect(paint('circle-color', b), JSON.stringify(b)).toBe(ground);
+      expect(paint('circle-stroke-color', b), JSON.stringify(b)).toBe(muted);
+      expect(paint('circle-stroke-width', b) as number, JSON.stringify(b)).toBeGreaterThanOrEqual(2);
+    }
   });
 });
 
