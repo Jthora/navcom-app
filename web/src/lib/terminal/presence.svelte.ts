@@ -13,11 +13,17 @@ import type { Event } from 'nostr-tools/core';
 import {
   buddyState,
   buildPresence,
+  dateEvent,
   KIND_PEER_PRESENCE,
   onEventClock,
   readPresence,
+  senderSeconds,
+  supersedes,
   type BuddyState,
-  type PresencePayload
+  type Dated,
+  type LocalInstant,
+  type PresencePayload,
+  type SenderSeconds
 } from '@navcom/core';
 import { loadIdentity } from './identity';
 import { buddies, peerPubkeys, peers } from './peers';
@@ -46,32 +52,51 @@ export interface PeerPresence {
   callsign: string;
   payload: PresencePayload;
   /**
-   * What their phone said the time was. **Used only to order events.**
-   *
-   * Never for staleness — see `heard`. It is a number chosen by another device, and a peer
-   * with a slow clock read as *unknown* while they were actively out, while one with a fast
-   * clock read as *out* for half an hour after they had stopped. The second is the dangerous
-   * direction: it tells a buddy somebody is fine when nothing has been heard, which is
-   * precisely what this module's own rule forbids.
+   * What their phone said the time was. **Never read against this phone's clock**, which the type
+   * enforces: a number chosen by another device, on a clock that can be minutes off or set mid-night.
+   * A peer with a slow clock read as *unknown* while they were actively out, and one with a fast clock
+   * as *out* for half an hour after they had stopped, which tells a buddy somebody is fine when nothing
+   * has been heard. Read only through {@link dated}.
    */
-  at: number;
+  at: SenderSeconds;
+  /** This heartbeat on this phone's clock [core `dateEvent`]: when it was sent, its fix, their deadline. */
+  dated: Dated;
   /**
-   * When **this** device received it. What staleness is measured from. For one a relay kept from before
-   * this phone was listening, when it was sent, in this phone's clock and never later than receipt.
+   * When it was sent, on this phone's wall clock, in whole seconds: what staleness is measured from.
+   * Heard live, when it arrived, and never later than its stamp allows; kept by a relay from before
+   * this phone was listening, when it was sent and never later than it arrived, marked *about* in
+   * `dated` (map audit LF11).
    *
    * The only honest answer to *"how long since I heard from them"* is one this phone can
    * observe. Somebody else's clock is not evidence about our own silence.
    */
   heard: number;
+  /**
+   * When their fix was taken, on this phone's wall clock, in whole seconds: when it was sent, less how
+   * long before that their phone took it, both read on their own clock (map audit LF4, the peers'
+   * side). Null where it cannot be known -- a fix with no time, or none that is one -- which is never
+   * current [invariant 7].
+   */
+  fixAt: number | null;
+  /** The time they gave to be back, on this phone's wall clock: what was left when they said it. */
+  untilAt: number | null;
 }
 
 let seen = $state<Record<string, PeerPresence>>({});
 
 /**
- * How far their clock sat from ours, as the last message we heard from them measured it: `heard - at`.
- * What moves their deadline into our clock [core `buddyState`], and a kept heartbeat's time with it.
+ * Each peer's last live sample: how far after its stamp their latest heartbeat heard live arrived, and
+ * when. **Only ever makes a kept heartbeat older** [core `dateEvent` `d_last`]: a learned offset that
+ * made anything younger carried a step in their clock into every reading after it (S2 decision §1.1).
+ * In memory, gone on a reload, a wipe or a burn.
  */
-const skewOf = (p: PeerPresence): number => p.heard - p.at;
+const samples = new Map<string, { at: number; d: number }>();
+
+/** This phone's clocks now, read together, in seconds. */
+function localNow(): LocalInstant {
+  const wall = Date.now();
+  return { wall: wall / 1000, mono: (typeof performance !== 'undefined' ? performance.now() : wall) / 1000 };
+}
 let connected = $state(false);
 let closer: { close(): void } | null = null;
 let beat: ReturnType<typeof setInterval> | null = null;
@@ -139,23 +164,37 @@ export const presence = {
           const known = peers().find((p) => p.pubkey === read.from);
           if (!known) return;
 
-          // Out-of-order delivery is normal on relays. An older heartbeat must not
-          // overwrite a newer one and make somebody look stale who is not.
-          const existing = seen[read.from];
-          // Ordering is the one thing their clock is good for: it is the only way to tell
-          // which of two of their own heartbeats came later.
-          if (existing && existing.at >= read.at) return;
-
-          const now = Math.floor(Date.now() / 1000);
           /*
-           * When this phone heard it: now, for one sent live. One a relay kept and handed over as
-           * the subscription opened (strfry keeps ephemeral events five minutes) was sent before this
-           * phone was listening, and read as heard now it made a phone silent for four minutes look
-           * just heard (map audit LF11, 2026-12-22). Dated by when they sent it instead, moved into our
-           * clock by the skew last measured from them where there is one, and never later than now
-           * [subscribe.ts `stored`].
+           * On this phone's clock [core `dateEvent`]. Heard live, when it arrived, never later than its
+           * stamp allows. One a relay kept and handed over as the subscription opened (strfry keeps
+           * ephemeral events five minutes) was sent before this phone was listening, and read as heard
+           * now it made a phone silent for four minutes look just heard (map audit LF11, 2026-12-22):
+           * it is dated by when they sent it, never later than it arrived, and never later than their
+           * last heartbeat heard live allows [subscribe.ts `stored`].
            */
-          const heard = how.stored ? Math.min(read.at + (existing ? skewOf(existing) : 0), now) : now;
+          const at = senderSeconds(read.at);
+          const position = read.payload.position as { at?: unknown } | undefined;
+          const dated = dateEvent({
+            created_at: at,
+            received: localNow(),
+            stored: how.stored,
+            self: measuredClock.offset(),
+            d_last: samples.get(read.from)?.d ?? null,
+            ...(position && 'at' in position ? { fixAt: position.at } : {}),
+            deadlines: { until: read.payload.until }
+          });
+          if (dated.sentBasis === 'live' && dated.sample !== null) {
+            const last = samples.get(read.from);
+            if (!last || dated.sent.wall >= last.at) samples.set(read.from, { at: dated.sent.wall, d: dated.sample });
+          }
+
+          // Out-of-order delivery is normal on relays. An older heartbeat must not overwrite a newer
+          // one and make somebody look stale who is not -- and their stamp alone cannot say which is
+          // older once their clock can step [core `supersedes`].
+          const existing = seen[read.from];
+          if (existing && !supersedes({ created_at: at, sent: dated.sent, sentBasis: dated.sentBasis }, { created_at: existing.at, sent: existing.dated.sent, sentBasis: existing.dated.sentBasis })) {
+            return;
+          }
 
           seen = {
             ...seen,
@@ -163,8 +202,11 @@ export const presence = {
               pubkey: read.from,
               callsign: known.callsign,
               payload: read.payload,
-              at: read.at,
-              heard
+              at,
+              dated,
+              heard: Math.floor(dated.sent.wall),
+              fixAt: dated.fix ? Math.floor(dated.fix.wall) : null,
+              untilAt: dated.until ? Math.floor(dated.until.wall) : null
             }
           };
         }
@@ -190,8 +232,8 @@ export const presence = {
 
   /** What a buddy's phone should say about them. Never anything that reads as an alarm. */
   stateOf(p: PeerPresence, now = Math.floor(Date.now() / 1000)): BuddyState {
-    // `heard - at` is how far their clock sat from ours in the message we actually got.
-    return buddyState(p.payload, p.heard, now, { skewSeconds: skewOf(p) });
+    // Their deadline as what was left when they said it, from when this phone dates the saying.
+    return buddyState(p.payload, p.heard, now, p.untilAt === null ? {} : { untilAt: p.untilAt });
   },
 
   /** Publishes where you are to the peers you paired with, and to nobody else. */
@@ -271,6 +313,7 @@ export const presence = {
     this.stop();
     this.stopBeat();
     seen = {};
+    samples.clear();
   }
 };
 

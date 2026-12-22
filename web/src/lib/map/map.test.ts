@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Color, expression, featureFilter, latest } from '@maplibre/maplibre-gl-style-spec';
-import type { BoardEntry } from '@navcom/core';
+import { dateEvent, senderSeconds, type BoardEntry } from '@navcom/core';
 import { ageWords, clockOf, freshness, inDistress, operatorBlips, ownFix, stampOf, watchBlips, BLIP_AGING_SECONDS, BLIP_STALE_SECONDS } from './blips';
 import { bearing, compassPoint, middle, offset, onRadar, ringsFor, turning, unwrapTurn } from './geometry';
 import { directionsTo } from './directions';
@@ -71,8 +71,8 @@ describe('an operator’s blips', () => {
       { ...penn, precision_m: 0 },
       NOW,
       [
-        { pubkey: 'p', callsign: 'Kite', heard: NOW - 30, payload: { position: { ...herald, precision_m: 500 } } },
-        { pubkey: 'q', callsign: 'Quiet', heard: NOW - 30, payload: {} }
+        { pubkey: 'p', callsign: 'Kite', heard: NOW - 30, fixAt: NOW - 30, payload: { position: { ...herald, precision_m: 500 } } },
+        { pubkey: 'q', callsign: 'Quiet', heard: NOW - 30, fixAt: null, payload: {} }
       ],
       () => 'out',
       { id: 'new-york-daytime-1', name: 'Drop-in, W 30th St', lat: 40.749, lon: -73.995 }
@@ -83,7 +83,7 @@ describe('an operator’s blips', () => {
   it('fade from a minute, and go hollow when nothing has been heard for five', () => {
     // The numbers the prose says: map.md §9 and the radar say them in words, and the test below reads them.
     expect([BLIP_AGING_SECONDS, BLIP_STALE_SECONDS]).toEqual([60, 300]);
-    const [b] = operatorBlips(null, NOW, [{ pubkey: 'p', callsign: 'Kite', heard: NOW - 10, payload: { position: { ...herald, precision_m: 0 } } }], () => 'out', null);
+    const [b] = operatorBlips(null, NOW, [{ pubkey: 'p', callsign: 'Kite', heard: NOW - 10, fixAt: NOW - 10, payload: { position: { ...herald, precision_m: 0 } } }], () => 'out', null);
     expect(freshness(b!, NOW)).toBe('fresh');
     expect(freshness(b!, NOW + 90)).toBe('aging');
     expect(freshness(b!, NOW - 10 + BLIP_STALE_SECONDS - 1)).toBe('aging');
@@ -97,7 +97,7 @@ describe('an operator’s blips', () => {
   it('keep a peer heard long ago where they were last heard, hollow, with the time and nothing more', () => {
     const heard = Math.floor(new Date(2026, 11, 22, 23, 41).getTime() / 1000);
     const later = heard + 25 * 60;
-    const [b] = operatorBlips(null, later, [{ pubkey: 'p', callsign: 'Kite', heard, payload: { position: { ...herald, precision_m: 0 } } }], () => 'unheard', null);
+    const [b] = operatorBlips(null, later, [{ pubkey: 'p', callsign: 'Kite', heard, fixAt: heard, payload: { position: { ...herald, precision_m: 0 } } }], () => 'unheard', null);
     expect(b).toMatchObject({ label: 'Kite', lat: herald.lat, lon: herald.lon, at: heard, state: 'out' });
     expect(freshness(b!, later)).toBe('stale');
     expect(ageWords(b!, later)).toBe('last heard 23:41');
@@ -124,36 +124,57 @@ describe('an operator’s blips', () => {
  * (map audit LF4, the peers' side, 2026-12-22).
  */
 describe('a peer’s blip', () => {
-  const peer = (heard: number, at: number | undefined, fixAt: number | undefined) =>
-    operatorBlips(null, NOW, [{ pubkey: 'p', callsign: 'Kite', heard, ...(at === undefined ? {} : { at }), payload: { position: { ...herald, precision_m: 0, ...(fixAt === undefined ? {} : { at: fixAt }) } } }], () => 'out', null)[0]!;
+  /**
+   * A peer as presence holds one [presence.svelte.ts]: their heartbeat stamped `stamp` on their clock,
+   * heard live at `heard` on this one, carrying a fix stamped `fixAt` on theirs, dated by core
+   * `dateEvent`.
+   */
+  const peer = (heard: number, stamp: number, fixAt: unknown, now = NOW) => {
+    const dated = dateEvent({
+      created_at: senderSeconds(stamp),
+      received: { wall: heard, mono: heard },
+      stored: false,
+      self: null,
+      d_last: null,
+      ...(fixAt === undefined ? {} : { fixAt })
+    });
+    const p = { pubkey: 'p', callsign: 'Kite', heard: dated.sent.wall, fixAt: dated.fix?.wall ?? null };
+    const position = { ...herald, precision_m: 0, ...(fixAt === undefined ? {} : { at: fixAt }) };
+    return operatorBlips(null, now, [{ ...p, payload: { position } }], () => 'out', null)[0]!;
+  };
 
   it('is dated by when their phone took the fix, measured on their own clock', () => {
-    // Heard now, from a phone ten minutes slow, carrying a fix it took half an hour before sending.
-    const slow = NOW - 600;
+    // Heard now, from a phone a minute slow, carrying a fix it took half an hour before sending.
+    const slow = NOW - 60;
     const b = peer(NOW, slow, slow - 1800);
     expect(b.at).toBe(NOW - 1800);
     expect(freshness(b, NOW)).toBe('stale');
   });
 
   it('is not drawn old, or new, because their clock is off', () => {
-    expect(peer(NOW, NOW - 600, NOW - 600).at).toBe(NOW);
+    expect(peer(NOW, NOW - 60, NOW - 60).at).toBe(NOW);
     expect(peer(NOW, NOW + 600, NOW + 590).at).toBe(NOW - 10);
+    // Ten minutes slow is past what a relay keeping strfry's rules takes: on one that took it, it reads
+    // older by what is past 75 s, never younger (R5).
+    expect(peer(NOW, NOW - 600, NOW - 600).at).toBe(NOW - 525);
   });
 
-  it('is never dated later than they were heard', () => {
-    expect(peer(NOW - 30, NOW - 30, NOW + 3600).at).toBe(NOW - 30);
-    // With no time for the message, the older of the fix’s and when they were heard.
-    expect(peer(NOW - 30, undefined, NOW - 400).at).toBe(NOW - 400);
-    expect(peer(NOW - 30, undefined, NOW + 400).at).toBe(NOW - 30);
-    // A fix with no time of its own: when they were heard, as before.
-    expect(peer(NOW - 30, NOW - 30, undefined).at).toBe(NOW - 30);
+  it('is never dated later than they were heard, and a fix with no time it can be read by is unknown', () => {
+    expect(peer(NOW - 30, NOW - 30, NOW - 30 + 100).at).toBe(NOW - 30);
+    // Stamped an hour after its own message is not a time at all (Adv F9); none at all, no age (Adv F2).
+    for (const fixAt of [NOW + 3600, undefined, 'x', Number.NaN]) {
+      const b = peer(NOW - 30, NOW - 30, fixAt);
+      expect(b.at, String(fixAt)).toBeNull();
+      expect(freshness(b, NOW)).toBe('stale');
+      expect(ageWords(b, NOW)).toBe('unknown');
+    }
   });
 
   it('says a fix from a time when they were heard since, and last heard when they were not', () => {
     const t = Math.floor(new Date(2026, 11, 22, 23, 11).getTime() / 1000);
-    const heardNow = operatorBlips(null, t + 1800, [{ pubkey: 'p', callsign: 'Kite', heard: t + 1800, at: t + 1800, payload: { position: { ...herald, precision_m: 0, at: t } } }], () => 'out', null)[0]!;
+    const heardNow = peer(t + 1800, t + 1800, t, t + 1800);
     expect(ageWords(heardNow, t + 1800)).toBe('fix from 23:11');
-    const silent = operatorBlips(null, t + 1800, [{ pubkey: 'p', callsign: 'Kite', heard: t, at: t, payload: { position: { ...herald, precision_m: 0, at: t } } }], () => 'unheard', null)[0]!;
+    const silent = operatorBlips(null, t + 1800, [{ pubkey: 'p', callsign: 'Kite', heard: t, fixAt: t, payload: { position: { ...herald, precision_m: 0, at: t } } }], () => 'unheard', null)[0]!;
     expect(ageWords(silent, t + 1800)).toBe('last heard 23:11');
   });
 });
@@ -262,7 +283,7 @@ describe('a fix whose time is not a number', () => {
     for (const at of NOT_A_TIME) {
       const fix = { ...herald, precision_m: 0, at } as never;
       const blips = [
-        ...operatorBlips(fix, NOW, [{ pubkey: 'p', callsign: 'Kite', heard: NOW, at: at as never, payload: { position: fix } }], () => 'out', null),
+        ...operatorBlips(fix, NOW, [{ pubkey: 'p', callsign: 'Kite', heard: NOW, fixAt: at as never, payload: { position: fix } }], () => 'out', null),
         ...watchBlips([], [{ operator: 'z', callsign: 'Owl', type: 'distress', position: fix, at: NOW, before: at as never }])
       ];
       expect(blips.length).toBe(3);

@@ -381,10 +381,11 @@ exists — so the separation is about who *receives* it, not about tidiness.
 - A client MUST refuse presence from a pubkey that is not on its own peer list. Without
   that, anybody who learns a pubkey can put themselves on somebody's screen — and a stranger
   in the list of who is out makes a real peer easy to miss
-- **Republished on a heartbeat**, at the same interval as `10910`. Relays do not store
-  ephemeral events, so a peer whose app was closed has missed everything sent meanwhile —
-  a heartbeat means they see the truth within one interval of opening, and nothing is left
-  on a relay to correlate later
+- **Republished on a heartbeat**, at the same interval as `10910`. A peer whose app was closed
+  has missed what was sent meanwhile, and a heartbeat means they see the truth within one
+  interval of opening. A relay running strfry keeps an ephemeral event five minutes by its stamp
+  and hands it over before end-of-stored-events: such a **kept copy** is dated by its stamp, never
+  as heard now and never as contact (*Dating, as a reader*, below)
 - **Absence is never evidence of safety.** A peer who stops publishing reads as **unknown**,
   never as *home* and never as *in trouble*. Same rule as a stale `10910` reading Dark, and
   the same reason: silence is a gap in knowledge, not a fact [invariant 3]
@@ -392,6 +393,33 @@ exists — so the separation is about who *receives* it, not about tidiness.
   what a flat battery looks like
 - `position` is present only where the operator chose to share it, at the precision they
   chose. **Live only, never a track** — a peer keeps the latest and nothing before it
+
+### Dating, as a reader
+
+(2026-12-22, S2 decision §1.3; `packages/core/src/dating.ts` `dateEvent`, the one function every
+reader of a peer's age goes through.) A sender writes every time inside an event on the clock its
+`created_at` is on (*One clock inside an event*), so a reader **reads each as an interval from
+`created_at`, added to one moment on its own clock**, the anchor, and never reads a sender's time as
+an instant on its own:
+
+- **Heard live** (after end-of-stored-events): when it arrived, never later than `created_at` plus
+  75 s, the relay's 60 s and 15 s for the trip, on every relay. A relay holding an event and handing it
+  over late reads it old, never new
+- **Kept** (before end-of-stored-events): its `created_at`, never later than it arrived, and never later
+  than `created_at` plus this sender's last live arrival-after-stamp plus 15 s. Said as *about*, never
+  as fresh, never as contact. With no live sample and a stamp ahead of its arrival, no clock time is said
+- `created_at` is read in the reader's frame: less its own measured offset, where it has one
+- **A fix is the anchor less `created_at − at`.** With no `at`, one that is not a number, or an
+  interval over a day or below −120 s, its age is **unknown**, and it is never drawn as current
+- `until` and `expected_until` are what was left, from the anchor; `checked_in_at` is how long before it
+- **Nothing learned about a sender makes anything younger.** Their last live sample may only make a
+  kept copy older: a learned offset carried a step in their clock into every reading after it
+- Two of one sender's events are ordered by their anchors; within 75 s of each other, by `created_at`
+  only where the two agree within 75 s — no step lies between them. A kept copy replaces one heard
+  live only where it is newer by `created_at` and anchored later
+- What stays unknowable is named in the decision memo with its bound: a fast sender's live event a
+  relay delayed reads young by up to `min(delay, skew + 75)`; a sender slower than 75 s on a relay that
+  takes it reads older by the excess
 
 ### What this deliberately is not
 

@@ -57,12 +57,28 @@ beforeEach(() => {
 
 describe("a peer whose phone has the wrong time", () => {
   it('is still out when their clock runs slow', () => {
-    // Ten minutes slow. Measured against their own timestamp this read as unknown while
-    // they were actively out — and a buddy watching them would have acted on that.
-    const theirs = Math.floor(Date.now() / 1000) - 600;
+    // A minute slow, as far as a relay keeping strfry's rules takes. Measured against their own
+    // timestamp this read as unknown while they were actively out — and a buddy watching them
+    // would have acted on that.
+    const theirs = Math.floor(Date.now() / 1000) - 60;
     deliver(heartbeat(theirs));
     expect(presence.out.map((p) => p.callsign)).toContain('Raven');
     expect(presence.unknown.map((p) => p.callsign)).not.toContain('Raven');
+  });
+
+  it('ten minutes slow, on a relay that took it, reads older by what is past 75 s, never younger (R5)', async () => {
+    // strfry refuses it, and a phone that measured its clock stamps on the measurement. A relay that
+    // took it anyway cannot be told from one holding a correct clock's beat ten minutes: the reader
+    // caps it at its stamp plus 75 s rather than read it as new [core `dateEvent`].
+    vi.resetModules();
+    const { presence: fresh } = await import('./presence.svelte');
+    fresh.start();
+    eose();
+    const now = Math.floor(Date.now() / 1000);
+    deliver(heartbeat(now - 600));
+    const raven = fresh.lastHeard.find((p) => p.callsign === 'Raven')!;
+    expect(raven.dated.sentBasis).toBe('live');
+    expect(raven.heard).toBe(now - 600 + 75);
   });
 
   it('goes unknown on our silence, not on their clock', () => {
@@ -204,31 +220,66 @@ describe('a heartbeat a relay kept from before this phone was listening', () => 
     expect(p.lastHeard[0]!.heard).toBeGreaterThanOrEqual(now);
   });
 
-  it('is moved into our clock by the skew measured from them live', async () => {
+  /*
+   * The last heartbeat heard live bounds a kept one, and only ever makes it older (S2 decision §1.1,
+   * Adv F7). A learned offset that made one younger carried a step in their clock into every reading
+   * after it: a phone whose clock was set back read ten minutes old for the rest of the night.
+   */
+  it('is never dated later than their last heartbeat heard live allows', async () => {
     vi.useFakeTimers();
     try {
       const p = await opening();
       eose();
       const t0 = Math.floor(Date.now() / 1000);
-      // Ten minutes slow, heard live: their clock is measured.
-      deliver(heartbeat(t0 - 600));
+      // Ten minutes fast, heard live: it arrived 600 s before its stamp.
+      deliver(heartbeat(t0 + 600));
       vi.advanceTimersByTime(120_000);
-      // The screen changes; the next subscription is handed one they sent a minute after.
+      // The screen changes; the next subscription is handed one they sent a minute after. Its stamp
+      // is ahead of its arrival, and by itself it would read as just sent.
       p.stop();
       p.start();
-      deliver(heartbeat(t0 - 600 + 60));
-      expect(p.lastHeard[0]!.heard).toBe(t0 + 60);
+      deliver(heartbeat(t0 + 600 + 60));
+      expect(p.lastHeard[0]!.heard).toBe(t0 + 60 + 15);
+      expect(p.lastHeard[0]!.dated.sentBasis).toBe('about');
       expect(p.out.map((x) => x.callsign)).toContain('Raven');
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('once the relay says what it kept is over, what comes is heard now', async () => {
+  it('and no heartbeat heard live makes a kept one younger than its own stamp', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = await opening();
+      eose();
+      const t0 = Math.floor(Date.now() / 1000);
+      // A minute slow, heard live.
+      deliver(heartbeat(t0 - 60));
+      vi.advanceTimersByTime(120_000);
+      p.stop();
+      p.start();
+      deliver(heartbeat(t0 - 60 + 60));
+      expect(p.lastHeard[0]!.heard).toBe(t0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('once the relay says what it kept is over, what comes is dated live: by its arrival, never more than 75 s past its stamp', async () => {
+    const p = await opening();
+    eose();
+    const now = Math.floor(Date.now() / 1000);
+    deliver(heartbeat(now - 30));
+    expect(p.lastHeard[0]!.dated.sentBasis).toBe('live');
+    expect(p.lastHeard[0]!.heard).toBeGreaterThanOrEqual(now);
+    expect(p.out.map((x) => x.callsign)).toContain('Raven');
+  });
+
+  it('a beat a relay held, handed over live, is not read as just heard', async () => {
     const p = await opening();
     eose();
     const now = Math.floor(Date.now() / 1000);
     deliver(heartbeat(now - 240));
-    expect(p.out.map((x) => x.callsign)).toContain('Raven');
+    expect(p.lastHeard[0]!.heard).toBe(now - 240 + 75);
   });
 });
