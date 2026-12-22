@@ -53,7 +53,8 @@ export interface PeerPresence {
    */
   at: number;
   /**
-   * When **this** device received it. What staleness is measured from.
+   * When **this** device received it. What staleness is measured from. For one a relay kept from before
+   * this phone was listening, when it was sent, in this phone's clock and never later than receipt.
    *
    * The only honest answer to *"how long since I heard from them"* is one this phone can
    * observe. Somebody else's clock is not evidence about our own silence.
@@ -62,6 +63,12 @@ export interface PeerPresence {
 }
 
 let seen = $state<Record<string, PeerPresence>>({});
+
+/**
+ * How far their clock sat from ours, as the last message we heard from them measured it: `heard - at`.
+ * What moves their deadline into our clock [core `buddyState`], and a kept heartbeat's time with it.
+ */
+const skewOf = (p: PeerPresence): number => p.heard - p.at;
 let connected = $state(false);
 let closer: { close(): void } | null = null;
 let beat: ReturnType<typeof setInterval> | null = null;
@@ -72,6 +79,23 @@ export const presence = {
     const cutoff = Math.floor(Date.now() / 1000) - HEARTBEAT_SECONDS * MISSES_BEFORE_UNKNOWN;
     return Object.values(seen)
       .filter((p) => p.heard >= cutoff && p.payload.status === 'out')
+      .sort((a, b) => a.callsign.localeCompare(b.callsign));
+  },
+
+  /**
+   * Everybody heard saying they were out, however long ago: for the map, which keeps a peer where they
+   * were last heard (map audit LC4, 2026-12-22).
+   *
+   * `out` lets somebody go at three missed heartbeats, before the map's five minutes to hollow, so a
+   * phone that stopped vanished from the map instead of staying where it was last heard, and that last
+   * place is the one worth having. The map says when, and nothing more [invariant 3]. Only what this
+   * tab holds in memory, as everything here is: nothing is written down, a reload forgets it, and
+   * nobody unpaired since is on it.
+   */
+  get lastHeard(): PeerPresence[] {
+    const paired = new Set(peerPubkeys());
+    return Object.values(seen)
+      .filter((p) => p.payload.status === 'out' && paired.has(p.pubkey))
       .sort((a, b) => a.callsign.localeCompare(b.callsign));
   },
 
@@ -106,7 +130,7 @@ export const presence = {
       urls,
       { kinds: [KIND_PEER_PRESENCE], '#p': [identity.pubkey] },
       {
-        onevent: (event: Event) => {
+        onevent: (event: Event, _url: string, how: { stored: boolean }) => {
           const read = readPresence(identity.secretKey, event, peerPubkeys());
           if (!read) return;
           const known = peers().find((p) => p.pubkey === read.from);
@@ -119,6 +143,17 @@ export const presence = {
           // which of two of their own heartbeats came later.
           if (existing && existing.at >= read.at) return;
 
+          const now = Math.floor(Date.now() / 1000);
+          /*
+           * When this phone heard it: now, for one sent live. One a relay kept and handed over as
+           * the subscription opened (strfry keeps ephemeral events five minutes) was sent before this
+           * phone was listening, and read as heard now it made a phone silent for four minutes look
+           * just heard (map audit LF11, 2026-12-22). Dated by when they sent it instead, moved into our
+           * clock by the skew last measured from them where there is one, and never later than now
+           * [subscribe.ts `stored`].
+           */
+          const heard = how.stored ? Math.min(read.at + (existing ? skewOf(existing) : 0), now) : now;
+
           seen = {
             ...seen,
             [read.from]: {
@@ -126,7 +161,7 @@ export const presence = {
               callsign: known.callsign,
               payload: read.payload,
               at: read.at,
-              heard: Math.floor(Date.now() / 1000)
+              heard
             }
           };
         }
@@ -153,7 +188,7 @@ export const presence = {
   /** What a buddy's phone should say about them. Never anything that reads as an alarm. */
   stateOf(p: PeerPresence, now = Math.floor(Date.now() / 1000)): BuddyState {
     // `heard - at` is how far their clock sat from ours in the message we actually got.
-    return buddyState(p.payload, p.heard, now, { skewSeconds: p.heard - p.at });
+    return buddyState(p.payload, p.heard, now, { skewSeconds: skewOf(p) });
   },
 
   /** Publishes where you are to the peers you paired with, and to nobody else. */

@@ -12,7 +12,7 @@
   import { page } from '$app/state';
   import { Panel, Slot, Readout } from '$lib/components/panel';
   import Radar from '$lib/components/map/Radar.svelte';
-  import { freshness, operatorBlips, watchBlips, type Blip, type Destination } from '$lib/map/blips';
+  import { ageWords, freshness, operatorBlips, ownFix, watchBlips, type Blip, type Destination } from '$lib/map/blips';
   import { bearing, compassPoint, metresApart, middle, turning, type LatLon } from '$lib/map/geometry';
   import { directionsTo } from '$lib/map/directions';
   import { compass } from '$lib/map/compass.svelte';
@@ -23,7 +23,6 @@
   import { position } from '$lib/terminal/position.svelte';
   import { operator } from '$lib/terminal/session.svelte';
   import { distance } from '$lib/terminal/lookup';
-  import { ago } from '$lib/terminal/heard-copy';
   import { areaAt, saveArea, savedAreas, STREET_AREAS, STREETS_COVER, type StreetArea } from '$lib/map/tiles';
   import { OPENFREEMAP } from '$lib/outside';
   import type { Streets, PackArchive } from '$lib/grid/layers/streets';
@@ -67,7 +66,8 @@
       ? []
       : watching
         ? watchBlips(board.entriesAt(nowS), [...board.distress, ...board.waiting]).map((b) => ({ ...b, trail: board.trailOf(b.id, nowS) }))
-        : operatorBlips(position.current, nowS, presence.out, (p) => presence.stateOf(p as PeerPresence, nowS), destination)
+        : // Everybody heard tonight, not only those heard in the last three minutes: a phone that stopped stays where it was, hollow, with its time (map audit LC4).
+          operatorBlips(position.current, nowS, presence.lastHeard, (p) => presence.stateOf(p as PeerPresence, nowS), destination)
   );
   /*
    * The mission area this phone holds, if it joined a team that has one [$lib/areas/store]: kept in the
@@ -86,6 +86,14 @@
   const pointsModule = async () => (await teamArea()).points;
 
   const me = $derived(blips.find((b) => b.kind === 'self') ?? null);
+  /**
+   * This phone's own fix, when it is refused, not coming, or old: said in so many words, since the
+   * page read none of it and drew *You* where the phone had been as if it were there now (map audit
+   * LC3). The operator's own: the watch's map draws nobody as *You*.
+   */
+  const own = $derived(
+    watching ? null : ownFix({ denied: position.denied, unavailable: position.unavailable, at: me?.at ?? null }, nowS)
+  );
   const followed = $derived(following ? (blips.find((b) => b.id === following) ?? null) : null);
   /** With nobody on the map yet, a team's area still opens on its middle. */
   const areaMiddle = $derived<LatLon | null>(areaBox ? { lat: (areaBox[1] + areaBox[3]) / 2, lon: (areaBox[0] + areaBox[2]) / 2 } : null);
@@ -103,7 +111,7 @@
   async function useCompass() {
     compassOn = await compass.start();
   }
-  const ageOf = (b: Blip) => (b.at === null ? null : `${ago(Math.max(0, nowS - b.at))} ago`);
+  const ageOf = (b: Blip) => ageWords(b, nowS);
   const stateWord = (b: Blip) => (b.asking === 'distress' ? 'Distress' : b.state === 'overdue' ? 'past their time' : b.asking === 'assist' ? 'Assist' : null);
 
   /*
@@ -336,6 +344,9 @@
 </header>
 
 <section data-live-map data-mode={watching ? 'watch' : 'operator'}>
+  {#if ready && own}
+    <Slot k="Position"><span data-own-fix><Readout value={own.value} tone={own.tone} sub={own.sub} /></span></Slot>
+  {/if}
   {#if !ready}
     <Slot k="Map"><Readout value="Loading" tone="cold" /></Slot>
   {:else if (blips.length === 0 && !mission) || !centre}
@@ -437,7 +448,7 @@
         {/if}
         <Slot k="Heard">
           <Readout
-            value={ageOf(chosen) ?? 'a place on record'}
+            value={ageOf(chosen) ?? (chosen.kind === 'place' ? 'a place on record' : 'unknown')}
             tone={freshness(chosen, nowS) === 'stale' ? 'warn' : 'neutral'}
             sub={chosen.precision_m > 0 ? `within ${distance(chosen.precision_m)}` : null}
           />
