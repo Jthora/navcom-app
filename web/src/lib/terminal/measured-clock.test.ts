@@ -5,6 +5,8 @@
  * own, kept after the phone's clock was set, or moved further than it proved -- each one would stamp
  * a `Distress` wrong while every screen said it was measured.
  */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEPLOYED_VERSION,
@@ -273,3 +275,28 @@ describe('reading it', () => {
     expect(measuredClock.offset()).toBeNull();
   });
 });
+
+describe('the site lets the Android app read its Date', () => {
+  /*
+   * A page served from another origin reads only the response headers a browser calls safe, and `Date`
+   * is not one: without `Access-Control-Expose-Headers: Date` the app reads `null`, measures nothing,
+   * and every stamp is its own clock again, with nothing failing to say so.
+   */
+  const VERCEL = fileURLToPath(new URL('../../../../vercel.json', import.meta.url));
+  type Rule = { source: string; headers: { key: string; value: string }[] };
+  const rules = () => (JSON.parse(readFileSync(VERCEL, 'utf8')) as { headers: Rule[] }).headers;
+
+  it('exposes Date on the file the app asks, and on nothing else', () => {
+    const path = new URL(DEPLOYED_VERSION).pathname;
+    const rule = rules().find((r) => r.source === path);
+    expect(rule, `vercel.json has no rule for ${path}`).toBeDefined();
+    const exposed = rule!.headers.find((h) => h.key.toLowerCase() === 'access-control-expose-headers');
+    expect(exposed?.value.split(',').map((v) => v.trim().toLowerCase())).toContain('date');
+    expect(
+      rules()
+        .filter((r) => r.headers.some((h) => h.key.toLowerCase() === 'access-control-expose-headers'))
+        .map((r) => r.source)
+    ).toEqual([path]);
+  });
+});
+

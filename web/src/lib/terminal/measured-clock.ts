@@ -20,10 +20,16 @@
  *   HTTP would otherwise put its own clock into every stamp
  * - **Never from a page this device serves itself.** In the Android shell the page comes from the
  *   bundle on the phone (`https://localhost`), whose answers carry the phone's own clock if any,
- *   which would measure nothing and call it measured. There it asks `navcom.app` instead -- which the
- *   shell already reads tiles from -- and can read the `Date` only because `vercel.json` exposes it
- *   to other origins (`Access-Control-Expose-Headers: Date`). A local development server or a test
- *   preview on `http://localhost` measures nothing, so a test that sets the page's clock keeps it
+ *   which would measure nothing and call it measured. There it asks `navcom.app` instead, and can
+ *   read the `Date` only because `vercel.json` exposes it to other origins
+ *   (`Access-Control-Expose-Headers: Date`). **That is a request the shell makes by itself and would
+ *   not make otherwise**: its pages, its map and its directory are all in the bundle. It carries the
+ *   phone's address, the time and `Origin: https://localhost`, and goes when the terminal opens or is
+ *   shown again, when the network comes back, when a `Distress` starts, and before a stamp while no
+ *   reading holds; `docs/product/what-leaves.md` says so to the person carrying it. Until the
+ *   `vercel.json` that exposes the `Date` is deployed, the shell reads no `Date` there and measures
+ *   nothing, and signs on its own clock as before. A local development server or a test preview on
+ *   `http://localhost` measures nothing, so a test that sets the page's clock keeps it
  * - **The `Date` only, never `Age`**: Vercel stamps `Date` as it answers and sends `Age` for how long
  *   the file sat in its cache (`age: 1247` beside a current `date`, read 2026-12-22), so adding them
  *   would be twenty minutes wrong

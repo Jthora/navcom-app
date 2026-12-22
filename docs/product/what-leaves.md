@@ -176,6 +176,25 @@ no warning service is asked at all, and the mission's screen says so. A browser 
 https://navcom.app` with a request like these, and no setting of the page's can take it off: that is
 why the screens say the host learns you asked from navcom.app.
 
+## What it asks navcom.app by itself: the time
+
+One request, and only on a phone with somebody signed up on it (2026-12-22): somebody reading the
+directory asks nothing. Every relay NavCom uses refuses a `Distress`, a check-in, an answer — every
+message meant to arrive at once — when it is stamped more than a minute behind the relay's own clock,
+so a phone a minute slow had every one refused. The terminal reads how far this phone's clock is off
+from the `Date` navcom.app puts on `/version.json`, and stamps what it signs on that
+(`web/src/lib/terminal/measured-clock.ts`). Nothing else is asked for the time: no time server, no
+relay.
+
+| | Asks | When | What it learns |
+|---|---|---|---|
+| **The time**, in the Android app | `https://navcom.app/version.json` | When the terminal opens, when it is shown again after the phone was put down, when the network comes back, when a `Distress` starts, and before anything is signed while no reading holds — at most every five minutes while one holds and every thirty seconds while none does, and given up after five seconds unanswered. The app's pages, map and directory are in the app, so this is the one thing it asks navcom.app by itself | This phone's internet address, which can place it roughly, often to a city; the time; that it asked from the Android app, by the `Origin: https://localhost` the app's pages carry, which no setting can take off; and, by when it asks, roughly when the app is opened — and that a request at the moment a `Distress` starts is one of these, though nothing in it says so. No cookie, no referrer, no key, no name, and nothing of the watch, the board or where anybody is. What comes back is the deployed build's commit and the time |
+| **The time**, in the browser | The same file, from the site the page came from | The same | The same, from the host that already served the page, which the Watch screen already asks for this file |
+
+Until the site exposes its `Date` to the app (`vercel.json`, `Access-Control-Expose-Headers: Date`),
+the app reads no `Date` there, measures nothing, and signs on its own clock as before; the request
+still goes.
+
 ## What never leaves at all
 
 | | Where it stays |

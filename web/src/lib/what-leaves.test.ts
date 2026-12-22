@@ -213,3 +213,44 @@ describe('what it asks anybody but a relay', () => {
     expect(never()).toMatch(/^\| Where you are looking on the map \| This phone\./m);
   });
 });
+
+describe('what it asks navcom.app by itself', () => {
+  /*
+   * The Android app's pages, map and directory are in the app, so its read of navcom.app's clock is a
+   * request it makes on its own, to a host it otherwise never asks (2026-12-22). The page says where
+   * it goes, what it carries and when, and those are held to the code here.
+   */
+  const section = () => page().split('## What it asks navcom.app by itself')[1]?.split('\n## ')[0] ?? '';
+  const SOURCE = fileURLToPath(new URL('./terminal/measured-clock.ts', import.meta.url));
+
+  it('names the address the app asks, as the code asks it', async () => {
+    const { DEPLOYED_VERSION, sourceFor } = await import('./terminal/measured-clock');
+    expect(section().length, 'no section on what the app asks navcom.app').toBeGreaterThan(200);
+    expect(section()).toContain(`\`${DEPLOYED_VERSION}\``);
+    // The app's own origin is where it asks from, and what the request carries as its Origin.
+    expect(sourceFor({ protocol: 'https:', hostname: 'localhost', origin: 'https://localhost' })).toBe(DEPLOYED_VERSION);
+    expect(section()).toMatch(/`Origin: https:\/\/localhost`/);
+  });
+
+  it('says what it carries and when it goes, and that it carries no cookie', () => {
+    const text = section();
+    expect(text).toMatch(/internet address/);
+    expect(text).toMatch(/when a `Distress` starts/);
+    expect(text).toMatch(/when it is shown again/);
+    expect(text).toMatch(/when the network comes back/);
+    expect(text).toMatch(/every five minutes while one holds and every thirty seconds while none does/);
+    expect(text).toMatch(/given up after five seconds/);
+    expect(text).toMatch(/No cookie/);
+    const code = readFileSync(SOURCE, 'utf8');
+    expect(code, 'the read sends credentials the page says it does not').toMatch(/credentials: 'omit'/);
+    expect(code).toMatch(/READ_AT_MOST_EVERY_MS = 5 \* 60_000/);
+    expect(code).toMatch(/RETRY_AFTER_MS = 30_000/);
+    expect(code).toMatch(/READ_TIMEOUT_MS = MAX_TRIP_MS/);
+    expect(code).toMatch(/MAX_TRIP_MS = 5_000/);
+  });
+
+  it('is not among what never leaves', () => {
+    expect(page().split('## What never leaves at all')[1]?.split('\n## ')[0] ?? '').not.toMatch(/version\.json/);
+  });
+});
+
