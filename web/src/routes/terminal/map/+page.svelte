@@ -15,6 +15,7 @@
   import { freshness, operatorBlips, watchBlips, type Blip, type Destination } from '$lib/map/blips';
   import { bearing, compassPoint, metresApart, middle, type LatLon } from '$lib/map/geometry';
   import { frameBlips, type Frame, type FramePoint, type Size } from '$lib/map/framing';
+  import { canDrawStreets } from '$lib/map/webgl';
   import { directionsTo } from '$lib/map/directions';
   import { compass } from '$lib/map/compass.svelte';
   import { placeById } from '$lib/map/places';
@@ -56,6 +57,8 @@
         if (d) selected = d.id;
       });
     }
+    // Asked before anything is drawn or offered: a phone that cannot draw streets is not offered them to save (M10).
+    if (!canDrawStreets()) streetsFailed = true;
     ready = true;
     const ticking = setInterval(() => (nowS = Math.floor(Date.now() / 1000)), 5_000);
     return () => {
@@ -152,7 +155,7 @@
   let view = $state<'streets' | 'radar'>('streets');
   let streetsEl = $state<HTMLDivElement | null>(null);
   let streets = $state<Streets | null>(null);
-  /** No WebGL: this phone cannot draw streets at all. */
+  /** No WebGL2: this phone cannot draw streets at all [$lib/map/webgl]. */
   let streetsFailed = $state(false);
   /**
    * The engine or the streets could not be reached, which with no signal is what happens, whatever the
@@ -172,13 +175,6 @@
   // loading before the screen knew, failed, and said they could not be drawn here at all [scenarios.spec.ts].
   let online = $state(typeof navigator === 'undefined' || navigator.onLine);
   const mb = (a: StreetArea) => Math.round(a.bytes / 1_000_000);
-  const webgl = () => {
-    try {
-      return !!document.createElement('canvas').getContext('webgl');
-    } catch {
-      return false;
-    }
-  };
   /**
    * The areas the map opens in: where everybody is, or wherever this phone is. Every one whose box holds
    * it, since the boxes overlap and each has the streets there; named by the deepest [tiles.ts areasAt].
@@ -199,7 +195,7 @@
   const inStreets = $derived(here !== null || inPack);
   const hereSaved = $derived(savedHere !== null || inPack);
   /** Every area that would have the streets here, when none saved does: the deepest first, not one guessed. */
-  const offers = $derived(centre && saved !== null && !inPack ? offersAt(centre, saved) : []);
+  const offers = $derived(centre && saved !== null && !inPack && !streetsFailed ? offersAt(centre, saved) : []);
   /**
    * OpenFreeMap's streets, where ours stop, chosen for this visit to the map and never stored, so a
    * reload asks nobody. Its requests say where you are looking, and the screen says so first
@@ -223,7 +219,7 @@
     const el = streetsEl;
     let gone = false;
     void (async () => {
-      if (!webgl()) {
+      if (!canDrawStreets()) {
         streetsFailed = true;
         return;
       }
@@ -443,7 +439,10 @@
     {/if}
     <Slot k="Streets">
       <span data-streets-state>
-        {#if view === 'streets' && inPack}
+        {#if streetsFailed}
+          <!-- Before anything else: a phone that cannot draw streets has none to choose between or save. -->
+          <Readout value="Cannot draw them here" tone="warn" sub="this phone has no WebGL2, so no streets to draw or save; the radar shows the same" />
+        {:else if view === 'streets' && inPack}
           <Readout value="Your team’s map" tone="good" sub={`saved on this phone, streets of ${teamPack?.built}`} />
         {:else if view === 'streets' && !inStreets && inTeamArea}
           <Readout value="Not saved yet" tone="warn" sub="your team’s map is saving; the radar until then" />
@@ -451,8 +450,6 @@
           <Readout value="From OpenFreeMap" tone="warn" sub="it sees the streets you look at" />
         {:else if view === 'streets' && !inStreets}
           <Readout value="Not here" tone="cold" sub={`${STREETS_COVER} only; the radar shows the rest`} />
-        {:else if view === 'streets' && streetsFailed}
-          <Readout value="Cannot draw them here" tone="warn" sub="the radar shows the same" />
         {:else if here && hereSaved}
           <Readout value="Saved on this phone" tone="good" sub={`${(savedHere ?? here).name}, ${(savedHere ?? here).built}`} />
         {:else if here && (!online || unreachable)}
@@ -461,7 +458,7 @@
           <Readout value="Not saved" tone="neutral" sub={`${hereNames}, read from navcom.app while there is signal`} />
         {/if}
       </span>
-      {#if view === 'streets' && !inStreets && !elsewhere && !inTeamArea}
+      {#if view === 'streets' && !inStreets && !elsewhere && !inTeamArea && !streetsFailed}
         <!-- Said before the press, as every outside ask here is: who learns what. -->
         <button onclick={() => (elsewhere = true)} data-openfreemap>Streets from OpenFreeMap</button>
         <span data-openfreemap-cost><Readout value="OpenFreeMap" tone="neutral" sub="learns this phone’s address and which streets you look at" /></span>
@@ -470,7 +467,7 @@
         <button onclick={() => save(a)} disabled={saving !== null} data-save-streets={a.id}>{saving === a.id ? 'Saving…' : `Save ${a.name} for tonight · ${mb(a)} MB`}</button>
       {/each}
       {#if saveFailed}<span data-save-failed><Readout value="Not saved" tone="warn" sub="try again with signal" /></span>{/if}
-      {#if here && saved !== null}
+      {#if here && saved !== null && !streetsFailed}
         <!-- The rest of the city, for a phone that patrols two boroughs or a laptop holding the watch for all of them. -->
         <details class="areas" data-street-areas>
           <summary>Other areas</summary>
