@@ -17,7 +17,7 @@
  * adds to a screen's first paint, and the budget charges them to the team's own line.
  */
 
-import type { SpotPayload } from '@navcom/core';
+import { accuracyOf, type SpotPayload } from '@navcom/core';
 import type { SpotPayload as PointPayload } from '$lib/areas/points';
 import type { Arrived } from '$lib/areas/store';
 import { operator } from '../session.svelte';
@@ -63,7 +63,7 @@ export function spotOfPoint(p: PointPayload): SpotPayload {
     visibility: 'internal',
     tags: [...p.tags],
     ...(p.text ? { text: p.text } : {}),
-    position: { lat: p.at.lat, lon: p.at.lon, precision_m: p.at.precision_m },
+    position: { lat: p.at.lat, lon: p.at.lon, precision_m: p.at.precision_m, ...accuracyOf(p.at) },
     seen_at: p.seen_at
   };
 }

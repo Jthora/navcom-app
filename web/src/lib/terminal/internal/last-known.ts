@@ -17,7 +17,7 @@
  * than the signal it came in. A fix older than one check-in interval is stale, and reads so.
  */
 
-import { isValidPosition, open, pressedAt, seal, type Position } from '@navcom/core';
+import { accuracyOf, isValidPosition, open, pressedAt, seal, type Position } from '@navcom/core';
 import { loadIdentity } from '../identity';
 import { clearField, get, onWipe, set } from '../storage';
 /** Named here, as `mission.ts` names it, so the field registry's check can read every call [fields.test.ts]. */
@@ -97,9 +97,12 @@ function keep(missionId: string, records: LastKnown[]): boolean {
   return set('wipeable', LAST_KNOWN, v);
 }
 
-/** Only the parts of a fix that are a fix: nothing else a sender put beside it is kept. */
+/**
+ * Only the parts of a fix that are a fix: nothing else a sender put beside it is kept. The phone's own
+ * error is part of it: this is the fix a helper reads in a `Distress`, and without it there was no ring.
+ */
 function clean(fix: Position): Position {
-  return { lat: fix.lat, lon: fix.lon, precision_m: fix.precision_m };
+  return { lat: fix.lat, lon: fix.lon, precision_m: fix.precision_m, ...accuracyOf(fix) };
 }
 
 /**

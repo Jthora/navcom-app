@@ -9,7 +9,7 @@
  * Scoped to operator positions. `sendSignal`, the watchtower CLI (`--precision`, default 1000) and a
  * dropped point sent as a spot report (a place, not a position) never meet any of this.
  */
-import type { Position } from '../events/signal.js';
+import { accuracyOf, type Position } from '../events/signal.js';
 import { COARSE_M, POLEWARD_LIMIT_DEG, onLattice, snap } from './lattice.js';
 
 /**
@@ -112,6 +112,64 @@ export function isSendablePosition(p: { lat: number; lon: number; precision_m: n
   return p.precision_m === 0 || Math.abs(p.lat) <= POLEWARD_LIMIT_DEG;
 }
 
+/** The values an exact fix's `accuracy_m` is rounded up to: never finer than the platform said. */
+export const ACCURACY_BUCKETS = [10, 25, 50, 100, 250, 500] as const;
+
+/** How long the worst accuracy is remembered for, in seconds: it sets the base grid's `accuracy_m` and the grid level. */
+export const WORST_WINDOW_SECONDS = 300;
+
+/** The base grid's `accuracy_m` is this while the worst over the window is no worse, and {@link COARSE_M} past it. */
+export const BASE_ACCURACY_LINE_M = 100;
+
+/** A 68% radius to a 95% one, for a circular Gaussian: 2.448 / 1.510 [memo §2.3; research finding 8]. */
+export const R95_PER_R68 = 1.62;
+
+/**
+ * What one sharer's rounding remembers between fixes, in memory only: the phone's accuracy over the
+ * last {@link WORST_WINDOW_SECONDS}. Started fresh by every start, stop, wipe and reload.
+ */
+export interface CoarseState {
+  recent: { at: number; accuracy: number | null }[];
+}
+
+export function coarseState(): CoarseState {
+  return { recent: [] };
+}
+
+/** The worst 68% accuracy over the window, this fix's included; null where any of it was unknown. */
+function worstRecent(state: CoarseState | null | undefined, raw: RawFix): number | null {
+  if (!state) return raw.accuracy();
+  state.recent = state.recent.filter((r) => r.at > raw.at() - WORST_WINDOW_SECONDS && r.at <= raw.at());
+  state.recent.push({ at: raw.at(), accuracy: raw.accuracy() });
+  let worst = 0;
+  for (const r of state.recent) {
+    if (r.accuracy === null) return null;
+    worst = Math.max(worst, r.accuracy);
+  }
+  return worst;
+}
+
+/** An exact fix's accuracy as it may leave: rounded up to a bucket, or none where the phone gave none. */
+function bucketUp(accuracy: number | null): { accuracy_m?: number } {
+  if (accuracy === null) return {};
+  return { accuracy_m: ACCURACY_BUCKETS.find((b) => b >= accuracy) ?? ACCURACY_BUCKETS[ACCURACY_BUCKETS.length - 1] };
+}
+
+/**
+ * How far from where a position is drawn the person may be, at 95%, in metres; null where nothing says
+ * (an exact fix with no `accuracy_m`). One ring per drawn position, and this is its radius [memo §2.3]:
+ * - exact: 1.62 × `accuracy_m`;
+ * - the base grid: `precision_m` + 1.62 × `accuracy_m`, or `precision_m` alone where the writer gave
+ *   none (an older one: the phone's own error not given);
+ * - a rough grid: 2.62 × `precision_m`, since its accuracy is no greater than the grid.
+ */
+export function r95(p: { precision_m: number; accuracy_m?: unknown }): number | null {
+  const a = accuracyOf(p).accuracy_m;
+  if (!(p.precision_m > 0)) return a !== undefined ? R95_PER_R68 * a : null;
+  if (p.precision_m > COARSE_M) return (1 + R95_PER_R68) * p.precision_m;
+  return a !== undefined ? p.precision_m + R95_PER_R68 * a : p.precision_m;
+}
+
 /** Times `forSend` refused its own output. Counted, never logged with a coordinate. */
 let breaches = 0;
 export function forSendBreaches(): number {
@@ -123,16 +181,28 @@ export function forSendBreaches(): number {
  * cannot be rounded: then nothing is sent, and the phone says *couldn't round your position; nothing
  * was sent*. A `Distress` sends its area instead (invariant 2).
  *
- * `at` is the fix's own time, never the moment it was rounded [07 F9].
+ * `state` is the sharer's own, kept between fixes; without one (a spot report, a fix read some other
+ * way) only this fix's accuracy counts.
+ *
+ * `at` is the fix's own time, never the moment it was rounded [07 F9]. `accuracy_m` is set per grid
+ * [memo §2.2]: it is for the ring alone, and nothing that decides a send reads it.
  */
-export function forSend(raw: RawFix, choice: 'coarse' | 'exact'): SentFix | null {
-  const metres = gridFor(choice, raw.accuracy());
+export function forSend(raw: RawFix, choice: 'coarse' | 'exact', state?: CoarseState | null): SentFix | null {
+  const worst = worstRecent(state, raw);
+  const metres = choice === 'coarse' ? gridFor('coarse', worst) : gridFor('exact', raw.accuracy());
   if (metres === 0) {
-    return { lat: raw.lat(), lon: raw.lon(), precision_m: 0, at: raw.at() } as SentFix;
+    return { lat: raw.lat(), lon: raw.lon(), precision_m: 0, at: raw.at(), ...bucketUp(raw.accuracy()) } as SentFix;
   }
   if (Math.abs(raw.lat()) > POLEWARD_LIMIT_DEG) return null;
   const cell = snap(raw.lat(), raw.lon(), metres);
-  const out = { lat: cell.lat, lon: cell.lon, precision_m: metres, at: raw.at() };
+  const out = {
+    lat: cell.lat,
+    lon: cell.lon,
+    precision_m: metres,
+    at: raw.at(),
+    // The base grid always says, so saying says nothing; a rough grid never does.
+    ...(metres === COARSE_M ? { accuracy_m: worst !== null && worst <= BASE_ACCURACY_LINE_M ? BASE_ACCURACY_LINE_M : COARSE_M } : {})
+  };
   if (!isSendablePosition(out)) {
     breaches++;
     return null;

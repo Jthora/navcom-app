@@ -18,7 +18,7 @@ import engineUrl from 'maplibre-gl/dist/maplibre-gl.mjs?url';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { PMTiles, type RangeResponse, type Source } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
-import { stampOf, trailLine, type Blip } from '$lib/map/blips';
+import { ringOf, stampOf, trailLine, type Blip } from '$lib/map/blips';
 import { holderOf, tileEdges, type StreetArea } from '$lib/map/tiles';
 import { localFirst } from '$lib/map/labels';
 import { blipLayers, readColours, repaint } from '$lib/map/blip-layers';
@@ -106,10 +106,13 @@ const EMPTY_TILE = new ArrayBuffer(0);
 
 const empty = { type: 'FeatureCollection' as const, features: [] };
 
-/** A precision as a ring of points: what a fix shared roughly covers, drawn to scale at every zoom. */
+/**
+ * A blip's one ring as points: how far from its mark the person may be at 95%, the rounding and the
+ * phone's own error together [`ringOf`], drawn to scale at every zoom.
+ */
 function ring(b: Blip): [number, number][] {
   const out: [number, number][] = [];
-  const dLat = b.precision_m / 111_320;
+  const dLat = (ringOf(b) ?? 0) / 111_320;
   const dLon = dLat / Math.cos((b.lat * Math.PI) / 180);
   for (let i = 0; i <= 32; i++) {
     const a = (i / 32) * 2 * Math.PI;
@@ -342,7 +345,7 @@ export async function mountStreets(
       });
       (map.getSource('spread') as GeoJSONSource | undefined)?.setData({
         type: 'FeatureCollection',
-        features: blips.filter((b) => b.precision_m > 0).map((b) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring(b)] }, properties: {} }))
+        features: blips.filter((b) => ringOf(b) !== null).map((b) => ({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring(b)] }, properties: {} }))
       });
       const to = selected ? blips.find((b) => b.id === selected) : null;
       (map.getSource('go') as GeoJSONSource | undefined)?.setData(

@@ -20,7 +20,7 @@
  * misled about the one thing that would matter.
  */
 
-import { COARSE_M, RawFix, forSend, gridFor, type Position, type SentFix } from '@navcom/core';
+import { COARSE_M, RawFix, coarseState, forSend, gridFor, type CoarseState, type Position, type SentFix } from '@navcom/core';
 import { get, onWipe, set } from './storage';
 
 export type Precision = 'off' | 'area' | 'coarse' | 'exact';
@@ -47,6 +47,8 @@ let raw = $state.raw<RawFix | null>(null);
 let sent = $state.raw<SentFix | null>(null);
 /** The last fix could not be rounded, so nothing was sent for it: *couldn't round your position*. */
 let refused = $state(false);
+/** What the rounding remembers between fixes, in memory only: started again by every start and stop. */
+let held: CoarseState = coarseState();
 
 let live = $state(false);
 let denied = $state(false);
@@ -81,7 +83,7 @@ function took(fix: GeolocationPosition | { coords: { latitude: number; longitude
   unavailable = false;
   const none = raw === null;
   raw = r;
-  sent = forSend(r, p);
+  sent = forSend(r, p, held);
   refused = sent === null;
   if (none && firstFix) {
     const told = firstFix;
@@ -109,7 +111,10 @@ export const position = {
    */
   get mine(): Position | null {
     const r = raw;
-    return r ? { lat: r.lat(), lon: r.lon(), precision_m: 0, at: r.at() } : null;
+    if (!r) return null;
+    const accuracy = r.accuracy();
+    // Its ring is the phone's own error, unrounded: 1.62 times it, around where the phone put you.
+    return { lat: r.lat(), lon: r.lon(), precision_m: 0, at: r.at(), ...(accuracy !== null ? { accuracy_m: accuracy } : {}) };
   },
   /** The grid what is sent goes on, in metres (0: not rounded), or null with no fix. */
   get rounding(): number | null {
@@ -257,6 +262,7 @@ export const position = {
     raw = null;
     sent = null;
     refused = false;
+    held = coarseState();
     // And what the phone said last time: a refusal from before a stand-down is not this patrol's.
     denied = false;
     unavailable = false;

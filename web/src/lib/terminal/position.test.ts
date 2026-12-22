@@ -199,7 +199,9 @@ describe('raw and sent', () => {
     setPrecision('coarse');
     position.start();
     give!({ coords: { latitude: 38.62712, longitude: -90.19934, accuracy: 20 }, timestamp: 1_766_000_000_000 });
-    expect(position.mine).toMatchObject({ lat: 38.62712, lon: -90.19934, at: 1_766_000_000 });
+    // Your own ring is the phone's error, unrounded; what is sent carries the base grid's value.
+    expect(position.mine).toEqual({ lat: 38.62712, lon: -90.19934, precision_m: 0, accuracy_m: 20, at: 1_766_000_000 });
+    expect(position.current?.accuracy_m).toBe(100);
     expect(position.current).toMatchObject({ ...snap(38.62712, -90.19934, 500), precision_m: 500, at: 1_766_000_000 });
     expect(position.raw?.lat()).toBe(38.62712);
     expect(position.rounding).toBe(500);
@@ -236,7 +238,8 @@ describe('raw and sent', () => {
     setPrecision('off');
     expect(position.offer({ lat: 38.62712, lon: -90.19934 })).toBeNull();
     setPrecision('coarse');
-    expect(position.offer({ lat: 38.62712, lon: -90.19934, at: 5 })).toEqual({ ...snap(38.62712, -90.19934, 500), precision_m: 500, at: 5 });
+    // A fix read with no accuracy is the worst on the base grid's two values, never the best.
+    expect(position.offer({ lat: 38.62712, lon: -90.19934, at: 5 })).toEqual({ ...snap(38.62712, -90.19934, 500), precision_m: 500, at: 5, accuracy_m: 500 });
     // Not followed on this page, so nothing here was changed by it.
     expect(position.raw).toBeNull();
   });

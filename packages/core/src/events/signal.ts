@@ -24,6 +24,14 @@ export interface Position {
    * read it as that check-in's [invariant 7]. A reader takes the earlier of this and the signal's time.
    */
   at?: number;
+  /**
+   * The phone's own error, as its 68% radius in metres, where the writer gave it (2026-12, S3). Optional,
+   * sealed and additive: an older reader ignores it and is exactly as wrong as before. Exact: the
+   * platform's figure rounded up to 10, 25, 50, 100, 250 or 500. The base grid: always present, 100 or
+   * 500, so its presence says nothing. A rough grid: never, since `precision_m` already bounds it. For
+   * the ring only [core `r95`]: nothing decides whether somebody moved from it.
+   */
+  accuracy_m?: number;
 }
 
 export interface OnStationPayload {
@@ -250,6 +258,16 @@ export interface SpotPayload {
   seen_at: number;
 }
 
+/**
+ * A position's `accuracy_m` as a reader may take it: a finite radius above 0, or nothing. Anything else
+ * a sender put there is dropped rather than refusing the fix, as a reader never refuses a point for its
+ * shape [S3 decision memo §2.2]. Spread into a copy, so a copy that names its fields keeps this one.
+ */
+export function accuracyOf(p: object | null | undefined): { accuracy_m?: number } {
+  const a = (p as { accuracy_m?: unknown } | null | undefined)?.accuracy_m;
+  return typeof a === 'number' && Number.isFinite(a) && a > 0 ? { accuracy_m: a } : {};
+}
+
 /** A spot report as a reader takes it, or null: any other visibility, word or shape is refused whole. */
 export function readSpot(value: unknown): SpotPayload | null {
   if (value === null || typeof value !== 'object') return null;
@@ -268,7 +286,9 @@ export function readSpot(value: unknown): SpotPayload | null {
     visibility: 'internal',
     tags: [...new Set(p.tags as SpotTag[])],
     ...(typeof p.text === 'string' && p.text.trim() ? { text: p.text.trim() } : {}),
-    ...(pos ? { position: { lat: pos.lat as number, lon: pos.lon as number, precision_m: pos.precision_m as number } } : {}),
+    ...(pos
+      ? { position: { lat: pos.lat as number, lon: pos.lon as number, precision_m: pos.precision_m as number, ...accuracyOf(pos) } }
+      : {}),
     seen_at: p.seen_at
   };
 }
