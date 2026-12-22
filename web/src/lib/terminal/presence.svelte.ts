@@ -24,6 +24,7 @@ import { relays } from './relays';
 import { sendRoutine } from './refusing.svelte';
 import { subscribeLive } from './subscribe';
 import { kemKeys } from './pq.svelte';
+import { onWipe } from './storage';
 
 /** How often presence is republished, and therefore how quickly a peer appears. */
 export const HEARTBEAT_SECONDS = 60;
@@ -245,5 +246,27 @@ export const presence = {
   stopBeat(): void {
     if (beat) clearInterval(beat);
     beat = null;
+  },
+
+  /**
+   * Everybody heard tonight, gone, and nothing more heard or sent: for a panic wipe and a burn
+   * [invariant 5].
+   *
+   * Nothing forgot `seen`. The wipe screen stops the patrol and the watch it can name, and goes back
+   * to Status without a reload, so the tab that wiped went on drawing peers' callsigns and where they
+   * were, on Status and on the map — and the map keeps a peer who stopped for the rest of the night
+   * (map audit F4, 2026-12-22). A wipe leaves the pairing, so a screen that listens again hears them
+   * afresh; a burn leaves nobody to hear.
+   */
+  forget(): void {
+    this.stop();
+    this.stopBeat();
+    seen = {};
   }
 };
+
+/*
+ * Through `onWipe` rather than the wipe screen, so a wipe or a burn in this tab, another one, or while
+ * this page sat in the back-forward cache ends it all the same [`wiped-elsewhere.ts`].
+ */
+onWipe(() => presence.forget());

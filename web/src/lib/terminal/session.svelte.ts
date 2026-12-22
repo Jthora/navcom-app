@@ -42,7 +42,7 @@ import { coverOf, watchtowerAt, type Cover, type WatchtowerAddress } from '@navc
 import { presence } from './presence.svelte';
 import { kemKeys } from './pq.svelte';
 import { beatListed, stopListed } from './public.svelte';
-import { position, precision, setPrecision } from './position.svelte';
+import { position, precision, REFIX_TIMEOUT_MS, setPrecision } from './position.svelte';
 import { joinedMission } from './internal/mission';
 import { metresApart } from '$lib/console/position-once';
 import { overdue } from './overdue.svelte';
@@ -293,6 +293,13 @@ export const FIX_MOVED_METRES = 15;
  */
 export const FIX_STILL_SECONDS = 240;
 
+/** Whether this fix is somewhere else than the one sent: past GPS wander when exact, another square when not. */
+function movedFrom(fix: { lat: number; lon: number; precision_m: number }, sent: { lat: number; lon: number; precision_m: number }): boolean {
+  return fix.precision_m === 0 && sent.precision_m === 0
+    ? metresApart(sent, fix) >= FIX_MOVED_METRES
+    : fix.lat !== sent.lat || fix.lon !== sent.lon || fix.precision_m !== sent.precision_m;
+}
+
 /** Whether this fix is worth telling the watch: it moved, or a still one is due to say it is still there. */
 export function fixDue(
   fix: { lat: number; lon: number; precision_m: number },
@@ -300,14 +307,27 @@ export function fixDue(
   now: number
 ): boolean {
   if (!sent) return true;
-  const moved =
-    fix.precision_m === 0 && sent.precision_m === 0
-      ? metresApart(sent, fix) >= FIX_MOVED_METRES
-      : fix.lat !== sent.lat || fix.lon !== sent.lon || fix.precision_m !== sent.precision_m;
-  return moved || now - sent.at >= FIX_STILL_SECONDS;
+  return movedFrom(fix, sent) || now - sent.at >= FIX_STILL_SECONDS;
+}
+
+/**
+ * Whether the still beat asks the phone for a fix before it sends: it is due for standing still, not
+ * for moving, and the fix in hand was not taken within the time a fresh one may take (or says no time).
+ */
+export function refixFirst(
+  fix: { lat: number; lon: number; precision_m: number; at?: number },
+  sent: { lat: number; lon: number; precision_m: number; at: number } | null,
+  now: number
+): boolean {
+  if (!sent || movedFrom(fix, sent)) return false;
+  return !(typeof fix.at === 'number' && Number.isFinite(fix.at) && now - fix.at <= REFIX_TIMEOUT_MS / 1000);
 }
 let fixBeat: ReturnType<typeof setInterval> | null = null;
 let fixSent: { lat: number; lon: number; precision_m: number; at: number } | null = null;
+/** Moved on whenever the beat stops or starts again, so a send that waited on a fix across one goes nowhere. */
+let fixRun = 0;
+/** The beat whose still send is waiting on a fresh fix: the beats after it wait too, rather than ask again. */
+let refixing: number | null = null;
 
 /**
  * A check-in pressed where nothing could take it, kept to send once something can (the joint night,
@@ -391,11 +411,20 @@ function dropHeldCheckIn(): void {
 
 function startFixBeat(): void {
   stopFixBeat();
-  fixBeat = setInterval(sendFix, (precision() === 'exact' ? FIX_MOVING_SECONDS : FIX_EVERY_SECONDS) * 1000);
+  fixBeat = setInterval(() => void sendFix(), (precision() === 'exact' ? FIX_MOVING_SECONDS : FIX_EVERY_SECONDS) * 1000);
 }
 
-function sendFix(): void {
-  const fix = position.current;
+/**
+ * Standing still, the fix goes as a fix taken now (map audit I3-10, 2026-12-22). A phone that stops
+ * moving may stop being called back [`position.refresh`], and since a fix goes dated by when it was
+ * taken, re-sending that one every four minutes drew a person sitting still as not heard for most of
+ * the time. So the still beat asks once, and sends what comes; and when nothing comes in time, the fix
+ * it had, with the time it was taken. Never that fix dated now: the watch would read a person as known
+ * here this minute on a phone that cannot say so [invariant 7].
+ */
+async function sendFix(): Promise<void> {
+  if (refixing === fixRun) return;
+  let fix = position.current;
   if (!session || !fix) return;
   let config: ReturnType<typeof ctx>['config'];
   let identity: ReturnType<typeof ctx>['identity'];
@@ -407,6 +436,21 @@ function sendFix(): void {
   if (config.holders.length === 0) return;
   const now = Math.floor(Date.now() / 1000);
   if (!fixDue(fix, fixSent, now)) return;
+  if (refixFirst(fix, fixSent, now)) {
+    const run = fixRun;
+    refixing = run;
+    try {
+      await position.refresh();
+    } finally {
+      if (refixing === run) refixing = null;
+    }
+    // Stood down, wiped or out again while it was asked for: this send belongs to nobody now.
+    if (run !== fixRun || !session) return;
+    // What came, or a newer one the watch had meanwhile; otherwise the one in hand, as old as it is.
+    // Counted as sent at this beat, not when the fix came: the next still beat then falls on a beat.
+    fix = position.current;
+    if (!fix) return;
+  }
   const relays = routineTo(watchTargets());
   if (relays.length === 0) return;
   fixSent = { ...fix, at: now };
@@ -420,6 +464,7 @@ function stopFixBeat(): void {
   if (fixBeat) clearInterval(fixBeat);
   fixBeat = null;
   fixSent = null;
+  fixRun++;
 }
 
 /**
@@ -574,7 +619,7 @@ function followFix(): void {
   position.whenFirstFix(() => {
     if (!session) return;
     void presence.announce(operator.presencePayload());
-    if (operator.hasWatch) sendFix();
+    if (operator.hasWatch) void sendFix();
   });
 }
 

@@ -21,7 +21,7 @@
  */
 
 import type { Position } from '@navcom/core';
-import { get, set } from './storage';
+import { get, onWipe, set } from './storage';
 
 export type Precision = 'off' | 'area' | 'coarse' | 'exact';
 
@@ -95,9 +95,42 @@ let live = $state(false);
 let denied = $state(false);
 let unavailable = $state(false);
 let watchId: number | null = null;
+/** The precision the running watch rounds to: what a fix asked for apart from it is rounded to as well. */
+let following: 'coarse' | 'exact' | null = null;
+/** Moved on by every stop, so a fix asked for before one is not kept after it. */
+let epoch = 0;
 
 /** What waits on the first fix after starting, if anything. */
 let firstFix: (() => void) | null = null;
+
+/**
+ * How long a fix asked for once may take, for a phone standing still [`refresh`]: long enough for a
+ * GPS that is already on to answer, short against the four minutes the still beat waits between sends.
+ */
+export const REFIX_TIMEOUT_MS = 10_000;
+/** How old a fix the phone may answer that with from its own cache: small, so what comes is taken now. */
+export const REFIX_MAX_AGE_MS = 5_000;
+
+/** A fix the phone gave, kept as the latest at the precision chosen: from the watch, or asked for once. */
+function took(fix: GeolocationPosition, p: 'coarse' | 'exact'): Position {
+  live = true;
+  // A fix came, so whatever stood in its way has passed: the map read *no fix* under a live one,
+  // since nothing cleared these but a fresh start (map audit LC3, 2026-12-22).
+  denied = false;
+  unavailable = false;
+  const none = last === null;
+  // With the moment the phone took it, so a fix kept while the phone was locked reaches the watch
+  // with its own age rather than the age of whatever it rides on [invariant 7].
+  const at = Number.isFinite(fix.timestamp) ? Math.floor(fix.timestamp / 1000) : Math.floor(Date.now() / 1000);
+  const kept = { ...coarsen(fix.coords.latitude, fix.coords.longitude, gridFor(p, fix.coords.accuracy)), at };
+  last = kept;
+  if (none && firstFix) {
+    const told = firstFix;
+    firstFix = null;
+    told();
+  }
+  return kept;
+}
 
 export const position = {
   /** The most recent fix, at the precision the operator chose. Never a history. */
@@ -136,24 +169,9 @@ export const position = {
     this.stop();
     denied = false;
     unavailable = false;
+    following = p;
     watchId = navigator.geolocation.watchPosition(
-      (fix) => {
-        live = true;
-        // A fix came, so whatever stood in its way has passed: the map read *no fix* under a live one,
-        // since nothing cleared these but a fresh start (map audit LC3, 2026-12-22).
-        denied = false;
-        unavailable = false;
-        const none = last === null;
-        // With the moment the phone took it, so a fix kept while the phone was locked reaches the watch
-        // with its own age rather than the age of whatever it rides on [invariant 7].
-        const at = Number.isFinite(fix.timestamp) ? Math.floor(fix.timestamp / 1000) : Math.floor(Date.now() / 1000);
-        last = { ...coarsen(fix.coords.latitude, fix.coords.longitude, gridFor(p, fix.coords.accuracy)), at };
-        if (none && firstFix) {
-          const told = firstFix;
-          firstFix = null;
-          told();
-        }
-      },
+      (fix) => void took(fix, p),
       (error) => {
         // Denied, or no fix. Reported as itself rather than as "off", because an operator
         // who chose to share and is not sharing should know which of those is true --
@@ -176,8 +194,52 @@ export const position = {
     firstFix = then;
   },
 
+  /**
+   * A fix taken now, for a phone standing still: kept as the latest, as one from the watch is, and
+   * resolved with; or null, and nothing changed, when it is not following, or no fix came in time.
+   *
+   * A watch is called back only on "a significant change of geographic position" (W3C Geolocation
+   * §6.5), so a phone that stops moving may stop calling back, and its last fix grows old while it
+   * stands there. Now that a fix goes dated by when it was taken, that phone read as not heard on the
+   * watch's map for most of every four minutes, while it sat on a bench being fine (map audit I3-10).
+   * Asked with the watch's own accuracy, and never through the watch's failure handling: one slow
+   * answer does not say the phone has no fix.
+   */
+  refresh(): Promise<Position | null> {
+    const p = following;
+    if (watchId === null || p === null || typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(null);
+    const mine = epoch;
+    return new Promise((resolve) => {
+      let guard: ReturnType<typeof setTimeout> | null = null;
+      const end = (fix: Position | null) => {
+        if (guard === null) return;
+        clearTimeout(guard);
+        guard = null;
+        resolve(fix);
+      };
+      // Not every platform keeps to its timeout, and whatever waits on this must not wait for ever.
+      guard = setTimeout(() => end(null), REFIX_TIMEOUT_MS + 1_000);
+      try {
+        navigator.geolocation.getCurrentPosition(
+          (fix) => {
+            // Stopped, or stopped and started again, while it was out: not this patrol's to keep. Nor one
+            // older than the watch gave meanwhile, which stays the latest.
+            const older = typeof last?.at === 'number' && Math.floor(fix.timestamp / 1000) < last.at;
+            end(mine === epoch && !older ? took(fix, p) : null);
+          },
+          () => end(null),
+          { enableHighAccuracy: p === 'exact', maximumAge: REFIX_MAX_AGE_MS, timeout: REFIX_TIMEOUT_MS }
+        );
+      } catch {
+        end(null);
+      }
+    });
+  },
+
   /** Stops, and forgets. Standing down leaves nothing behind. */
   stop(): void {
+    epoch++;
+    following = null;
     firstFix = null;
     if (watchId !== null && typeof navigator !== 'undefined') {
       navigator.geolocation.clearWatch(watchId);
@@ -190,3 +252,9 @@ export const position = {
     unavailable = false;
   }
 };
+
+/*
+ * And a wipe or a burn, wherever it ran: the wipe screen stops the patrol in its own tab, and another
+ * tab's map went on drawing you where you were, and following [invariant 5; map audit F4].
+ */
+onWipe(() => position.stop());
