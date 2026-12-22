@@ -56,6 +56,7 @@ import {
   KIND_WATCH_STATE,
   STALE_AFTER_SECONDS,
   buildResponse,
+  buildRetirement,
   AREA_MAX,
   boardOrder,
   buildWatchStateEvent,
@@ -1054,6 +1055,26 @@ export const board = {
     retold = new Set();
     night.note('Cleared what the watch told everyone');
     return true;
+  },
+
+  /**
+   * Retires this watch's key (2026-11-04, SC3) [core `retire.ts`]: under the old key, a Dark that says
+   * who retired it and why, in this holder's name and over their own key's signature. Gives back
+   * whether any relay took it. Throws a `RetirementError` for a reason it will not carry.
+   *
+   * **Stamped as every watch state this phone signs is** [`stateTime`]: on its clock as measured, and
+   * later than its own last Station. It was stamped on the phone's own clock, and the state is one
+   * replaceable event relays keep the newest of: a holder whose phone ran 90 s slow had beaten its
+   * Station a minute earlier on the measured clock, 89 s ahead of the retirement, so a relay kept the
+   * Station and every operator under the old key read somebody on station while the key's own holder
+   * had retired it (the fix-e follow-up, 2026-12-22).
+   */
+  async retire(reason: string): Promise<boolean> {
+    const key = watchKey();
+    const me = loadIdentity();
+    if (!key || !me?.callsign) return false;
+    const event = buildRetirement(key, me.secretKey, { by: me.callsign, reason }, stateTime());
+    return (await publishEach(usable(watchRelays()), event)).length > 0;
   },
 
   /** What this watch last told the people out, or null; its text is null once cleared. */

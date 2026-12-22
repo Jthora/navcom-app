@@ -22,8 +22,6 @@
   import { board, newestAttempt, type Waiting } from '$lib/terminal/board.svelte';
   import { cardFix } from '$lib/terminal/distress-card';
   import { createWatch, foundedHere, joinWatch, leaveWatch, otherHolders as keptHolders, setOtherHolders, watchKey, watchPubkey, watchSecretHex, WatchKeyError } from '$lib/terminal/watch-key';
-  import { buildRetirement } from '@navcom/core';
-  import { pool } from '$lib/terminal/pool';
   import ScanKey from '$lib/components/watch/ScanKey.svelte';
   import InternalMission from '$lib/components/watch/InternalMission.svelte';
   import { watchCode } from '$lib/terminal/watch-code';
@@ -170,9 +168,8 @@
     retireFailed = false;
     try {
       board.stop();
-      const event = buildRetirement(key, me.secretKey, { by: me.callsign, reason: retireWhy }, Math.floor(Date.now() / 1000));
-      const results = await Promise.allSettled(pool().publish(watchRelays(), event));
-      if (!results.some((r) => r.status === 'fulfilled')) {
+      // Stamped on the measured clock, later than this phone's own last Station [`board.retire`].
+      if (!(await board.retire(retireWhy))) {
         retireFailed = true;
         board.start();
         return;

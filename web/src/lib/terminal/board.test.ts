@@ -19,6 +19,8 @@ import {
   noticeSaidAt,
   open,
   publicKeyOf,
+  readRetirement,
+  RetirementError,
   type ResponsePayload
 } from '@navcom/core';
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
@@ -882,6 +884,79 @@ describe('what the watch told everybody, told again five minutes later (decided 
     deliver(finalizeEvent(buildSignal(kite, to, 'routine', {}, T + 120), kite));
     await new Promise((r) => setTimeout(r, 20));
     expect(toWhom(kite)).toHaveLength(1);
+  });
+});
+
+describe('retiring the watch key, from a holder whose phone is 90 s slow (the fix-e follow-up, 2026-12-22)', () => {
+  /*
+   * The watch state is one replaceable event under a key every holder shares, and a relay keeps the
+   * newest of it. The retirement was the one state this phone signed on its own clock: 89 s behind the
+   * Station it had beaten on the measured clock a minute before, so a relay kept the Station, and every
+   * operator under the old key went on reading somebody on station there.
+   */
+  const states = () => published.filter((p) => p.event.kind === KIND_WATCH_STATE).map((p) => p.event);
+  /** What a relay keeping the newest replaceable event serves: the newest stamp, the lowest id on a tie (NIP-01). */
+  const kept = () =>
+    states().reduce((a, b) => (b.created_at > a.created_at || (b.created_at === a.created_at && b.id < a.id) ? b : a));
+  const WHY = 'Owl left the squad; new code from me tonight.';
+
+  it('is stamped on the measured clock, later than its own Station, and is what a relay keeps', async () => {
+    clock.offset = 89;
+    strfryAhead = 90;
+    await board.takeWatch();
+    const station = states().at(-1)!;
+    expect(JSON.parse(station.content).state).toBe('station');
+    const before = Math.floor(Date.now() / 1000);
+    // The failure this fixes: on the phone's own clock it is older than the Station the relay holds.
+    expect(before, 'the failure did not happen without the fix').toBeLessThan(station.created_at);
+
+    board.stop();
+    expect(await board.retire(WHY)).toBe(true);
+    const retirement = states().at(-1)!;
+    expect(readRetirement(retirement, watchPub, [watchPub])).toMatchObject({ by: 'Watch', reason: WHY });
+    expect(retirement.created_at).toBeGreaterThan(station.created_at);
+    expect(retirement.created_at).toBeGreaterThanOrEqual(before + 89);
+    // Never further than was measured, but for the second that puts it after the Station.
+    expect(retirement.created_at).toBeLessThanOrEqual(Math.max(Math.floor(Date.now() / 1000) + 89, station.created_at + 1));
+    expect(took, 'a relay keeping strfry’s rules refused it').toContain(retirement);
+    expect(kept().id, 'a relay keeping the newest kept the Station over it').toBe(retirement.id);
+    // One clock inside one event: the holder's statement and `since` say the same time as the stamp.
+    const content = JSON.parse(retirement.content) as { since: number; retired: Event };
+    expect(content.since).toBe(retirement.created_at);
+    expect(content.retired.created_at).toBe(retirement.created_at);
+  });
+
+  it.each([20, null])('from a holder whose offset reads %s, is stamped on the phone’s own clock', async (offset) => {
+    clock.offset = offset;
+    const before = Math.floor(Date.now() / 1000);
+    expect(await board.retire(WHY)).toBe(true);
+    const retirement = states().at(-1)!;
+    expect(retirement.created_at).toBeGreaterThanOrEqual(before);
+    expect(retirement.created_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+  });
+
+  it('is later than its own Station even where the measurement went away between them', async () => {
+    clock.offset = 89;
+    await board.takeWatch();
+    const station = states().at(-1)!;
+    // The clock was set, or the phone slept: no measurement holds now.
+    clock.offset = null;
+    board.stop();
+    expect(await board.retire(WHY)).toBe(true);
+    expect(states().at(-1)!.created_at).toBeGreaterThan(station.created_at);
+    expect(kept().id).toBe(states().at(-1)!.id);
+  });
+
+  it('says so when no relay took it', async () => {
+    relaysUp = false;
+    expect(await board.retire(WHY)).toBe(false);
+  });
+
+  it('sends nothing for a reason it will not carry', async () => {
+    const before = published.length;
+    // By its words: the board's core is its own module instance here, so not by `instanceof`.
+    await expect(board.retire('   ')).rejects.toThrow(new RetirementError('Say why, in your own words: operators are shown it.').message);
+    expect(published).toHaveLength(before);
   });
 });
 
