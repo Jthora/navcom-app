@@ -13,7 +13,7 @@
    * and its time is beside its name [blips.ts inDistress].
    */
   import { freshness, inDistress, stampOf, trailLine, type Blip } from '$lib/map/blips';
-  import { metresApart, onRadar, ringsFor, type LatLon } from '$lib/map/geometry';
+  import { hitRadius, metresApart, onRadar, ringsFor, type LatLon } from '$lib/map/geometry';
   import { distance } from '$lib/terminal/lookup';
 
   let {
@@ -42,9 +42,16 @@
   const place = (b: LatLon): { x: number; y: number } => onRadar(centre, b, heading, k, R);
   const initials = (team: string | null) => (team ? team.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase() : '');
   const mid = $derived(blips.find((b) => b.kind === 'self'));
+  /**
+   * How wide the radar is drawn, so each blip's tap target is 24 CSS px across at any size (WCAG 2.5.8).
+   * Its precision disc was the target, up to the radar's whole radius, so overlapping 500 m discs took
+   * taps meant for the blips under them (map audit RC41).
+   */
+  let width = $state(0);
+  const hit = $derived(hitRadius(width));
 </script>
 
-<svg class="radar" viewBox="-100 -100 200 200" role="group" aria-label="Radar" data-radar data-heading-up={heading !== null}>
+<svg class="radar" viewBox="-100 -100 200 200" role="group" aria-label="Radar" data-radar data-heading-up={heading !== null} bind:clientWidth={width}>
   {#each rings as ring, i (ring)}
     <circle class="ring" r={(R * ring) / outer} />
     <text class="ring-label" x="2" y={-(R * ring) / outer + 5}>{distance(ring)}</text>
@@ -58,6 +65,13 @@
       <line class="go" x1="0" y1="0" x2={p.x} y2={p.y} />
     {/if}
   {/if}
+  <!-- How far each may be from where it is drawn: decoration under every blip, never a target nor a node of its own. -->
+  <g class="spreads" aria-hidden="true" pointer-events="none">
+    {#each blips.filter((b) => b.precision_m > 0) as b (b.id)}
+      {@const p = place(b)}
+      <circle class="spread" data-spread={b.id} cx={p.x} cy={p.y} r={Math.min(R, b.precision_m * k)} />
+    {/each}
+  </g>
   {#each blips.filter((b) => b.trail && b.trail.length > 0) as b (b.id)}
     <!-- The last ten minutes, on the watch only, under every blip. -->
     <polyline class="trail" data-trail={b.id} points={trailLine(b).map((t) => { const q = place(t); return `${q.x},${q.y}`; }).join(' ')} />
@@ -82,7 +96,7 @@
       onclick={() => onselect(b.id)}
       onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && onselect(b.id)}
     >
-      {#if b.precision_m > 0}<circle class="spread" r={Math.min(R, b.precision_m * k)} />{/if}
+      <circle class="hit" r={hit} />
       {#if b.kind === 'place'}
         <rect class="mark" x="-3" y="-3" width="6" height="6" />
       {:else}
@@ -110,7 +124,9 @@
   /* Its colour is on the element, for a Distress; an old one is broken into eight, each wider than the whole ring's stroke. */
   .blip .alarm { fill: none; stroke-width: 0.8; }
   .blip .alarm[data-broken] { stroke-width: 1.4; stroke-dasharray: 2.356 2.356; }
-  .blip .spread { fill: var(--t-station); fill-opacity: 0.08; stroke: var(--t-station); stroke-opacity: 0.3; stroke-width: 0.3; }
+  .spread { fill: var(--t-station); fill-opacity: 0.08; stroke: var(--t-station); stroke-opacity: 0.3; stroke-width: 0.3; }
+  /* Painted, so it takes the tap, and drawn in nothing. */
+  .blip .hit { fill: transparent; stroke: none; }
   .blip[data-fresh='aging']:not([data-alarm]) { opacity: 0.7; }
   .blip[data-fresh='stale']:not([data-alarm]) .mark { fill: var(--t-ground); stroke: var(--t-muted); stroke-width: 1; }
   .blip[data-fresh='stale']:not([data-alarm]) { opacity: 0.6; }

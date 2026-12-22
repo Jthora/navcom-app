@@ -71,6 +71,22 @@ export function compassPoint(degrees: number): string {
   return POINTS[Math.round((((degrees % 360) + 360) % 360) / 45) % 8]!;
 }
 
+/** The least a tap target may be across, in CSS pixels [WCAG 2.2, 2.5.8 Target Size (Minimum)]. */
+export const TARGET_PX = 24;
+/** The width a radar is taken to be drawn at before it has been measured: narrower than any phone lays it out. */
+export const RADAR_UNMEASURED_PX = 240;
+
+/**
+ * The radius of a blip's tap target, in the radar's own units, for a radar drawn `widthPx` across a
+ * viewBox `span` units wide: half of 24 CSS px, whatever size it is laid out at. A mark alone is 11 px
+ * on a 512 px radar. Before it is measured, as if at its narrowest, so the target is never smaller than
+ * it should be (map audit RC41).
+ */
+export function hitRadius(widthPx: number, span = 200): number {
+  const w = Number.isFinite(widthPx) && widthPx > 0 ? widthPx : RADAR_UNMEASURED_PX;
+  return (TARGET_PX / 2) * (span / w);
+}
+
 const STEPS = [50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000];
 /**
  * The radar's rings: three, the last wide enough for the farthest blip with a little air, from
