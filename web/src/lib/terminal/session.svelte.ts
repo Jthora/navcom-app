@@ -34,7 +34,7 @@ import {
 
 import { loadConfig, storedWatch } from './config';
 import { loadIdentity } from './identity';
-import { get, set, clearField } from './storage';
+import { get, set, clearField, generation, onWipe } from './storage';
 import { watch, whenWatchChangesHands } from './watch.svelte';
 import { seenRoots } from './roots';
 import { recordPatrol } from './patrol';
@@ -97,6 +97,11 @@ let distressPhases = $state<DistressPhase[]>([]);
  */
 let distressRaisedAt = $state<number | null>(null);
 let distressController: AbortController | null = null;
+/**
+ * A wipe was heard while this page was sending a `Distress`, and what it would have forgotten waits
+ * for that `Distress` to end [`afterWipe`].
+ */
+let forgetWhenDistressEnds = false;
 
 
 /**
@@ -712,6 +717,8 @@ export const operator = {
    */
   async signOn(area: string, hours: number, routineMinutes: number | null, teamName: string | null = null) {
     const now = Math.floor(Date.now() / 1000);
+    // Taken before the first await: a wipe heard while this was being sent is not one it came after.
+    const since = generation('wipeable');
     const team = teamOf(teamName);
     if (team) set('wipeable', 'team', team);
     else clearField('wipeable', 'team');
@@ -753,6 +760,8 @@ export const operator = {
     };
     // Wipeable: tonight's data. Panic wipe removes it; identity survives.
     set('wipeable', 'signon', session);
+    // A sign-on made wholly after a wipe that waits on a `Distress` is theirs, and not what it waits to forget.
+    if (since === generation('wipeable')) forgetWhenDistressEnds = false;
     lastCheckIn = null;
     clearField('wipeable', 'last_check_in');
 
@@ -1252,6 +1261,8 @@ export const operator = {
       if (current()) {
         setDistressSending(false);
         distressController = null;
+        // A wipe heard while it was sending: what that left alone goes now, and its account stays.
+        if (forgetWhenDistressEnds) forgetAllButTheDistress();
       }
     }
   },
@@ -1289,24 +1300,58 @@ export const operator = {
     distressController = null;
     setDistressSending(false);
     distressRaisedAt = null;
-    stopListed();
-    presence.stopBeat();
-    position.stop();
-    stopFixBeat();
-    dropHeldCheckIn();
-    stopAsking();
-    overdue.stop();
-    notice.reset();
-    session = null;
-    going = false;
-    lastCheckIn = null;
-    lastResponse = null;
     error = null;
     distressPhases = [];
-    // What this phone saw of where its watch is heard: tonight's, and gone with the rest of it.
-    heard.forget();
+    forgetAllButTheDistress();
   }
 };
+
+/**
+ * Everything `forget` drops but a `Distress` and its account: what it said, when it was raised, and
+ * how it ended, which the Distress screen goes on showing.
+ */
+function forgetAllButTheDistress(): void {
+  forgetWhenDistressEnds = false;
+  stopListed();
+  presence.stopBeat();
+  position.stop();
+  stopFixBeat();
+  dropHeldCheckIn();
+  stopAsking();
+  overdue.stop();
+  notice.reset();
+  session = null;
+  going = false;
+  lastCheckIn = null;
+  lastResponse = null;
+  // What this phone saw of where its watch is heard: tonight's, and gone with the rest of it.
+  heard.forget();
+}
+
+/**
+ * A wipe or a burn heard by this page: on the wipe screen here, in another tab, or while this page sat
+ * in the back-forward cache [`wiped-elsewhere.ts`]. **Decided by the owner, 2026-12-22 (B3).**
+ *
+ * The wipe screen forgets the session in its own tab, and stops a `Distress` that tab is sending
+ * (2026-09-13: the screen says so). Another tab kept its operator's whole session after a wipe -- signed
+ * on, its check-in due, what the watch told it -- because forgetting there would have stopped a
+ * `Distress` that tab was sending, and the person sending it did not press wipe there.
+ *
+ * So: with no `Distress` going here, the session is forgotten at once. With one going, **it is left
+ * alone until that `Distress` ends**, then forgotten -- once a person has it, or the operator stops it,
+ * which are the only ways one ends: the ladder saying nobody is left to try is said on the screen and
+ * the `Distress` goes on, so nothing is forgotten then. Nothing here cancels a `Distress`, alters what
+ * it sends or where, or takes away what its screen says; the wipe screen in its own tab still stops it,
+ * by calling `forget` after this.
+ */
+function afterWipe(): void {
+  if (distressController) {
+    forgetWhenDistressEnds = true;
+    return;
+  }
+  operator.forget();
+}
+onWipe(afterWipe);
 
 /*
  * A phone that reloaded, or was put away by its OS and reopened, while signed on: picked up where it
