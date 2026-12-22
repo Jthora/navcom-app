@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { METRES_PER_DEGREE } from '@navcom/core';
 import { seedDevice, open, serviceWorkerReady, TEST_SECRET } from './device';
 
 /**
@@ -92,7 +93,7 @@ test.describe('the live map', () => {
 
   test('a phone reloaded mid-patrol follows where it is again', async ({ browser }) => {
     // The sign-on survived a reload and nothing else did: no position went anywhere (2026-11-03).
-    const context = await browser.newContext({ permissions: ['geolocation'], geolocation: PENN });
+    const context = await browser.newContext({ permissions: ['geolocation'], geolocation: { ...PENN, accuracy: 10 } });
     const page = await context.newPage();
     await seedDevice(page, { callsign: 'Kite', relayEvents: [] });
     await open(page, '/terminal/sign-on/');
@@ -100,12 +101,30 @@ test.describe('the live map', () => {
     await page.locator('#share').selectOption('exact');
     await page.getByRole('button', { name: /^sign on$/i }).click();
     await page.waitForURL('**/terminal/');
+    /*
+     * Held first, as every sharer is: nothing leaves until the phone is a hidden 100–400 m from where it
+     * signed on [S3 decision memo §1.5; owner ruling D5 = B]. Walked north past the most it can be, both
+     * accuracies included, a few metres at a time.
+     */
+    await expect(page.locator('[data-holding]')).toBeVisible({ timeout: 15_000 });
+    for (let m = 25; m <= 450; m += 25) {
+      await context.setGeolocation({ latitude: PENN.latitude + m / METRES_PER_DEGREE, longitude: PENN.longitude, accuracy: 10 });
+      await page.waitForTimeout(250);
+    }
     await expect(page.locator('[data-sharing]')).toBeVisible({ timeout: 15_000 });
 
+    /*
+     * The same sign-on after a reload: released stays released, kept on the sign-on and nothing else, never
+     * where it started nor how far. Standing still where it was released, a hold begun again would start
+     * here and say so; it follows where it is at once.
+     */
     await page.reload();
     await page.waitForSelector('html[data-hydrated="true"]');
     await expect(page.locator('[data-station]')).toBeVisible();
     await expect(page.locator('[data-sharing]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-holding]')).toHaveCount(0);
+    const kept = await page.evaluate(() => JSON.stringify(Object.fromEntries(Object.entries(localStorage))));
+    expect(kept, 'where the sign-on started, kept across the reload').not.toContain(String(PENN.latitude));
     await context.close();
   });
 
