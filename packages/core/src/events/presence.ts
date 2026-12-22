@@ -218,7 +218,7 @@ export function buddyState(
   payload: PresencePayload,
   heardAt: number,
   now: number,
-  opts: { graceSeconds?: number; unheardAfterSeconds?: number; skewSeconds?: number } = {}
+  opts: { graceSeconds?: number; unheardAfterSeconds?: number; untilAt?: number } = {}
 ): BuddyState {
   if (payload.status === 'stood-down') return 'home';
 
@@ -228,7 +228,7 @@ export function buddyState(
   if (now - heardAt > unheardAfter) return 'unheard';
 
   /*
-   * Their deadline, moved into our clock.
+   * Their deadline, on our clock: `untilAt`, as the caller dated it [`dating.ts` `dateEvent`].
    *
    * `until` is a claim about their own future in their own frame — *"back by nine"* means
    * nine o'clock according to the phone that said it. Compared straight against our `now`, a
@@ -240,11 +240,12 @@ export function buddyState(
    * signal that fires because somebody's clock is wrong is exactly the noise that teaches
    * people to ignore the real one.
    *
-   * The skew is observable from the same message — the gap between when they said they sent
-   * it and when we received it — so no extra round trip and nothing to configure. The caller
-   * measures it because only the caller knows when it arrived.
+   * So it is read as what was left when they sent it, from when this phone dates the sending: the
+   * interval `until - created_at` is on one clock (S2 S-6), and no learned skew carries a step in
+   * their clock into every later reading (S2 decision §1.1). `payload.until` itself only where the
+   * caller has nothing better, which is right only while both clocks agree.
    */
-  const skew = opts.skewSeconds ?? 0;
+  const until = typeof opts.untilAt === 'number' && Number.isFinite(opts.untilAt) ? opts.untilAt : payload.until;
   const grace = opts.graceSeconds ?? BUDDY_GRACE_SECONDS;
-  return now > payload.until + skew + grace ? 'overdue' : 'out';
+  return now > until + grace ? 'overdue' : 'out';
 }

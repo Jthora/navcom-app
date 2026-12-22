@@ -15,7 +15,7 @@ import type { Event } from 'nostr-tools/core';
 import { openFromGroup, watchtowerAt } from '../src/crypto/group';
 import { KIND_DISTRESS } from '../src/events/kinds';
 import type { DistressPayload } from '../src/events/signal';
-import { CLOCK_APPLY_FROM_SECONDS, RESIGN_AT_ONCE_AT_MOST, clockRefusalOf, stampNow, stampOffset } from '../src/signing-clock';
+import { CLOCK_APPLY_FROM_SECONDS, RESIGN_AT_ONCE_AT_MOST, clockRefusalOf, eventClock, stampNow, stampOffset } from '../src/signing-clock';
 import { sendDistressUntilAcknowledged, type DistressOptions } from '../src/transport';
 import {
   OPERATOR,
@@ -151,9 +151,18 @@ describe('a Distress from a phone whose clock is off, with its offset measured',
   });
 });
 
+/*
+ * One clock inside the event (S2 S-6). The fix moved with the stamp only when the stamp moved earlier,
+ * so on a phone measured slow its time stayed on the phone's clock beside a stamp on the measured one,
+ * and a watch read the fix older by the whole correction.
+ */
 describe('the fix inside a Distress whose stamp moved', () => {
   /** Every Distress a stand-in pool is handed, taken at once, for `attempts` attempts. */
-  async function sealed(fixAt: number, clockOffset: number | null): Promise<{ event: Event; payload: DistressPayload }> {
+  async function sealed(
+    fixAt: number,
+    clockOffset: number | null,
+    extra: Partial<DistressOptions> = {}
+  ): Promise<{ event: Event; payload: DistressPayload }> {
     const events: Event[] = [];
     const controller = new AbortController();
     const pool = {
@@ -175,32 +184,43 @@ describe('the fix inside a Distress whose stamp moved', () => {
       OUR_PUBKEY,
       watchtowerAt(WATCH_PUBKEY),
       { position: { lat: 40.75, lon: -73.99, precision_m: 0, at: fixAt }, area: null },
-      { ackWindowMs: 5, signal: controller.signal, clockOffset: () => clockOffset }
+      { ackWindowMs: 5, signal: controller.signal, clockOffset: () => clockOffset, ...extra }
     ).catch(() => {});
     const event = events[0]!;
     expect(event.kind).toBe(KIND_DISTRESS);
     return { event, payload: openFromGroup<DistressPayload>(WATCH, OUR_PUBKEY, event.content) };
   }
 
-  it('moves with the stamp on a fast phone, so its age inside the message is what the phone measured', async () => {
-    const fixAt = nowS() - 40;
-    const { event, payload } = await sealed(fixAt, -600);
-    expect(event.created_at - payload.position!.at!).toBeGreaterThanOrEqual(40);
-    expect(event.created_at - payload.position!.at!).toBeLessThanOrEqual(42);
-    expect(payload.position!.at).toBe(fixAt - 600);
+  for (const measured of [-600, 90, null]) {
+    it(`carries the fix's age as the phone measured it, on a phone measured ${String(measured)}`, async () => {
+      const fixAt = nowS() - 40;
+      const { event, payload } = await sealed(fixAt, measured);
+      expect(event.created_at - payload.position!.at!).toBeGreaterThanOrEqual(40);
+      expect(event.created_at - payload.position!.at!).toBeLessThanOrEqual(42);
+    });
+  }
+
+  it('is never dated after the attempt it rides on', async () => {
+    const { event, payload } = await sealed(nowS() + 3600, 90);
+    expect(payload.position!.at).toBe(event.created_at);
   });
 
-  it('stays where it was on a slow phone: its age can only read older, never younger', async () => {
+  it('is sealed on the clock the caller gives for the attempt, and on the wall clock if that throws', async () => {
     const fixAt = nowS() - 40;
-    const { event, payload } = await sealed(fixAt, 90);
-    expect(payload.position!.at).toBe(fixAt);
-    expect(event.created_at - payload.position!.at!).toBeGreaterThanOrEqual(130);
-  });
-
-  it('is untouched where nothing was measured', async () => {
-    const fixAt = nowS() - 40;
-    const { payload } = await sealed(fixAt, null);
-    expect(payload.position!.at).toBe(fixAt);
+    // The caller knows the fix was taken 300 s ago by the monotonic clock: the wall was set back since.
+    const { event, payload } = await sealed(fixAt, 90, {
+      eventClock: (offset) => eventClock({ offset, wallMs: Date.now(), monoMs: 1_000_000, moment: () => ({ at: fixAt, mono: 700_000 }) })
+    });
+    expect(event.created_at - payload.position!.at!).toBeGreaterThanOrEqual(300);
+    expect(event.created_at - payload.position!.at!).toBeLessThanOrEqual(301);
+    const thrown = await sealed(fixAt, 90, {
+      eventClock: () => {
+        throw new Error('no clock');
+      }
+    });
+    expect(thrown.event.created_at - nowS()).toBeGreaterThanOrEqual(89);
+    expect(thrown.event.created_at - thrown.payload.position!.at!).toBeGreaterThanOrEqual(40);
+    expect(thrown.event.created_at - thrown.payload.position!.at!).toBeLessThanOrEqual(42);
   });
 });
 

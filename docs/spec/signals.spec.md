@@ -249,8 +249,9 @@ they were.
   relay may refuse one stamped more than a minute before its own clock (strfry's default, which
   `relay.damus.io` and `nos.lol` run): stamped when it was pressed, a check-in kept longer than a
   minute was refused on every retry and never arrived. Signed when it goes means on the client's clock
-  as measured (*A client's clock, measured*, below), as every signal is; `checked_in_at` stays on the
-  phone's own clock. Its fix keeps its own `at`, and a fix with none is given the press
+  as measured (*A client's clock, measured*, below), as every signal is, and `checked_in_at` and the
+  fix's `at` go on that same clock, as how long before the signal each was (*One clock inside an
+  event*, below). Its fix keeps its own age, and a fix with none is given the press
 - A watch counts the check-in from `checked_in_at`, read never later than the signal's own time, and
   reads the signal's arrival as contact. A fix it carries is never dated later than the press
 - Without `checked_in_at`, a watch counts it from the signal's own time, as before. One that is not
@@ -380,10 +381,11 @@ exists — so the separation is about who *receives* it, not about tidiness.
 - A client MUST refuse presence from a pubkey that is not on its own peer list. Without
   that, anybody who learns a pubkey can put themselves on somebody's screen — and a stranger
   in the list of who is out makes a real peer easy to miss
-- **Republished on a heartbeat**, at the same interval as `10910`. Relays do not store
-  ephemeral events, so a peer whose app was closed has missed everything sent meanwhile —
-  a heartbeat means they see the truth within one interval of opening, and nothing is left
-  on a relay to correlate later
+- **Republished on a heartbeat**, at the same interval as `10910`. A peer whose app was closed
+  has missed what was sent meanwhile, and a heartbeat means they see the truth within one
+  interval of opening. A relay running strfry keeps an ephemeral event five minutes by its stamp
+  and hands it over before end-of-stored-events: such a **kept copy** is dated by its stamp, never
+  as heard now and never as contact (*Dating, as a reader*, below)
 - **Absence is never evidence of safety.** A peer who stops publishing reads as **unknown**,
   never as *home* and never as *in trouble*. Same rule as a stale `10910` reading Dark, and
   the same reason: silence is a gap in knowledge, not a fact [invariant 3]
@@ -391,6 +393,39 @@ exists — so the separation is about who *receives* it, not about tidiness.
   what a flat battery looks like
 - `position` is present only where the operator chose to share it, at the precision they
   chose. **Live only, never a track** — a peer keeps the latest and nothing before it
+- **A peer's last place is kept until the time they gave, and no longer** (2026-12-22, the owner's
+  ruling C2). Once nothing has been heard for three heartbeats a client MAY keep where they were last
+  heard, said with when, and MUST let it go at the `until` in their own latest heartbeat, read as what
+  was left when they said it (*Dating, as a reader*). The end is their own word, never a judgement
+  about them; somebody still heard is current whatever their time. In memory only, and a wipe or a
+  burn ends it
+
+### Dating, as a reader
+
+(2026-12-22, S2 decision §1.3; `packages/core/src/dating.ts` `dateEvent`, the one function every
+reader of a peer's age goes through.) A sender writes every time inside an event on the clock its
+`created_at` is on (*One clock inside an event*), so a reader **reads each as an interval from
+`created_at`, added to one moment on its own clock**, the anchor, and never reads a sender's time as
+an instant on its own:
+
+- **Heard live** (after end-of-stored-events): when it arrived, never later than `created_at` plus
+  75 s, the relay's 60 s and 15 s for the trip, on every relay. A relay holding an event and handing it
+  over late reads it old, never new
+- **Kept** (before end-of-stored-events): its `created_at`, never later than it arrived, and never later
+  than `created_at` plus this sender's last live arrival-after-stamp plus 15 s. Said as *about*, never
+  as fresh, never as contact. With no live sample and a stamp ahead of its arrival, no clock time is said
+- `created_at` is read in the reader's frame: less its own measured offset, where it has one
+- **A fix is the anchor less `created_at − at`.** With no `at`, one that is not a number, or an
+  interval over a day or below −120 s, its age is **unknown**, and it is never drawn as current
+- `until` and `expected_until` are what was left, from the anchor; `checked_in_at` is how long before it
+- **Nothing learned about a sender makes anything younger.** Their last live sample may only make a
+  kept copy older: a learned offset carried a step in their clock into every reading after it
+- Two of one sender's events are ordered by their anchors; within 75 s of each other, by `created_at`
+  only where the two agree within 75 s — no step lies between them. A kept copy replaces one heard
+  live only where it is newer by `created_at` and anchored later
+- What stays unknowable is named in the decision memo with its bound: a fast sender's live event a
+  relay delayed reads young by up to `min(delay, skew + 75)`; a sender slower than 75 s on a relay that
+  takes it reads older by the excess
 
 ### What this deliberately is not
 
@@ -683,12 +718,33 @@ holder's watch state is stamped on the client's clock **as measured**:
 - Dropped once the client's wall and monotonic clocks drift more than 2 s apart (the clock was set, or
   the client slept), and read again before the next stamp, no more often than every 30 s while none
   holds. With none, the client stamps on its own clock
-- A time the client took on its own clock inside a payload — `checked_in_at`, a fix's `at` — is never
-  moved later by it; a `Distress`'s fix moves with its stamp only when the stamp moves earlier
+- Every time inside the payload goes on the same clock as the stamp (*One clock inside an event*,
+  below)
 - A `Distress` attempt no relay took because one refused it for its time goes again at once on a
   different stamp only to the relays that refused it for its time, never twice in a row and at most
   twice in a `Distress`; every other attempt waits the usual backoff. The client says its clock is
   wrong only where the measurement says so or, with none, more than one relay does
+
+### One clock inside an event
+
+(2026-12-22, S2 S-6.) Every absolute time a client seals in a payload is written on the clock the
+event's `created_at` is stamped on, from one read of that clock for the whole event: `position.at`,
+`checked_in_at`, `expected_until`, presence `until`, a spot's `seen_at`, `log-review`'s `since`, and a
+holder's watch state's `since`. Stamped on the measured clock with these left on the client's own, every
+reader that subtracts one from the other was off by the whole correction: a check-in from a client
+measured ten minutes slow counted from ten minutes before it was pressed, and its fix read ten minutes
+old.
+
+- A moment before the event — a fix taken, a check-in pressed — is `created_at` less how long ago it was,
+  as the client measured that: the longest of its wall clock elapsed, its monotonic clock elapsed where
+  the page that noted it still runs, and, where both ends were measured, wall time corrected by each
+  end's measurement. Never after `created_at`
+- A fix's age starts at what the browser says it was when handed over, never more than the
+  `maximumAge` it was asked with: a fix's `timestamp` may be on the satellites' clock, and past that
+  the difference is two clocks disagreeing, not the fix's age
+- A time after the event — `expected_until`, `until` — moves by the stamp's own offset
+- So a reader reads each as an interval from `created_at`, never as an instant on its own clock. A
+  `Distress`'s fix is sealed on each attempt's own clock
 
 ### The answer signature
 

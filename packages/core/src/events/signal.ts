@@ -22,6 +22,8 @@ export interface Position {
    * When the phone took this fix, in unix seconds, where it says (2026-12). Optional and additive: a
    * fix kept while a phone was locked can ride on a later check-in, and without its own time the watch
    * read it as that check-in's [invariant 7]. A reader takes the earlier of this and the signal's time.
+   * Written on the clock the event's `created_at` is stamped on, as `created_at` less the fix's age
+   * (S2 S-6, `onEventClock`): the difference is the age, whatever the phone's own clock reads.
    */
   at?: number;
 }

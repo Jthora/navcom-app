@@ -12,6 +12,8 @@ import {
   BUDDY_GRACE_SECONDS,
   buddyState,
   buildPresence,
+  dateEvent,
+  senderSeconds,
   readPresence,
   KIND_PEER_PRESENCE,
   type PresencePayload
@@ -191,31 +193,48 @@ describe("a buddy whose phone has the wrong time", () => {
   const out = (until: number) => ({
     callsign: 'Raven', status: 'out' as const, area: 'north side', until, watching: false
   });
+  /**
+   * Their deadline on our clock, as a reader dates it (S2 decision §1.3): what was left when they sent
+   * it, from when this phone dates the sending -- heard live at `ours`, stamped `theirs`.
+   */
+  const untilAt = (until: number, theirs: number, ours: number) =>
+    dateEvent({
+      created_at: senderSeconds(theirs),
+      received: { wall: ours, mono: ours },
+      stored: false,
+      self: null,
+      d_last: null,
+      deadlines: { until }
+    }).until!.wall;
 
   it('is not overdue the moment they set out because their clock runs slow', () => {
     // `until` is a claim in their frame — "back by nine" means nine on the phone that said
-    // it. Compared straight against our clock, ten minutes of skew made them overdue
-    // immediately. `overdue` is a nudge to a buddy, and the anti-pattern table names
-    // overdue nudges as the thing that produces alarm fatigue.
+    // it. Compared straight against our clock, skew made them overdue at once. `overdue` is
+    // a nudge to a buddy, and the anti-pattern table names overdue nudges as the thing that
+    // produces alarm fatigue. Ten minutes slow is past what a relay keeping strfry's rules
+    // takes, and reads older by what is past 75 s (R5): never overdue at once for it.
     const ours = 1_800_000_000;
-    const theirs = ours - 600;
-    // They set out for an hour, by their clock.
-    expect(buddyState(out(theirs + 3600), ours, ours, { skewSeconds: 600 })).toBe('out');
+    for (const slow of [60, 600]) {
+      const theirs = ours - slow;
+      expect(buddyState(out(theirs + 3600), ours, ours, { untilAt: untilAt(theirs + 3600, theirs, ours) })).toBe('out');
+    }
   });
 
   it('does become overdue once their hour has genuinely passed', () => {
     const ours = 1_800_000_000;
-    const theirs = ours - 600;
-    const later = ours + 3600 + BUDDY_GRACE_SECONDS + 60;
-    expect(buddyState(out(theirs + 3600), later, later, { skewSeconds: 600 })).toBe('overdue');
+    const theirs = ours - 60;
+    const later = ours + 3600 + BUDDY_GRACE_SECONDS + 1;
+    expect(buddyState(out(theirs + 3600), later, later, { untilAt: untilAt(theirs + 3600, theirs, ours) })).toBe('overdue');
+    expect(buddyState(out(theirs + 3600), later - 2, later - 2, { untilAt: untilAt(theirs + 3600, theirs, ours) })).toBe('out');
   });
 
   it('is not shielded from overdue by a fast clock either', () => {
-    // The other direction. Without the correction a fast clock is never overdue at all.
+    // The other direction. Read against their own `until`, a fast clock is never overdue at all.
     const ours = 1_800_000_000;
     const theirs = ours + 600;
-    const later = ours + 3600 + BUDDY_GRACE_SECONDS + 60;
-    expect(buddyState(out(theirs + 3600), later, later, { skewSeconds: -600 })).toBe('overdue');
+    const later = ours + 3600 + BUDDY_GRACE_SECONDS + 1;
+    expect(buddyState(out(theirs + 3600), later, later, { untilAt: untilAt(theirs + 3600, theirs, ours) })).toBe('overdue');
+    expect(buddyState(out(theirs + 3600), later - 2, later - 2, { untilAt: untilAt(theirs + 3600, theirs, ours) })).toBe('out');
   });
 
   it('behaves exactly as before when the clocks agree', () => {
@@ -223,6 +242,7 @@ describe("a buddy whose phone has the wrong time", () => {
     expect(buddyState(out(ours + 3600), ours, ours)).toBe('out');
     expect(buddyState(out(ours - 1), ours + BUDDY_GRACE_SECONDS + 60, ours + BUDDY_GRACE_SECONDS + 60))
       .toBe('overdue');
+    expect(untilAt(ours + 3600, ours, ours)).toBe(ours + 3600);
   });
 });
 

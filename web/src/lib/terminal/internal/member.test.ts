@@ -188,13 +188,17 @@ describe('checkInNow, for the Android shell’s hourly wake', () => {
     expect(published).toEqual([]);
   });
 
-  it('rounds the fix to what the member chose, and keeps the time it was taken', async () => {
+  it('rounds the fix to what the member chose, and keeps how long ago it was taken', async () => {
     await session.operator.signOn('with the team', 4, 60);
-    expect(await api.checkInNow({ lat: 10.1234567, lon: 20.7654321, at: NOW - 30 })).toBe('sent');
+    const taken = Math.floor(Date.now() / 1000) - 30;
+    expect(await api.checkInNow({ lat: 10.1234567, lon: 20.7654321, at: taken })).toBe('sent');
     const position = sent('routine')[0]?.position as Position;
     expect(position.precision_m).toBe(500);
     expect(position.lat).not.toBe(10.1234567);
-    expect(position.at).toBe(NOW - 30);
+    // On the clock the check-in is stamped on (S2 S-6): its age, as the phone measured it, beside the stamp.
+    const event = published.find((e) => e.kind === KIND_SIGNAL && e.tags.some((t) => t[0] === 't' && t[1] === 'routine'))!;
+    expect(event.created_at - position.at!).toBeGreaterThanOrEqual(30);
+    expect(event.created_at - position.at!).toBeLessThanOrEqual(31);
   });
 
   it('sends no position when the member shares none, whatever the caller read', async () => {

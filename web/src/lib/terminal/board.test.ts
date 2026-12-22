@@ -38,13 +38,15 @@ vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), pq: { known: {} } }));
 /** This phone's clock against the site's, as `measured-clock.ts` hands it over: nothing measured unless a test says. */
 const clock = vi.hoisted(() => ({ offset: null as number | null }));
 vi.mock('./measured-clock', async () => {
-  const { stampNow, stampOffset } = await import('@navcom/core');
+  const { eventClock, stampNow, stampOffset } = await import('@navcom/core');
   return {
     measuredClock: {
       offset: () => clock.offset,
       current: () => clock.offset,
       now: () => stampNow(clock.offset),
       stamp: (at: number) => at + stampOffset(clock.offset),
+      moment: (at?: number) => at ?? Math.floor(Date.now() / 1000),
+      event: (stamped?: number) => eventClock({ offset: stamped ?? stampOffset(clock.offset), measured: clock.offset, wallMs: Date.now() }),
       read: async () => {}
     }
   };
@@ -677,6 +679,19 @@ describe('the watch’s own state, stamped on this phone’s measured clock', ()
     const dark = signed().at(-1)!;
     expect(JSON.parse(dark.content).state).toBe('dark');
     expect(dark.created_at).toBeGreaterThan(station.created_at);
+  });
+
+  /*
+   * One clock inside the event (S2 S-6): `since` was this phone's own clock beside a measured stamp, so
+   * a holder measured ten minutes fast said they had been on station ten minutes longer than they had.
+   */
+  it.each([179, -600])('a holder measured %s s off says when they came on station on the clock it stamps', async (offset) => {
+    clock.offset = offset;
+    await board.takeWatch();
+    const station = signed().at(-1)!;
+    const since = JSON.parse(station.content).since as number;
+    expect(station.created_at - since).toBeGreaterThanOrEqual(0);
+    expect(station.created_at - since).toBeLessThanOrEqual(2);
   });
 
   it.each([20, null])('a holder whose offset reads %s claims it on the phone’s own clock', async (offset) => {

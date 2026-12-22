@@ -226,21 +226,12 @@ interface Peer {
   callsign: string;
   /** When this phone heard them, in its own clock [presence.svelte.ts `heard`]. */
   heard: number;
-  /** When their phone says it sent that, in its clock: only ever compared with their own fix's time. */
-  at?: number;
+  /**
+   * When their phone took the fix, in this phone's clock, as core `dateEvent` dated it
+   * [presence.svelte.ts `fixAt`]; null where its age cannot be known.
+   */
+  fixAt: number | null;
   payload: { position?: unknown };
-}
-
-/**
- * When a peer's fix was taken, in this phone's clock: when they were heard, less how long before
- * sending it their phone took the fix, both of those read on their own clock, so a phone whose clock is
- * off is drawn neither older nor newer for it [presence `skewOf`]. Without the message's time, the
- * older of the fix's own and when they were heard. Never later than when they were heard.
- */
-function peerFixTime(p: Peer, fix: Position): number {
-  if (typeof fix.at !== 'number' || !Number.isFinite(fix.at)) return p.heard;
-  if (typeof p.at === 'number' && Number.isFinite(p.at)) return p.heard - Math.max(0, p.at - fix.at);
-  return Math.min(fix.at, p.heard);
 }
 
 /** A place on record somebody is going to: the one an answer came from, or one opened by its id. */
@@ -274,9 +265,10 @@ export function operatorBlips(
     /*
      * Dated by when their phone took the fix, not by when the heartbeat it rode on was heard: a fix kept
      * while their phone was locked, or a GPS that stopped, went out on every beat and read as current
-     * (map audit LF4, the peers' side; the board's is board.svelte.ts `fixAt`).
+     * (map audit LF4, the peers' side; the board's is board.svelte.ts `fixAt`). Read through core
+     * `dateEvent` [presence.svelte.ts]: one whose age cannot be known reads as unknown, never as current.
      */
-    const at = peerFixTime(p, fix);
+    const at = typeof p.fixAt === 'number' && Number.isFinite(p.fixAt) ? Math.min(p.fixAt, p.heard) : null;
     out.push({
       id: p.pubkey,
       kind: 'operator',
@@ -286,7 +278,7 @@ export function operatorBlips(
       lon: fix.lon,
       precision_m: fix.precision_m,
       at,
-      ...(p.heard > at ? { heard: p.heard } : {}),
+      ...(at === null || p.heard > at ? { heard: p.heard } : {}),
       state: stateOf(p) === 'overdue' ? 'overdue' : 'out',
       asking: null
     });

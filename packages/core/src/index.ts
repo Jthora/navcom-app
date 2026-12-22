@@ -32,6 +32,7 @@ export * from './review.js';
 export * from './validate.js';
 export * from './transport.js';
 export * from './signing-clock.js';
+export * from './dating.js';
 export * from './backup.js';
 export * from './limits.js';
 export * from './relays.js';

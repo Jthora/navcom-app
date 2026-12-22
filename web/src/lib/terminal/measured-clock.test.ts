@@ -387,3 +387,48 @@ describe('the site lets the Android app read its Date', () => {
   });
 });
 
+
+/*
+ * One clock inside an event (S2 S-6): a moment this phone noted -- a check-in pressed, a fix taken -- is
+ * sealed as how long before the event it was, by the wall and the monotonic clock both, so a wall clock
+ * set back since (automatic time turned on, as the Distress screen asks) does not make it younger.
+ */
+describe('a moment, sealed on an event’s clock', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    measuredClock.forget();
+  });
+
+  it('is how long ago it was by the wall, with nothing measured', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'], now: T });
+    const pressed = measuredClock.moment();
+    vi.advanceTimersByTime(300_000);
+    const clock = measuredClock.event();
+    expect(clock.created_at).toBe(Math.floor(T / 1000) + 300);
+    expect(clock.created_at - clock.past(pressed)).toBe(300);
+  });
+
+  it('is how long ago it was by the monotonic clock once the wall was set back', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'], now: T });
+    const pressed = measuredClock.moment();
+    vi.advanceTimersByTime(300_000);
+    // Ten minutes back, by a person or the network: the wall now says the press was 300 s ahead.
+    vi.setSystemTime(Date.now() - 600_000);
+    const clock = measuredClock.event();
+    expect(clock.created_at - clock.past(pressed)).toBe(300);
+    // One this page never noted has only the wall: never dated after the event.
+    expect(clock.past(pressed + 1)).toBe(clock.created_at);
+  });
+
+  it('keeps the first noted for a second, and is forgotten on a wipe', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'], now: T });
+    const at = measuredClock.moment();
+    vi.advanceTimersByTime(400);
+    expect(measuredClock.moment(at)).toBe(at);
+    vi.advanceTimersByTime(299_600);
+    vi.setSystemTime(Date.now() - 600_000);
+    expect(measuredClock.event().created_at - measuredClock.event().past(at)).toBe(300);
+    measuredClock.forgetMoments();
+    expect(measuredClock.event().past(at)).toBe(measuredClock.event().created_at);
+  });
+});

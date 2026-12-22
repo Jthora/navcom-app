@@ -75,6 +75,7 @@ import {
   answersNothing,
   open,
   type BoardEntry,
+  type EventClock,
   type Position,
   type Provenance,
   type ResponsePayload,
@@ -1073,7 +1074,8 @@ export const board = {
     const key = watchKey();
     const me = loadIdentity();
     if (!key || !me?.callsign) return false;
-    const event = buildRetirement(key, me.secretKey, { by: me.callsign, reason }, stateTime());
+    // One clock for the event [S-6]: the retirement's stamp is taken from the same measured moment.
+    const event = buildRetirement(key, me.secretKey, { by: me.callsign, reason }, stateTime(measuredClock.event()));
     return (await publishEach(usable(watchRelays()), event)).length > 0;
   },
 
@@ -1427,8 +1429,8 @@ function setAnnounced(on: boolean): void {
  * ran three minutes slow put On station behind a Dark another holder had signed a minute earlier, and
  * the relay kept the Dark. A phone running fast was read as a clock problem by every operator.
  */
-function stateTime(): number {
-  lastSignedAt = Math.max(measuredClock.now(), lastSignedAt + 1);
+function stateTime(clock: EventClock): number {
+  lastSignedAt = Math.max(clock.created_at, lastSignedAt + 1);
   return lastSignedAt;
 }
 
@@ -1480,9 +1482,11 @@ async function publishEach(urls: string[], event: Event): Promise<string[]> {
 
 /** The watch's Dark state, signed now and stamped later than anything this phone has signed. */
 function darkEvent(secret: Uint8Array): Event {
+  // Stamped as every state is; Dark carries no time of its own [`darkState`].
+  const clock = measuredClock.event();
   return finalizeEvent(
     {
-      ...buildWatchStateEvent(darkInput(), stateTime()),
+      ...buildWatchStateEvent(darkInput(), stateTime(clock)),
       content: JSON.stringify(darkState())
     },
     secret
@@ -1538,6 +1542,8 @@ function stillReadable(url: string): boolean {
  */
 async function publishState(secret: Uint8Array, callsign: string, at: number, all: string[]): Promise<boolean> {
   const urls = routineTo(all);
+  // One read of the clock: the stamp, and when this holder came on station on the same clock (S2 S-6).
+  const clock = measuredClock.event();
   const event = finalizeEvent(
     buildWatchStateEvent(
       {
@@ -1548,13 +1554,13 @@ async function publishState(secret: Uint8Array, callsign: string, at: number, al
         // Nobody is on-call for a phone-held watch unless somebody said so. The node must
         // never assert reachability on anyone's behalf, and a squad has no node to.
         oncall: [],
-        since: at,
+        since: clock.past(at),
         agent_health: 'down',
         last_drill: null,
         log_root: null,
         now: Math.floor(Date.now() / 1000)
       },
-      stateTime()
+      stateTime(clock)
     ),
     secret
   );
