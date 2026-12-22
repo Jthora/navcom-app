@@ -57,7 +57,7 @@ describe('the blips', () => {
     expect(ringOf(onBoard!)).toBe(662);
 
     const self = { lat: 40.7301, lon: -73.9902, precision_m: 0, accuracy_m: 12, at: 1_000 };
-    const peer = { pubkey: 'c', callsign: 'C', heard: 1_000, payload: { position: { ...FIX, precision_m: 0, accuracy_m: 25 } } };
+    const peer = { pubkey: 'c', callsign: 'C', heard: 1_000, fixAt: 1_000, payload: { position: { ...FIX, precision_m: 0, accuracy_m: 25 } } };
     const [you, them] = operatorBlips(self, 1_000, [peer], () => 'out', null);
     expect(you?.accuracy_m).toBe(12);
     expect(ringOf(you!)).toBeCloseTo(1.62 * 12);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Position } from '@navcom/core';
 import { fixDue, FIX_MOVED_METRES, FIX_STILL_SECONDS, refixFirst } from './session.svelte';
 import { REFIX_MAX_AGE_MS, REFIX_TIMEOUT_MS } from './position.svelte';
 import { BLIP_STALE_SECONDS } from '$lib/map/blips';
@@ -55,11 +56,17 @@ describe('when a phone tells the watch where it is (the owner’s map decisions,
  * gate would double the threshold (12.9 m sent as 25), so nothing that decides a send reads it.
  */
 describe('accuracy_m and the moved decision', () => {
+  /*
+   * A position as the phone holds and sends it, accuracy_m and all. `fixDue` takes only what it reads, so
+   * its type has no accuracy_m: the rule written as a signature, which these pass a whole position to.
+   */
+  const held = (p: Position): Position => p;
+
   it('is never read: the same place with another accuracy_m has not moved', () => {
     const sent = { lat: 40.7497, lon: -73.9877, precision_m: 500, accuracy_m: 100, at: 0 };
-    expect(fixDue({ ...sent, accuracy_m: 500 }, sent, 10)).toBe(false);
+    expect(fixDue(held({ ...sent, accuracy_m: 500 }), sent, 10)).toBe(false);
     const exact = { lat: 40.7497, lon: -73.9877, precision_m: 0, accuracy_m: 25, at: 0 };
-    expect(fixDue({ ...north(14), accuracy_m: 10 }, exact, 10)).toBe(false);
-    expect(fixDue({ ...north(16), accuracy_m: 250 }, exact, 10)).toBe(true);
+    expect(fixDue(held({ ...north(14), accuracy_m: 10 }), exact, 10)).toBe(false);
+    expect(fixDue(held({ ...north(16), accuracy_m: 250 }), exact, 10)).toBe(true);
   });
 });
