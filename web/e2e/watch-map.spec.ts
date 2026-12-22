@@ -159,11 +159,11 @@ test.describe('the live map', () => {
   test('the radar, chosen, or wherever the streets cannot be drawn', async ({ browser }) => {
     const context = await browser.newContext({ permissions: ['geolocation'], geolocation: PENN });
     const page = await context.newPage();
-    // A phone with no WebGL: the radar, saying why, and the same blips.
+    // A phone with WebGL 1 and not 2, which MapLibre 6 needs: the radar, saying why, and the same blips (LF7).
     await page.addInitScript(() => {
       const real = HTMLCanvasElement.prototype.getContext;
       HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
-        return kind.startsWith('webgl') ? null : (real as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+        return kind === 'webgl2' ? null : (real as (...a: unknown[]) => unknown).call(this, kind, ...rest);
       } as typeof real;
     });
     await seedDevice(page, { callsign: 'Kite', relayEvents: [] });
@@ -176,6 +176,9 @@ test.describe('the live map', () => {
     await expect(page.locator('[data-radar]')).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('[data-streets-state]')).toContainText('Cannot draw them here');
     await expect(page.locator('[data-radar] [data-blip][data-kind="self"]')).toHaveCount(1);
+    // And nothing offered to save that it could never draw (M10).
+    await expect(page.locator('[data-save-streets]')).toHaveCount(0);
+    await expect(page.locator('[data-street-areas]')).toHaveCount(0);
     await context.close();
   });
 

@@ -56,24 +56,76 @@ export const STREETS_COVER = 'New York City and the New Jersey side';
 const CACHE = STREETS_CACHE;
 
 type Point = { lat: number; lon: number };
+/** West, south, east, north. */
+type Box = readonly [number, number, number, number];
 
-/** How far inside an area `p` is, in degrees to its nearest edge; below zero is outside it. */
-function inside(a: StreetArea, p: Point): number {
-  const [w, s, e, n] = a.bbox;
+/** How far inside a box `p` is, in degrees to its nearest edge; below zero is outside it. */
+function depthIn(box: Box, p: Point): number {
+  const [w, s, e, n] = box;
   return Math.min(p.lon - w, e - p.lon, p.lat - s, n - p.lat);
 }
 
-/** The area `p` is in: the one it is deepest inside, so a point by the river is the borough it is in. */
+/*
+ * The boxes overlap, and a box is not a borough: the Financial District is deeper inside Brooklyn's box
+ * than Manhattan's, and Long Island City deeper inside Manhattan's than Queens' (audit LF1). Depth is
+ * only a guess at which borough a point is in. What is not a guess is that every extract is a cut of
+ * the whole of its box from one build, so **every** area whose box holds a point has the streets there:
+ * Manhattan saved has the Financial District, whichever borough its box is "more" in. Saved and read
+ * are decided on that; the name a point is given is still the deepest box's, until the areas are cut
+ * to the boroughs' own shapes.
+ */
+
+/** Every area whose box holds `p`, the one it is deepest inside first. */
+export function areasAt(p: Point): StreetArea[] {
+  return STREET_AREAS.map((a) => ({ a, d: depthIn(a.bbox, p) }))
+    .filter(({ d }) => d >= 0)
+    .sort((x, y) => y.d - x.d)
+    .map(({ a }) => a);
+}
+
+/** The area `p` is in, as a name for it: the box it is deepest inside. */
 export function areaAt(p: Point): StreetArea | null {
-  let best: StreetArea | null = null;
-  let depth = 0;
-  for (const a of STREET_AREAS) {
-    const d = inside(a, p);
-    if (d >= 0 && (best === null || d > depth)) {
-      best = a;
-      depth = d;
+  return areasAt(p)[0] ?? null;
+}
+
+/** The saved area with the streets at `p`: any saved box that holds it, the deepest first. */
+export function savedAt(p: Point, saved: readonly string[]): StreetArea | null {
+  return areasAt(p).find((a) => saved.includes(a.id)) ?? null;
+}
+
+/** What to offer to save at `p`: nothing where a saved area already has it, otherwise every area that would. */
+export function offersAt(p: Point, saved: readonly string[]): StreetArea[] {
+  return savedAt(p, saved) ? [] : areasAt(p);
+}
+
+/** A tile's edges in degrees: west, south, east, north. */
+export function tileEdges(z: number, x: number, y: number): [number, number, number, number] {
+  const n = 2 ** z;
+  const lat = (row: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / n))) * 180) / Math.PI;
+  return [(x / n) * 360 - 180, lat(y + 1), ((x + 1) / n) * 360 - 180, lat(y)];
+}
+
+/**
+ * Which archive a tile is read from, by its index, or -1 for none: one saved on the phone whose box
+ * holds the tile before any that would be read from navcom.app, so with Manhattan saved and no signal
+ * the Financial District comes from Manhattan rather than being a hole where Brooklyn's box is deeper.
+ * Among equals, the one the tile's middle is deepest inside. All are cut from one build, so wherever
+ * two boxes hold a tile they hold the same tile.
+ */
+export function holderOf(tile: Box, archives: readonly { bbox: Box; saved: boolean }[]): number {
+  const [w, s, e, n] = tile;
+  const middle = { lon: (w + e) / 2, lat: (s + n) / 2 };
+  let best = -1;
+  let rank: [number, number] = [-Infinity, -Infinity];
+  archives.forEach(({ bbox, saved }, i) => {
+    const [aw, as, ae, an] = bbox;
+    if (!(w < ae && e > aw && s < an && n > as)) return;
+    const r: [number, number] = [saved ? 1 : 0, depthIn(bbox, middle)];
+    if (r[0] > rank[0] || (r[0] === rank[0] && r[1] > rank[1])) {
+      best = i;
+      rank = r;
     }
-  }
+  });
   return best;
 }
 
