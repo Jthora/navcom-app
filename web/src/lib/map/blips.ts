@@ -30,6 +30,11 @@ export interface Blip {
    * blip with none reads as unknown and hollow, never as current [freshness].
    */
   at: number | null;
+  /**
+   * When they were last heard, where that is later than their fix: a phone heard now can carry a fix
+   * from half an hour ago, and its age is the fix's, but they are not *last heard* then [ageWords].
+   */
+  heard?: number;
   state: BlipState | null;
   /** An Assist or a Distress of theirs the watch has not dealt with. */
   asking: 'assist' | 'distress' | null;
@@ -82,7 +87,8 @@ export function ageWords(b: Blip, now: number): string | null {
   if (b.at === null) return b.kind === 'place' ? null : 'unknown';
   const age = Math.max(0, now - b.at);
   if (age < BLIP_STALE_SECONDS) return `${ago(age)} ago`;
-  const last = b.kind === 'self' ? 'last fix' : 'last heard';
+  // Heard since the fix was taken: the place is from then, and they are not *last heard* then.
+  const last = b.kind === 'self' ? 'last fix' : b.heard !== undefined && b.heard - b.at >= BLIP_AGING_SECONDS ? 'fix from' : 'last heard';
   return age < CLOCK_FOR_SECONDS ? `${last} ${clockOf(b.at)}` : `${last} ${ago(age)} ago`;
 }
 
@@ -185,8 +191,23 @@ function fixTime(p: Position, bound: number): number {
 interface Peer {
   pubkey: string;
   callsign: string;
+  /** When this phone heard them, in its own clock [presence.svelte.ts `heard`]. */
   heard: number;
+  /** When their phone says it sent that, in its clock: only ever compared with their own fix's time. */
+  at?: number;
   payload: { position?: unknown };
+}
+
+/**
+ * When a peer's fix was taken, in this phone's clock: when they were heard, less how long before
+ * sending it their phone took the fix, both of those read on their own clock, so a phone whose clock is
+ * off is drawn neither older nor newer for it [presence `skewOf`]. Without the message's time, the
+ * older of the fix's own and when they were heard. Never later than when they were heard.
+ */
+function peerFixTime(p: Peer, fix: Position): number {
+  if (typeof fix.at !== 'number' || !Number.isFinite(fix.at)) return p.heard;
+  if (typeof p.at === 'number' && Number.isFinite(p.at)) return p.heard - Math.max(0, p.at - fix.at);
+  return Math.min(fix.at, p.heard);
 }
 
 /** A place on record somebody is going to: the one an answer came from, or one opened by its id. */
@@ -215,17 +236,24 @@ export function operatorBlips(
     out.push({ id: 'self', kind: 'self', label: 'You', team: null, lat: self.lat, lon: self.lon, precision_m: self.precision_m, at, state: null, asking: null });
   }
   for (const p of peers) {
-    const at = p.payload.position;
-    if (!isValidPosition(at)) continue;
+    const fix = p.payload.position;
+    if (!isValidPosition(fix)) continue;
+    /*
+     * Dated by when their phone took the fix, not by when the heartbeat it rode on was heard: a fix kept
+     * while their phone was locked, or a GPS that stopped, went out on every beat and read as current
+     * (map audit LF4, the peers' side; the board's is board.svelte.ts `fixAt`).
+     */
+    const at = peerFixTime(p, fix);
     out.push({
       id: p.pubkey,
       kind: 'operator',
       label: p.callsign,
       team: null,
-      lat: at.lat,
-      lon: at.lon,
-      precision_m: at.precision_m,
-      at: p.heard,
+      lat: fix.lat,
+      lon: fix.lon,
+      precision_m: fix.precision_m,
+      at,
+      ...(p.heard > at ? { heard: p.heard } : {}),
       state: stateOf(p) === 'overdue' ? 'overdue' : 'out',
       asking: null
     });

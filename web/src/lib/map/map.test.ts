@@ -114,6 +114,46 @@ describe('an operator’s blips', () => {
  * lost its GPS drew you where you had been as where you are; and the page never said that the phone
  * had refused, or had no fix (map audit LC3, 2026-12-22).
  */
+/*
+ * A peer's blip was dated by when their heartbeat was heard, whatever the fix it carried: a fix kept while
+ * their phone was locked, or from a GPS that had stopped, went out on every beat and read as current
+ * (map audit LF4, the peers' side, 2026-12-22).
+ */
+describe('a peer’s blip', () => {
+  const peer = (heard: number, at: number | undefined, fixAt: number | undefined) =>
+    operatorBlips(null, NOW, [{ pubkey: 'p', callsign: 'Kite', heard, ...(at === undefined ? {} : { at }), payload: { position: { ...herald, precision_m: 0, ...(fixAt === undefined ? {} : { at: fixAt }) } } }], () => 'out', null)[0]!;
+
+  it('is dated by when their phone took the fix, measured on their own clock', () => {
+    // Heard now, from a phone ten minutes slow, carrying a fix it took half an hour before sending.
+    const slow = NOW - 600;
+    const b = peer(NOW, slow, slow - 1800);
+    expect(b.at).toBe(NOW - 1800);
+    expect(freshness(b, NOW)).toBe('stale');
+  });
+
+  it('is not drawn old, or new, because their clock is off', () => {
+    expect(peer(NOW, NOW - 600, NOW - 600).at).toBe(NOW);
+    expect(peer(NOW, NOW + 600, NOW + 590).at).toBe(NOW - 10);
+  });
+
+  it('is never dated later than they were heard', () => {
+    expect(peer(NOW - 30, NOW - 30, NOW + 3600).at).toBe(NOW - 30);
+    // With no time for the message, the older of the fix’s and when they were heard.
+    expect(peer(NOW - 30, undefined, NOW - 400).at).toBe(NOW - 400);
+    expect(peer(NOW - 30, undefined, NOW + 400).at).toBe(NOW - 30);
+    // A fix with no time of its own: when they were heard, as before.
+    expect(peer(NOW - 30, NOW - 30, undefined).at).toBe(NOW - 30);
+  });
+
+  it('says a fix from a time when they were heard since, and last heard when they were not', () => {
+    const t = Math.floor(new Date(2026, 11, 22, 23, 11).getTime() / 1000);
+    const heardNow = operatorBlips(null, t + 1800, [{ pubkey: 'p', callsign: 'Kite', heard: t + 1800, at: t + 1800, payload: { position: { ...herald, precision_m: 0, at: t } } }], () => 'out', null)[0]!;
+    expect(ageWords(heardNow, t + 1800)).toBe('fix from 23:11');
+    const silent = operatorBlips(null, t + 1800, [{ pubkey: 'p', callsign: 'Kite', heard: t, at: t, payload: { position: { ...herald, precision_m: 0, at: t } } }], () => 'unheard', null)[0]!;
+    expect(ageWords(silent, t + 1800)).toBe('last heard 23:11');
+  });
+});
+
 describe('your own blip', () => {
   it('is dated by when the phone took its fix, and goes hollow when no new one comes', () => {
     const [you] = operatorBlips({ ...penn, precision_m: 0, at: NOW - BLIP_STALE_SECONDS - 60 }, NOW, [], () => 'out', null);
