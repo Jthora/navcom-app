@@ -42,3 +42,19 @@
 | **LANDING BLOCKER: S-6** (one clock inside an event) | `9f2171c8` (fix-e, now in `maps/fix-lane`) stamps `created_at` on the measured clock but leaves times sealed inside the payload on the phone's clock; every reader comparing them is off by the correction. **`maps/fix-lane` must not reach `main` until S-6 is implemented** | 2026-12-22 | S2-decision.md rev 2 §1.4, S-6 (verified in code on fix-e) | — | — |
 | **SAFETY, pre-existing (box): the agent can acknowledge a Distress with nobody paged** — (a) a Distress heard only on a relay the executor does not hear (`watchtower.ts:858-884` logs it); (b) the executor down while a phone's copy of the watch state is still fresh. Both end at the phone's "nobody answering" at 600 s, so invariant 2 holds, but for up to 10 min the operator reads "getting through" | owner and Dev session: escalation design, not a map fix | 2026-12-22 | S2-decision.md rev 2 §2.5 B-2 | — | — |
 | S2 decision memo, revision 2 | ready for the owner's sitting: box keeps its replay defence (B-1), the agent's Distress window 270 s inside the executor's 300 (B-2), box dates deadlines by intervals (B-3), no-`at` fixes read "fix age unknown" | 2026-12-22 | S2-decision.md rev 2; two skeptics' reviews | — | — |
+| **OWNER SITTING 1 — rulings, 2026-12-22: "all recommendations"** | | | owner-sitting-1.md | | |
+| A1 release line | **moved into Phase 1**: merge `relay/integration`, then the fix lane once S-6 lands, into `main` on a named date; RC12 accepted until then | 2026-12-22 | owner | — | — |
+| A2 push | **push `maps/program` and `maps/fix-lane`** to the public repo | 2026-12-22 | owner | — | — |
+| A3 fix-lane cap | **raised from 12 to 30 runs** | 2026-12-22 | owner | — | — |
+| A4 devices | **DM12 (real wander) and DM9/DM10 authorised now**; the grant question stays open | 2026-12-22 | owner | — | — |
+| A5 the two box escalation paths | **Tier 1 for the Dev session and the box, ahead of map work** | 2026-12-22 | owner | — | — |
+| B2 notice retell | **spec changes so a retell is a new notice, signed when sent** | 2026-12-22 | owner | — | — |
+| B3 a wipe in one tab while another sends a Distress | **the other tab's session is left alone until its Distress ends, then cleared** | 2026-12-22 | owner | — | — |
+| C1 (S2-Q1) the corrected clock | **B: every ephemeral stamp, with S-6, as built**, including the Android app reading navcom.app's clock (Expose-Headers deployed with the fix lane) | 2026-12-22 | owner | — | — |
+| C2 (S2-Q3) a peer's last-known mark | **C (the planner's lean): kept until the `until` they gave in their own presence** | 2026-12-22 | owner ("all recommendations"; the lean taken as the recommendation, stated to the owner) | — | — |
+| D1 (O1) | **A: a permission already granted may place somebody for drawing only, in the browser and the app; fetches wait for a press** | 2026-12-22 | owner | — | — |
+| D2 (O2) | **A: keep the 15 s look; "moved" is the two raw accuracy circles plus speed** (revises the owner's 2026-11-03 cadence) | 2026-12-22 | owner | — | — |
+| D3 (O3) | **A: the coarse clock stays at 120 s** | 2026-12-22 | owner | — | — |
+| D5 (O6) | **B: the departure rule applies to exact sharers too** | 2026-12-22 | owner | — | — |
+| D6 (O7) | **A: a Distress goes at the chosen precision; no exact-in-Distress option** | 2026-12-22 | owner | — | — |
+| OPEN after sitting 1 (no recommendation offered) | A4 whether the Redmi grant was intended; B1 Distress silencing; C3 stale tone; C4 relay runner runs browser tests; D4 "within 500 m"; D7 the *Exactly* name; E1 recalibrate W | 2026-12-22 | — | — | — |
