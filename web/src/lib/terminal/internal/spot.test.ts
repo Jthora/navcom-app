@@ -18,8 +18,9 @@ vi.mock('../session.svelte', () => ({
   }
 }));
 vi.mock('../position.svelte', async () => {
-  const actual = await vi.importActual<typeof import('../position.svelte')>('../position.svelte');
-  return { coarsen: actual.coarsen, position: { get current() { return fix; } } };
+  const core = await vi.importActual<typeof import('@navcom/core')>('@navcom/core');
+  // The phone's raw fix, rounded to about 500 m by core's one path, as the real module's `spot()` does.
+  return { position: { spot: () => (fix ? core.forSend(new core.RawFix(fix.lat, fix.lon, null, null, 0), 'coarse') : null) } };
 });
 
 function installStorage() {

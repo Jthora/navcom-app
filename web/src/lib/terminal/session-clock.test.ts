@@ -246,6 +246,8 @@ describe('every time inside a signal, from a phone measured 90 s slow or 600 s f
   const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   /** When the fix the phone hands over was taken, by the wall clock. */
   let fixTakenMs = 0;
+  /** The watch's callback, for a fix after the first. */
+  let give: ((fix: Fix) => void) | null = null;
 
   beforeEach(async () => {
     watchCfg.holders = [W];
@@ -257,6 +259,7 @@ describe('every time inside a signal, from a phone measured 90 s slow or 600 s f
       value: {
         geolocation: {
           watchPosition: (ok: (fix: Fix) => void) => {
+            give = ok;
             ok({ coords: { latitude: 40.7506, longitude: -73.9935, accuracy: 10 }, timestamp: fixTakenMs });
             return 1;
           },
@@ -284,8 +287,15 @@ describe('every time inside a signal, from a phone measured 90 s slow or 600 s f
   ])('measured %s s, every one differs from the stamp by the interval the phone measured', async (offset, ahead) => {
     clock.offset = offset;
     relayAhead = ahead;
-    const signedOn = Date.now();
     await session.operator.signOn('Downtown', 2, 30);
+    /*
+     * Held by the departure rule until the phone is a short way off [S3 decision memo §1.5]: a fix
+     * about 550 m from the first, past any H, and the sign-on goes with it, dated from here.
+     */
+    expect(sealedOf('on-station'), 'the sign-on went before the hold ended').toHaveLength(0);
+    const out = Date.now();
+    give!({ coords: { latitude: 40.7556, longitude: -73.9935, accuracy: 10 }, timestamp: fixTakenMs });
+    await until(() => sealedOf('on-station').length === 1, 4_000, 'the sign-on once the hold ended');
     const [on] = sealedOf('on-station');
     expect(on, 'the sign-on was refused').toBeDefined();
     // The fix was 20 s old when the phone handed it over.
@@ -311,7 +321,8 @@ describe('every time inside a signal, from a phone measured 90 s slow or 600 s f
     const restate = sealedOf('on-station').find((s) => s.inside.restated === true);
     expect(restate, 'no restate went').toBeDefined();
     expect(restate!.e.created_at - (restate!.inside.checked_in_at as number)).toBe(since(pressed));
-    expect((restate!.inside.expected_until as number) - restate!.e.created_at).toBe(2 * 3600 - since(signedOn));
+    // The night counted from when the hold ended, the moment the sign-on was re-dated to.
+    expect((restate!.inside.expected_until as number) - restate!.e.created_at).toBe(2 * 3600 - since(out));
   });
 
   it('a Distress’s fix, on each attempt’s clock', async () => {

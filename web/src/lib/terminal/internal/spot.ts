@@ -9,7 +9,7 @@
 import { SPOT_TEXT_MAX, type SpotPayload, type SpotTag } from '@navcom/core';
 import { clearField, get, set } from '../storage';
 import { operator } from '../session.svelte';
-import { coarsen, position } from '../position.svelte';
+import { position } from '../position.svelte';
 
 const QUEUE = 'internal_spots_out';
 
@@ -20,13 +20,14 @@ export function spotsWaiting(): number {
 
 /** Builds a spot report from what the member picked. Their position only if they asked, and only rounded. */
 export function spotOf(tags: SpotTag[], text: string, withPosition: boolean, now: number = Math.floor(Date.now() / 1000)): SpotPayload {
-  const fix = withPosition ? position.current : null;
+  // Rounded by the one path every position that leaves takes, never finer than about 500 m [core `forSend`].
+  const fix = withPosition ? position.spot() : null;
   const words = text.trim().slice(0, SPOT_TEXT_MAX);
   return {
     visibility: 'internal',
     tags: [...new Set(tags)],
     ...(words ? { text: words } : {}),
-    ...(fix ? { position: coarsen(fix.lat, fix.lon, Math.max(500, fix.precision_m)) } : {}),
+    ...(fix ? { position: fix } : {}),
     seen_at: now
   };
 }

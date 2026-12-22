@@ -808,7 +808,19 @@
             <button type="button" onclick={() => passedOn.clear()}>Put down</button>
           </div>
         {/if}
-        {#if position.live}
+        {#if position.holding}
+          <!--
+            Signed on, and nothing of where they are has left the phone yet, the sign-on included: said
+            here so nobody believes the watch can see them before it can [invariant 9; S3 decision memo
+            §1.5]. Distress, a check-in or a question goes at once, and ends it.
+          -->
+          <Slot k="Position">
+            <span data-holding>
+              <Readout value="Signed on" sub="your watch sees you a short way from here" />
+            </span>
+            <button type="button" data-stop-sharing disabled={operator.busy} onclick={() => operator.stopSharing()}>Stop sharing where I am</button>
+          </Slot>
+        {:else if position.live}
           <!--
             Unmissable while it is live, for the same reason a phone shows the location arrow.
             Somebody who forgot they turned this on should find out by looking at the screen.
@@ -818,8 +830,8 @@
               <Readout
                 value="Sharing"
                 tone="warn"
-                sub="{position.current?.precision_m
-                  ? `about ${position.current.precision_m}m`
+                sub="{position.rounding
+                  ? `about ${position.rounding}m`
                   : 'exactly'} · watch and peers only"
               />
             </span>

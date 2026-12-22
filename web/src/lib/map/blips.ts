@@ -8,7 +8,7 @@
  * [invariant 1]. Each blip carries how old its fix is and how precise, because a dot reads as
  * *here, now* and is only ever *there, then* [invariant 7].
  */
-import { isValidPosition, type BoardEntry, type Position } from '@navcom/core';
+import { accuracyOf, isValidPosition, r95, type BoardEntry, type Position } from '@navcom/core';
 import { ago } from '../terminal/heard-copy';
 import type { Tone } from '../terminal/panel';
 
@@ -25,6 +25,8 @@ export interface Blip {
   lon: number;
   /** How far it may be from where it is drawn; 0 for exact. */
   precision_m: number;
+  /** The phone's own 68% error, where its position said, for the ring alone [core `r95`]. */
+  accuracy_m?: number;
   /**
    * When its fix was taken, in this device's seconds; null for a place, which does not move. A person's
    * blip with none reads as unknown and hollow, never as current [freshness].
@@ -40,6 +42,15 @@ export interface Blip {
   asking: 'assist' | 'distress' | null;
   /** Where they were in the last ten minutes, oldest first: on the watch only, and never kept [board.svelte.ts]. */
   trail?: { lat: number; lon: number }[];
+}
+
+/**
+ * How far from where it is drawn the person may be, at 95%: the radius of its one ring, or null for none
+ * (a place, or an exact fix that gave no accuracy) [core `r95`; S3 decision memo §2.3].
+ */
+export function ringOf(b: Pick<Blip, 'precision_m' | 'accuracy_m'>): number | null {
+  const r = r95(b);
+  return r !== null && r > 0 ? r : null;
 }
 
 /** A blip's trail, ending where it is now, with the point it already ends on not drawn twice. */
@@ -186,6 +197,7 @@ export function watchBlips(entries: readonly BoardEntry[], waiting: readonly Ask
       lat: e.position.lat,
       lon: e.position.lon,
       precision_m: e.position.precision_m,
+      ...accuracyOf(e.position),
       at: e.position_at,
       state: e.status === 'active' ? 'out' : e.status,
       asking: asks.get(e.operator) ?? null
@@ -203,6 +215,7 @@ export function watchBlips(entries: readonly BoardEntry[], waiting: readonly Ask
       lat: w.position.lat,
       lon: w.position.lon,
       precision_m: w.position.precision_m,
+      ...accuracyOf(w.position),
       /*
        * Dated by the signal it came in, or its fix's own time where that is earlier, as the board dates
        * a fix [board.svelte.ts `fixAt`]. It was null, which read fresh for as long as the screen was
@@ -257,7 +270,7 @@ export function operatorBlips(
      * phone that had lost its GPS an hour ago still said "0s ago" over where it had been (map audit LC3).
      */
     const at = fixTime(self, now);
-    out.push({ id: 'self', kind: 'self', label: 'You', team: null, lat: self.lat, lon: self.lon, precision_m: self.precision_m, at, state: null, asking: null });
+    out.push({ id: 'self', kind: 'self', label: 'You', team: null, lat: self.lat, lon: self.lon, precision_m: self.precision_m, ...accuracyOf(self), at, state: null, asking: null });
   }
   for (const p of peers) {
     const fix = p.payload.position;
@@ -277,6 +290,7 @@ export function operatorBlips(
       lat: fix.lat,
       lon: fix.lon,
       precision_m: fix.precision_m,
+      ...accuracyOf(fix),
       at,
       ...(at === null || p.heard > at ? { heard: p.heard } : {}),
       state: stateOf(p) === 'overdue' ? 'overdue' : 'out',

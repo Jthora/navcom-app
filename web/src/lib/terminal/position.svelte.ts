@@ -20,38 +20,13 @@
  * misled about the one thing that would matter.
  */
 
-import type { Position } from '@navcom/core';
+import { COARSE_M, Departure, RawFix, coarseState, forSend, gridFor, type CoarseState, type Position, type SentFix } from '@navcom/core';
 import { get, onWipe, set } from './storage';
 import { measuredClock } from './measured-clock';
 
 export type Precision = 'off' | 'area' | 'coarse' | 'exact';
 
-/**
- * How far to round a fix before it leaves the phone.
- *
- * Coarse is ~500 metres, which is a neighbourhood rather than a doorway — enough for
- * somebody to come and find you, not enough to say which building you are in.
- */
-const METRES: Record<Exclude<Precision, 'off' | 'area'>, number> = {
-  coarse: 500,
-  exact: 0
-};
-
 const FIELD = 'position_precision';
-
-/** Grids for a fix the phone gave only roughly, the smallest that covers it; past the last, whole tens of km. */
-export const ROUGH_GRIDS = [2_000, 5_000, 10_000] as const;
-
-/**
- * The grid a fix goes on: the one chosen, unless the phone gave it more roughly than the coarse grid claims
- * (its stated accuracy past 500 m, as Android gives a page a location the person allowed only approximately,
- * or a browser on a cell's location). Then the smallest grid that covers it, and `precision_m` says so:
- * never labelled about 500 m, or exact, for a fix a couple of kilometres wide (the field bench, 2026-12).
- */
-export function gridFor(choice: 'coarse' | 'exact', accuracy: number | null | undefined): number {
-  if (typeof accuracy !== 'number' || !Number.isFinite(accuracy) || accuracy <= METRES.coarse) return METRES[choice];
-  return ROUGH_GRIDS.find((g) => g >= accuracy) ?? Math.ceil(accuracy / 10_000) * 10_000;
-}
 
 /** Off by default, and it stays off until somebody chooses otherwise. */
 export function precision(): Precision {
@@ -63,35 +38,30 @@ export function setPrecision(p: Precision): void {
 }
 
 /**
- * Rounds a fix to a grid.
- *
- * Rounding rather than jittering: jitter changes every reading, so several readings of a
- * stationary person average back to the true point. A grid does not — the same place always
- * lands on the same cell, and the cell is all anyone ever sees.
+ * Two forms of where you are, and the line between them is the point [S3 decision memo §2.1; map
+ * audit LF6]. `raw` is the fix as the phone gave it, in memory only: your own mark, its ring, distance
+ * and the arrow read it, so rounding for others never moves you on your own screen. `sent` is that fix
+ * as it may leave, made by core's `forSend` and nothing else: every payload that carries where you are
+ * takes it. Both are kept as given, never proxied, so a beat's builders all receive the one object.
  */
-export function coarsen(lat: number, lon: number, metres: number): Position {
-  if (metres <= 0) return { lat, lon, precision_m: 0 };
+let raw = $state.raw<RawFix | null>(null);
+let sent = $state.raw<SentFix | null>(null);
+/** The last fix could not be rounded, so nothing was sent for it: *couldn't round your position*. */
+let refused = $state(false);
+/** What the rounding remembers between fixes, in memory only: started again by every start and stop. */
+let held: CoarseState = coarseState();
+/**
+ * Tonight's departure rule, where this start holds [core `Departure`; S3 decision memo §1.5]: nothing that
+ * carries where you are leaves until the phone is a hidden distance from where it started, nor within it
+ * on the way back. Null where nothing is held: not sharing, or a reload after the sign-on had gone.
+ */
+let departure: Departure | null = null;
+/**
+ * Whether anything has been placeable since this start. The rounding's first snap waits for it, so the
+ * first cell is taken where the hold ends, never at the door (memo §1.2, *Where the first snap happens*).
+ */
+let placed = false;
 
-  const latStep = metres / 111_320;
-  const cellLat = Math.round(lat / latStep) * latStep;
-
-  // Longitude degrees shrink toward the poles, so the step has to follow the latitude, or a
-  // "500 metre" cell in Anchorage is a fifth the width of one in Miami.
-  //
-  // Computed from the ROUNDED latitude, not the raw one. Using the raw value gives two
-  // points a metre apart very slightly different grids, so they land on different cells --
-  // which quietly turns the grid back into jitter, and jitter averages away over several
-  // readings of somebody standing still.
-  const lonStep = metres / (111_320 * Math.max(Math.cos((cellLat * Math.PI) / 180), 0.01));
-
-  return {
-    lat: cellLat,
-    lon: Math.round(lon / lonStep) * lonStep,
-    precision_m: metres
-  };
-}
-
-let last = $state<Position | null>(null);
 let live = $state(false);
 let denied = $state(false);
 let unavailable = $state(false);
@@ -128,39 +98,128 @@ export function ageWhenTaken(timestamp: number, wallMs: number, maximumAgeMs: nu
   return Math.min(Math.max(0, wallMs - timestamp), maximumAgeMs);
 }
 
-/** A fix the phone gave, kept as the latest at the precision chosen: from the watch, or asked for once. */
-function took(fix: GeolocationPosition, p: 'coarse' | 'exact', maximumAgeMs: number): Position {
+/** A fix as the phone hands it over: the Geolocation API's, or one read some other way [`offer`]. */
+type GivenFix = {
+  coords: { latitude: number; longitude: number; accuracy?: number | null; speed?: number | null };
+  timestamp?: number;
+};
+
+/** When a fix was taken, on this phone's own clocks: its wall second, and its monotonic time then. */
+interface Taken {
+  at: number;
+  mono: number;
+}
+
+/**
+ * When a fix was taken, read once on this phone's own clocks (S2 S-2): the wall clock now, less how old
+ * the fix was when it came, bounded by the `maximumAge` it was asked with; and the monotonic clock less
+ * the same, so what it signs later says how long ago that was even if the wall clock is set meanwhile.
+ * Never the fix's own `timestamp` as it came, which may be on another clock than anything it is read
+ * against here.
+ */
+function dated(fix: GivenFix, maximumAgeMs: number): Taken {
+  const wall = Date.now();
+  const mono = typeof performance !== 'undefined' ? performance.now() : wall;
+  const age = ageWhenTaken(fix.timestamp ?? Number.NaN, wall, maximumAgeMs);
+  return { at: Math.floor((wall - age) / 1000), mono: mono - age };
+}
+
+/**
+ * A fix the phone gave, kept raw, and rounded once for whatever may send it: from the watch, or asked for
+ * once. The raw fix is dated `when`, on this phone's own clock, and the moment noted with the measured
+ * clock on both the phone's clocks [`measured-clock.ts` `moment`; S2 S-2, S-6]: the `SentFix` made from
+ * it carries that time, and whatever seals it re-dates it onto the clock of the event it goes in.
+ */
+function took(fix: GivenFix, p: 'coarse' | 'exact', when: Taken): SentFix | null {
+  // With the moment the phone took it, so a fix kept while the phone was locked reaches the watch
+  // with its own age rather than the age of whatever it rides on [invariant 7]. Dated by `when`, not by
+  // the fix's own timestamp: `RawFix.from` takes the time given for a fix that carries none.
+  const r = RawFix.from({ coords: fix.coords }, when.at);
+  if (!r) return null;
+  measuredClock.moment(when.at, when.mono);
   live = true;
   // A fix came, so whatever stood in its way has passed: the map read *no fix* under a live one,
   // since nothing cleared these but a fresh start (map audit LC3, 2026-12-22).
   denied = false;
   unavailable = false;
-  const none = last === null;
-  /*
-   * With the moment the phone took it, so a fix kept while the phone was locked reaches the watch with
-   * its own age rather than the age of whatever it rides on [invariant 7]. On this phone's own clocks:
-   * the wall clock now, less how old the fix was when it came, and noted with the monotonic clock as
-   * well, so what it signs later says how long ago that was even if the wall clock is set meanwhile
-   * [`measured-clock.ts` `moment`; S2 S-2, S-6].
-   */
-  const wall = Date.now();
-  const mono = typeof performance !== 'undefined' ? performance.now() : wall;
-  const age = ageWhenTaken(fix.timestamp, wall, maximumAgeMs);
-  const at = measuredClock.moment(Math.floor((wall - age) / 1000), mono - age);
-  const kept = { ...coarsen(fix.coords.latitude, fix.coords.longitude, gridFor(p, fix.coords.accuracy)), at };
-  last = kept;
-  if (none && firstFix) {
+  raw = r;
+  departure?.see(r);
+  const placing = !departure || departure.placing;
+  if (placing) placed = true;
+  sent = placed ? forSend(r, p, held) : null;
+  refused = placed && sent === null;
+  const out = placing ? sent : null;
+  if (out && firstFix) {
     const told = firstFix;
     firstFix = null;
     told();
   }
-  return kept;
+  return out;
 }
 
 export const position = {
-  /** The most recent fix, at the precision the operator chose. Never a history. */
-  get current(): Position | null {
-    return last;
+  /**
+   * The most recent fix as it may leave, at the precision the operator chose: what every payload that
+   * carries where they are takes. Never a history, and never the raw fix.
+   */
+  get current(): SentFix | null {
+    return !departure || departure.placing ? sent : null;
+  },
+  /**
+   * True from a start that holds until the hold ends, by distance or by the operator's own act: nothing
+   * this phone knows of where they are has left it yet. Status says so [invariant 9].
+   */
+  get holding(): boolean {
+    return departure !== null && !departure.out;
+  },
+  /**
+   * Where they are for something they did themselves: a `Distress`, an Assist, a Query, a check-in. It
+   * ends the departure hold at once (memo §1.5 rule 5), and is the held cell at the chosen precision,
+   * never a fresh snap and never raw, even within the disc on the way back [A25]. Null with no fix.
+   */
+  forAct(): SentFix | null {
+    departure?.act();
+    if (!placed && raw && following) {
+      placed = true;
+      sent = forSend(raw, following, held);
+      refused = sent === null;
+    }
+    return sent;
+  },
+  /** The most recent fix as the phone gave it: for this phone's own screens only, and never sent. */
+  get raw(): RawFix | null {
+    return raw;
+  },
+  /**
+   * Your own mark, from the raw fix: where you are on your own screen, never moved by the rounding
+   * others see (LF6). Display only, so it is a plain `Position` no payload accepts.
+   */
+  get mine(): Position | null {
+    const r = raw;
+    if (!r) return null;
+    const accuracy = r.accuracy();
+    // Its ring is the phone's own error, unrounded: 1.62 times it, around where the phone put you.
+    return { lat: r.lat(), lon: r.lon(), precision_m: 0, at: r.at(), ...(accuracy !== null ? { accuracy_m: accuracy } : {}) };
+  },
+  /** The grid what is sent goes on, in metres (0: not rounded), or null with no fix. */
+  get rounding(): number | null {
+    if (sent) return sent.precision_m;
+    return raw && following ? gridFor(following, raw.accuracy()) : null;
+  },
+  /**
+   * Where you are for a spot report, which never goes finer than the base grid (the operator's
+   * decision 31): what is sent now where that is already as coarse, and otherwise the raw fix rounded
+   * to it, by the same path. Null with no fix, or none that rounds.
+   */
+  spot(): SentFix | null {
+    // Asked for by the person's own press, so it ends the hold as any act does.
+    const own = this.forAct();
+    if (own && own.precision_m >= COARSE_M) return own;
+    return raw ? forSend(raw, 'coarse') : null;
+  },
+  /** The last fix came, and could not be rounded, so nothing was sent for it. */
+  get refused(): boolean {
+    return refused;
   },
   get live(): boolean {
     return live;
@@ -186,7 +245,7 @@ export const position = {
    * Called on sign-on. Does nothing when precision is `off` or `area` — `area` means the
    * district they typed, which needs no satellites.
    */
-  start(): void {
+  start(opts: { hold?: boolean } = {}): void {
     const p = precision();
     if (p === 'off' || p === 'area') return;
     if (typeof navigator === 'undefined' || !navigator.geolocation) return;
@@ -195,25 +254,36 @@ export const position = {
     denied = false;
     unavailable = false;
     following = p;
+    // Coarse and exact alike (owner ruling D5 = B). H is drawn here, each start, and never stored.
+    departure = opts.hold ? new Departure() : null;
     watchId = navigator.geolocation.watchPosition(
-      (fix) => void took(fix, p, FOLLOW_MAX_AGE_MS),
+      (fix) => void took(fix, p, dated(fix, FOLLOW_MAX_AGE_MS)),
       (error) => {
         // Denied, or no fix. Reported as itself rather than as "off", because an operator
         // who chose to share and is not sharing should know which of those is true --
         // and PERMISSION_DENIED is reported separately from POSITION_UNAVAILABLE/TIMEOUT
         // (found in robustness audit: these used to be conflated into one flag).
         live = false;
-        if (error.code === error.PERMISSION_DENIED) denied = true;
-        else unavailable = true;
+        if (error.code === error.PERMISSION_DENIED) {
+          denied = true;
+          // No position will come, so nothing is left to hold: the sign-on goes, without one.
+          if (departure && !departure.out) {
+            departure = null;
+            const told = firstFix;
+            firstFix = null;
+            told?.();
+          }
+        } else unavailable = true;
       },
       { enableHighAccuracy: p === 'exact', maximumAge: FOLLOW_MAX_AGE_MS, timeout: 60_000 }
     );
   },
 
   /**
-   * Once, when the first fix after starting arrives (2026-11-02). Sign-on cannot wait for one, so its
-   * presence went to peers with no position, and a team lead saw where a teammate was a minute late,
-   * at the next heartbeat.
+   * Once, when the first fix after starting that may leave arrives (2026-11-02): with no hold, the first
+   * fix; under the departure rule, the fix that ends it, or the moment it ends because no position can
+   * come. Sign-on cannot wait for one, so its presence went to peers with no position, and a team lead
+   * saw where a teammate was a minute late, at the next heartbeat.
    */
   whenFirstFix(then: () => void): void {
     firstFix = then;
@@ -230,13 +300,13 @@ export const position = {
    * Asked with the watch's own accuracy, and never through the watch's failure handling: one slow
    * answer does not say the phone has no fix.
    */
-  refresh(): Promise<Position | null> {
+  refresh(): Promise<SentFix | null> {
     const p = following;
     if (watchId === null || p === null || typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(null);
     const mine = epoch;
     return new Promise((resolve) => {
       let guard: ReturnType<typeof setTimeout> | null = null;
-      const end = (fix: Position | null) => {
+      const end = (fix: SentFix | null) => {
         if (guard === null) return;
         clearTimeout(guard);
         guard = null;
@@ -248,10 +318,11 @@ export const position = {
         navigator.geolocation.getCurrentPosition(
           (fix) => {
             // Stopped, or stopped and started again, while it was out: not this patrol's to keep. Nor one
-            // older than the watch gave meanwhile, which stays the latest: both read on this phone's clock.
-            const taken = Math.floor((Date.now() - ageWhenTaken(fix.timestamp, Date.now(), REFIX_MAX_AGE_MS)) / 1000);
-            const older = typeof last?.at === 'number' && taken < last.at;
-            end(mine === epoch && !older ? took(fix, p, REFIX_MAX_AGE_MS) : null);
+            // older than the watch gave meanwhile, which stays the latest: both dated on this phone's own
+            // clock, by the same reading [`dated`], never this one's timestamp against the other's date.
+            const when = dated(fix, REFIX_MAX_AGE_MS);
+            const older = raw !== null && when.at < raw.at();
+            end(mine === epoch && !older ? took(fix, p, when) : null);
           },
           () => end(null),
           { enableHighAccuracy: p === 'exact', maximumAge: REFIX_MAX_AGE_MS, timeout: REFIX_TIMEOUT_MS }
@@ -260,6 +331,35 @@ export const position = {
         end(null);
       }
     });
+  },
+
+  /**
+   * A fix read some other way, taken as one from the watch: the Android shell's hourly wake
+   * [`internal/api.ts`]. Only where the operator shares where they are; it is then rounded by the
+   * same path as every other. What may go on its own is returned, so the departure rule holds the
+   * screen-off tick as it holds the page [memo §1.3]; with `act`, it was the person's own press.
+   */
+  offer(fix: { lat: number; lon: number; at?: number }, opts: { act?: boolean } = {}): SentFix | null {
+    const p = following ?? precision();
+    if (p !== 'coarse' && p !== 'exact') return null;
+    const at = typeof fix.at === 'number' && Number.isFinite(fix.at) ? fix.at * 1000 : undefined;
+    const given = { coords: { latitude: fix.lat, longitude: fix.lon }, ...(at !== undefined ? { timestamp: at } : {}) };
+    /*
+     * Dated on this phone's clocks as every fix is [`dated`], with the time the shell gave kept as it gave
+     * it, never later than now: what bounds a native fix's age is the native side's to say (S2 S-3), and
+     * nothing here knows what it asked with.
+     */
+    const when = dated(given, Number.POSITIVE_INFINITY);
+    if (following) {
+      // Taken as a fix from the watch is, so the departure rule sees it; for an act, the act's position.
+      const out = took(given, following, when);
+      return opts.act ? this.forAct() : out;
+    }
+    // Nothing followed on this page: rounded for this send alone, and nothing here is changed by it.
+    const r = RawFix.from({ coords: given.coords }, when.at);
+    if (!r) return null;
+    measuredClock.moment(when.at, when.mono);
+    return forSend(r, p);
   },
 
   /** Stops, and forgets. Standing down leaves nothing behind. */
@@ -272,7 +372,12 @@ export const position = {
     }
     watchId = null;
     live = false;
-    last = null;
+    raw = null;
+    sent = null;
+    refused = false;
+    held = coarseState();
+    departure = null;
+    placed = false;
     // And what the phone said last time: a refusal from before a stand-down is not this patrol's.
     denied = false;
     unavailable = false;

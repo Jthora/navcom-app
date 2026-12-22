@@ -10,6 +10,7 @@
  * person chooses.
  */
 
+import { METRES_PER_DEGREE } from '../position/lattice.js';
 import { boxOf, edgeMetres, holds, type LonLatBox, type LonLatRing } from './geometry.js';
 
 export interface ZspIndex {
@@ -34,7 +35,7 @@ export function placeAt(index: ZspIndex, lon: number, lat: number, nearMetres = 
   const x = lon >= 180 ? lon - 360 : lon;
   const y = Math.min(lat, 90 - 1e-7);
   const padLat = nearMetres / 110_574;
-  const padLon = Math.min(360, nearMetres / (111_320 * Math.max(Math.cos((y * Math.PI) / 180), 1e-6)));
+  const padLon = Math.min(360, nearMetres / (METRES_PER_DEGREE * Math.max(Math.cos((y * Math.PI) / 180), 1e-6)));
   let inside: string | null = null;
   const near: { id: string; d: number }[] = [];
   for (const a of index.areas) {

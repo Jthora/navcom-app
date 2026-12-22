@@ -49,3 +49,17 @@ describe('when a phone tells the watch where it is (the owner’s map decisions,
     expect(fixDue({ ...rough, lat: 40.7545 }, { ...rough, at: 1_000 }, 1_060)).toBe(true);
   });
 });
+
+/*
+ * The wire's accuracy_m is for the ring alone [S3 decision memo §2.2]: bucketing it upward into the moved
+ * gate would double the threshold (12.9 m sent as 25), so nothing that decides a send reads it.
+ */
+describe('accuracy_m and the moved decision', () => {
+  it('is never read: the same place with another accuracy_m has not moved', () => {
+    const sent = { lat: 40.7497, lon: -73.9877, precision_m: 500, accuracy_m: 100, at: 0 };
+    expect(fixDue({ ...sent, accuracy_m: 500 }, sent, 10)).toBe(false);
+    const exact = { lat: 40.7497, lon: -73.9877, precision_m: 0, accuracy_m: 25, at: 0 };
+    expect(fixDue({ ...north(14), accuracy_m: 10 }, exact, 10)).toBe(false);
+    expect(fixDue({ ...north(16), accuracy_m: 250 }, exact, 10)).toBe(true);
+  });
+});

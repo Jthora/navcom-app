@@ -8,20 +8,12 @@
  * found, and **never sent anywhere** — no server, no watch, no peer. Denial or absence is a
  * normal, silent no-op, not an error state.
  */
+import { snap } from '@navcom/core/position';
 import type { ConsoleCentroid } from './types';
 
 export interface Fix {
   lat: number;
   lon: number;
-}
-
-/** Rounds to a ~500m grid, same reasoning as `coarsen()` in the terminal's position module. */
-function coarsen(lat: number, lon: number): Fix {
-  const metres = 500;
-  const latStep = metres / 111_320;
-  const cellLat = Math.round(lat / latStep) * latStep;
-  const lonStep = metres / (111_320 * Math.max(Math.cos((cellLat * Math.PI) / 180), 0.01));
-  return { lat: cellLat, lon: Math.round(lon / lonStep) * lonStep };
 }
 
 export function locateOnce(): Promise<Fix | null> {
@@ -31,7 +23,9 @@ export function locateOnce(): Promise<Fix | null> {
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      (pos) => resolve(coarsen(pos.coords.latitude, pos.coords.longitude)),
+      // Rounded to the 500 m grid by core's plain `snap`, through its `./position` subpath, so the root takes
+      // the lattice and nothing that sends [S3 decision memo §6.4]. Display only: never sent.
+      (pos) => resolve(snap(pos.coords.latitude, pos.coords.longitude, 500)),
       () => resolve(null),
       { enableHighAccuracy: false, maximumAge: 60_000, timeout: 8_000 }
     );

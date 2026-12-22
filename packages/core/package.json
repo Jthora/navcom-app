@@ -44,6 +44,10 @@
       "types": "./dist/events/kinds.d.ts",
       "default": "./dist/events/kinds.js"
     },
+    "./position": {
+      "types": "./dist/position/lattice.d.ts",
+      "default": "./dist/position/lattice.js"
+    },
     "./src/*": "./src/*"
   },
   "scripts": {

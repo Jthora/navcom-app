@@ -206,6 +206,34 @@ Android gives a location the person allowed only approximately) goes on the smal
 10 km grid that covers it, then whole tens of km, and `precision_m` says which (2026-12): never
 labelled about 500 m, or exact, for a fix a couple of kilometres wide.
 
+**A position, as a writer sends it** (S3, 2026-12-22; [S3 decision memo](../design/maps/foundations/S2-S3/S3-decision.md) §1–§2):
+
+- `precision_m` is a promise: the sent point is within it of the fix the phone gave. A writer
+  MUST keep it as a worst case. The public 500 m grid holds a cell until the fix is 100 m past its
+  edge on either axis, so a point is at most 495 m from the fix in the lattice metric, and a writer
+  MUST refuse the base grid poleward of 85° rather than break it
+- A writer MUST NOT send an off-lattice coarse point. A reader MUST NOT refuse a fix for being off
+  its lattice: the watchtower CLI and older fleets send points that are not on it
+- `at` is the time of the latest fix, never the moment a cell changed
+- `accuracy_m`, optional, sealed and additive: the phone's own 68% radius. Exact: the platform's
+  figure rounded up to 10, 25, 50, 100, 250 or 500. The base grid: always present, 100 while the
+  worst accuracy over the last 300 s is no worse and 500 past it. A rough grid: never. It is for the
+  ring alone, and nothing that decides whether somebody moved reads it. A reader draws one ring of
+  `precision_m` + 1.62 × `accuracy_m` (1.62 × `accuracy_m` exact; 2.62 × `precision_m` on a rough
+  grid; `precision_m` alone where a writer gave none)
+
+**The departure rule** (S3, 2026-12-22, memo §1.5; owner rulings D5 and D6). For an operator who
+shares where they are, coarse or exact, a writer MUST NOT publish the `on-station`, a `20913`, a
+`position` or a `20914` until the phone is a hidden distance past where it signed on (drawn each
+night from 100 to 400 m, less both fixes' 68% accuracies), or ten minutes have passed with nothing
+placed, when the `on-station` goes with no position. Inside that distance on the way back it MUST
+NOT publish a position. It MAY publish at once on the operator's own act: a `distress`, an `assist`,
+a `query` or a `routine` carries the operator's held position at the precision they chose, never a
+fresh rounding and never the raw fix, and **a `distress` never waits** for the rule or for the
+`on-station`. A sign-on that went late is counted from when it went: nothing it carries
+(`expected_duration`, a later restate's `checked_in_at` and `expected_until`, a `20913`'s `until`)
+is counted from the press. Readers change nothing.
+
 On a sign-on, `restated` and `checked_in_at` (2026-12) are carried only by one the client sends by
 itself (a `routine` sent late carries `checked_in_at` too, below): when the watch changes hands ([`watch-state.spec.md`](watch-state.spec.md) §Handover), or when
 sharing stops. `restated` is `true` there and absent everywhere else; a sign-on a person pressed

@@ -55,7 +55,7 @@ type Fail = { code: number; PERMISSION_DENIED: 1; POSITION_UNAVAILABLE: 2; TIMEO
 type Options = { enableHighAccuracy?: boolean; maximumAge?: number; timeout?: number };
 let watchCallback: ((fix: Fix) => void) | null = null;
 let asked: Options[] = [];
-let answers: 'fresh' | 'fails' | 'never' = 'fresh';
+let answers: 'fresh' | 'fails' | 'never' | 'satellite' = 'fresh';
 const HERE = { latitude: 40.7128, longitude: -74.006, accuracy: 8 };
 const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 
@@ -85,6 +85,8 @@ beforeEach(async () => {
         getCurrentPosition: (ok: (fix: Fix) => void, no: (e: Fail) => void, options: Options) => {
           asked.push(options);
           if (answers === 'fresh') setTimeout(() => ok({ coords: HERE, timestamp: Date.now() }), 2_000);
+          // Taken now, but timed by the satellites on a phone whose own clock runs ten minutes fast.
+          else if (answers === 'satellite') setTimeout(() => ok({ coords: HERE, timestamp: Date.now() - 600_000 }), 2_000);
           else if (answers === 'fails') {
             setTimeout(() => no({ code: 3, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }), options.timeout ?? 0);
           }
@@ -107,9 +109,18 @@ afterEach(() => {
   else delete (globalThis as Record<string, unknown>).navigator;
 });
 
-/** Signs on, takes the first fix from the watch, and lets it go to the watch: the phone then stands still. */
+/**
+ * Where they signed on, a kilometre and more north of where they stand still: past any H the departure
+ * rule draws, so the fix at HERE is the one that ends the hold [S3 decision memo §1.5].
+ */
+const DOOR = { latitude: 40.7228, longitude: -74.006, accuracy: 8 };
+
+/** Signs on, walks out of the departure rule's disc, and lets the first fix go to the watch: the phone then stands still. */
 async function outAndStill(): Promise<number> {
   await session.operator.signOn('Downtown', 2, 30);
+  watchCallback!({ coords: DOOR, timestamp: Date.now() });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(fixesSent()).toHaveLength(0);
   const taken = Date.now();
   watchCallback!({ coords: HERE, timestamp: taken });
   await vi.advanceTimersByTimeAsync(10);
@@ -158,6 +169,23 @@ describe('a phone standing still, on its four-minute beat', () => {
     clearInterval(ticking);
     expect(asked).toEqual([]);
     expect(fixesSent().length).toBeGreaterThan(1);
+  });
+});
+
+/*
+ * Whether a fix asked for once is older than the one the watch gave meanwhile is read on this phone's
+ * own clock for both (S2 S-2): read by its own timestamp against the other's date, a fix timed by the
+ * satellites on a phone whose clock runs fast was always older, and the still beat sent the old one.
+ */
+describe('a fix asked for once, timed by another clock than this phone’s', () => {
+  it('is taken as the fix it is, dated on this phone’s clock, not refused as older', async () => {
+    const taken = await outAndStill();
+    answers = 'satellite';
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    const sent = fixesSent();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.fix.at).toBeGreaterThan(taken + 200);
+    expect(sent[1]!.sentAt - sent[1]!.fix.at!).toBeLessThanOrEqual(pos.REFIX_TIMEOUT_MS / 1000);
   });
 });
 

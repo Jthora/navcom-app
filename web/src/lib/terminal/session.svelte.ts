@@ -7,6 +7,7 @@
 
 import { finalizeEvent } from 'nostr-tools/pure';
 import {
+  HOLD_UNPLACED_SECONDS,
   RESPONSE_WINDOW,
   buildSignal,
   capabilitySentence,
@@ -21,8 +22,8 @@ import {
   type DistressClosure,
   type DistressPhase,
   type OnStationPayload,
-  type Position,
   type PublishResult,
+  type SentFix,
   type SecretKey,
   type ResponsePayload,
   type RoutinePayload,
@@ -74,6 +75,13 @@ export interface SignOn {
   toldAtSignOn: string;
   /** Seconds between routine check-ins, or null. Kept so a re-announce can restate it. */
   routineInterval: number | null;
+  /**
+   * Present while the departure rule holds this sign-on [S3 decision memo §1.5]: signed on, and nothing
+   * has left the phone yet, not even the sign-on. When the hold ends the record is re-dated to that
+   * moment, so the press's own time is in nothing that leaves. Absent on a record told at the press,
+   * and on every record kept before the rule.
+   */
+  held?: true;
 }
 
 let session = $state<SignOn | null>(get<SignOn>('wipeable', 'signon'));
@@ -283,10 +291,19 @@ function stopAsking(): void {
   askedWith = null;
 }
 
-/** Where they are, for the watch, only where they chose to share it; nothing otherwise. */
-function here(): { position?: Position } {
-  const fix = position.current;
+/**
+ * Where they are, for something they did themselves, only where they chose to share it, as it may
+ * leave; nothing otherwise. Their act ends the departure hold, and carries the held cell at the precision
+ * they chose even near where they started [S3 decision memo §1.5 rule 5; A25].
+ */
+function here(): { position?: SentFix } {
+  const fix = position.forAct();
   return fix ? { position: fix } : {};
+}
+
+/** The operator did something themselves: the departure hold ends, and the watch hears they are out. */
+function endHold(): void {
+  if (session?.held) void announce('act');
 }
 
 /**
@@ -631,16 +648,115 @@ export function watchCover(): Cover | null {
 /** Whether this page has done what being out means: once, from a sign-on or a resume. */
 let going = false;
 
-/** Follows where they are, if they share it, and tells peers and the watch the first fix at once. */
-function followFix(): void {
-  position.start();
-  // The first fix, told at once to peers and the watch rather than at the next beat. One that came
-  // before this sign-on finished is in the presence sent below.
+/**
+ * Follows where they are, if they share it, and tells peers and the watch the first fix that may leave,
+ * at once. Under the departure rule that fix is the one that ends the hold, and the sign-on goes with it.
+ */
+function followFix(hold: boolean): void {
+  position.start({ hold });
   position.whenFirstFix(() => {
     if (!session) return;
+    if (session.held) {
+      void announce('out');
+      return;
+    }
     void presence.announce(operator.presencePayload());
     if (operator.hasWatch) void sendFix();
   });
+}
+
+/** The departure rule's ten minutes from the press: with nothing placed by then, the sign-on goes alone. */
+let holdTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearHold(): void {
+  if (holdTimer) clearTimeout(holdTimer);
+  holdTimer = null;
+}
+
+/**
+ * Signed on, and holding: nothing leaves until the phone is a hidden distance from here, the operator
+ * does something themselves, or ten minutes pass with nothing placed [S3 decision memo §1.5].
+ */
+function holdUntilOut(): void {
+  going = true;
+  clearHold();
+  holdTimer = setTimeout(() => void announce('unplaced'), HOLD_UNPLACED_SECONDS * 1000);
+}
+// A wipe or a burn, in this tab or another: a sign-on still held must not go out after it [invariant 5].
+// Only the timer: a Distress another tab is sending is that tab's to end (owner ruling B3).
+onWipe(() => clearHold());
+
+/** The sign-on as the watch is told it: what the operator chose, and where they are if that may leave. */
+function signOnPayload(s: SignOn): OnStationPayload {
+  const fix = position.current;
+  return {
+    callsign: loadIdentity()?.callsign ?? undefined,
+    ...(s.team ? { team: s.team } : {}),
+    ...builtAs(),
+    area: s.area,
+    expected_duration: Math.max(0, s.expectedUntil - s.at),
+    routine_interval: s.routineInterval,
+    share_position: fix !== null,
+    position: fix,
+    ...joinFor(loadConfig()?.pubkey)
+  };
+}
+
+/**
+ * Tells the watch and peers that this operator is out, once a sign-on is in place, and starts what runs
+ * while out. At the press, for an operator the departure rule does not hold; otherwise when the hold
+ * ends: `out`, the phone is past H; `act`, they did something themselves; `unplaced`, ten minutes and
+ * nothing placed; `stopped-sharing`, they stopped sharing, so there is nothing left to hold.
+ *
+ * **A held sign-on is re-dated to the moment it ends.** The press's time is the anchor the rule hides,
+ * and the sign-on's duration, the presence's `until` and every restate's times were all counted from it;
+ * a watch that knows the hours offered could subtract its way back to the press. So the night is counted
+ * from here, on this phone as on the watch, and the press's time leaves in nothing.
+ */
+async function announce(why: 'press' | 'out' | 'act' | 'unplaced' | 'stopped-sharing'): Promise<void> {
+  let current = session;
+  if (!current) return;
+  if (why !== 'press') {
+    /*
+     * Nor after a wipe this page heard while its `Distress` goes, which keeps the session until that ends
+     * [`afterWipe`]: the Distress is their act and ends the hold, but a held sign-on never goes after a
+     * wipe, and re-dating it here would write tonight's sign-on back into the tier the wipe destroyed
+     * [invariant 5].
+     */
+    if (!current.held || forgetWhenDistressEnds) return;
+    // Noted on both this phone's clocks, as the press was [`signOn`]: what a restate says they signed on
+    // by is sealed on its event's clock as how long ago this was (S2 S-6).
+    const now = measuredClock.moment();
+    const { held: _held, ...rest } = current;
+    current = { ...rest, at: now, expectedUntil: now + (current.expectedUntil - current.at) };
+    session = current;
+    set('wipeable', 'signon', current);
+  }
+  clearHold();
+  if (operator.hasWatch) {
+    const payload = signOnPayload(current);
+    if (why === 'press' || why === 'stopped-sharing') {
+      // A watch that did not answer does not stop the patrol. It is reported, and the operator decides
+      // what that means -- the alternative is an app that refuses to let somebody go out because a relay
+      // was slow.
+      const response = await run(() => tell('on-station', payload));
+      if (response && response !== 'posted') lastResponse = response;
+    } else {
+      // Nobody is waiting on this screen. After an act, the act's own answer is what the screen shows.
+      const quiet = why === 'act';
+      void tell('on-station', payload).then(
+        (r) => {
+          if (!quiet && r !== 'posted') lastResponse = r;
+        },
+        (e) => {
+          if (!quiet) error = e instanceof Error ? e.message : String(e);
+        }
+      );
+    }
+  }
+  goOut();
+  // The first fix that may leave, at once, as it always went: the sign-on and presence carry the same one.
+  if (why !== 'press' && operator.hasWatch && position.current) void sendFix();
 }
 
 /** Everything that runs while out, started once a sign-on is in place. */
@@ -736,27 +852,11 @@ export const operator = {
     // Where the watch was heard, as the receipt showed it before they committed [relay-lists §7].
     const where = heard.now();
 
-    // Only while signed on, so nobody broadcasts from their kitchen.
-    followFix();
-
-    if (operator.hasWatch) {
-      const payload: OnStationPayload = {
-        callsign: loadIdentity()?.callsign ?? undefined,
-        ...(team ? { team } : {}),
-        ...builtAs(),
-        area,
-        expected_duration: Math.round(hours * 3600),
-        routine_interval: routineMinutes === null ? null : routineMinutes * 60,
-        share_position: position.current !== null,
-        position: position.current,
-        ...joinFor(loadConfig()?.pubkey)
-      };
-      const response = await run(() => tell('on-station', payload));
-      // A watch that did not answer does not stop the patrol. It is reported, and the
-      // operator decides what that means -- the alternative is an app that refuses to let
-      // somebody go out because a relay was slow.
-      if (response && response !== 'posted') lastResponse = response;
-    }
+    // Only while signed on, so nobody broadcasts from their kitchen: and, for anybody who shares where
+    // they are, nothing at all until they are a short way from it [S3 decision memo §1.5].
+    const shares = precision() === 'coarse' || precision() === 'exact';
+    followFix(shares);
+    const holding = shares && position.holding === true;
 
     session = {
       at: now,
@@ -766,7 +866,8 @@ export const operator = {
       toldAtSignOn:
         capabilitySentence(state, Math.floor(Date.now() / 1000)) +
         (where.asked && where.of > 0 ? ` ${heardLine(where.known ? where.on.length : null, where.of)}.` : ''),
-      routineInterval: routineMinutes === null ? null : routineMinutes * 60
+      routineInterval: routineMinutes === null ? null : routineMinutes * 60,
+      ...(holding ? { held: true as const } : {})
     };
     // Wipeable: tonight's data. Panic wipe removes it; identity survives.
     set('wipeable', 'signon', session);
@@ -775,7 +876,8 @@ export const operator = {
     lastCheckIn = null;
     clearField('wipeable', 'last_check_in');
 
-    goOut();
+    if (holding) holdUntilOut();
+    else await announce('press');
   },
 
   /**
@@ -783,13 +885,24 @@ export const operator = {
    * was signed on (2026-11-03). The sign-on survived in storage and nothing else did: no position was
    * followed, so none reached the watch or peers; no heartbeat went out, so peers read *nothing heard*
    * within three minutes; and nothing listened for the watch changing hands. Once per page.
+   *
+   * A sign-on still held starts its hold again here, from where the phone is now: the start fix was in
+   * memory only. One already told is followed with no hold, so that night's way back is not held.
    */
   resume() {
     if (!session || going) return;
     const kept = get<{ at: number; payload: SignalPayload }>('wipeable', 'held_check_in');
     if (kept && typeof kept.at === 'number' && !heldCheckIn) holdCheckIn(kept.at, kept.payload ?? {});
-    followFix();
-    goOut();
+    const wasHeld = session.held === true;
+    followFix(wasHeld);
+    if (wasHeld && position.holding === true) holdUntilOut();
+    else if (wasHeld) void announce('unplaced');
+    else goOut();
+  },
+
+  /** Whether the departure rule holds this sign-on: signed on, and nothing has left yet. */
+  get holding(): boolean {
+    return session?.held === true;
   },
 
   /** What peers are told. Coarse by construction, and nothing they did not agree to receive. */
@@ -935,10 +1048,12 @@ export const operator = {
    * a fix read some other way — the Android shell's hourly wake [`internal/api.ts` `checkInNow`] —
    * already rounded to what they chose to share; `null` sends none.
    */
-  async routine(given?: Position | null) {
+  async routine(given?: SentFix | null) {
     // Noted on both this phone's clocks, so the check-in says how long ago it was pressed when it goes.
     const pressed = measuredClock.moment();
     const payload: SignalPayload = given === undefined ? here() : given ? { position: given } : {};
+    // A check-in is their own act: the departure hold ends with it, and the watch hears they are out.
+    endHold();
     const r = await ask(async () => {
       try {
         return await tell('routine', payload);
@@ -977,16 +1092,21 @@ export const operator = {
     const again = asked;
     const words = askedWith;
     if (!again?.gaveUp || !words) return;
-    await ask(() => askPerson(again.type, { ...words, ...here() }));
+    const where = here();
+    endHold();
+    await ask(() => askPerson(again.type, { ...words, ...where }));
   },
 
   async canGo(text: string) {
-    await ask(() => askPerson('query', { ...area(text), ...here() }));
+    const payload = { ...area(text), ...here() };
+    endHold();
+    await ask(() => askPerson('query', payload));
   },
 
   async query(text: string) {
     // Area rides along so the watch can answer "nearest bed" without asking where you are.
     const payload = { ...area(text), ...here() };
+    endHold();
     if (heldOnPhones()) {
       await ask(() => askPerson('query', payload));
       return;
@@ -1014,6 +1134,7 @@ export const operator = {
 
   async assist(urgency: 'soon' | 'now', text: string) {
     const payload = { urgency, ...area(text ? text : undefined), ...here() };
+    endHold();
     if (heldOnPhones()) {
       await ask(() => askPerson('assist', payload));
       return;
@@ -1061,7 +1182,7 @@ export const operator = {
    * already rounded. A phone in a ditch, or in somebody else's pocket, keeps sending these; only a
    * person's tap checks in, so the watch still sees that person past their time.
    */
-  async shareFix(given: Position): Promise<boolean> {
+  async shareFix(given: SentFix): Promise<boolean> {
     if (!session) return false;
     try {
       const { config, identity } = ctx();
@@ -1103,6 +1224,8 @@ export const operator = {
     position.stop();
     stopFixBeat();
     if (!session) return;
+    // Held, nothing has gone yet: with nothing left to hold, the sign-on goes now, sharing nothing.
+    if (session.held) return announce('stopped-sharing');
     void presence.announce(operator.presencePayload());
     if (operator.hasWatch) await run(() => tell('on-station', onStationPayload()));
   },
@@ -1117,8 +1240,11 @@ export const operator = {
   async standDown(note?: string) {
     const current = session;
     let closedBy: string | undefined;
+    // Still held, nothing went: no watch or peer heard they were out, so there is nothing to close.
+    const told = current !== null && !current.held;
+    clearHold();
 
-    if (operator.hasWatch) {
+    if (operator.hasWatch && told) {
       const r = await ask(() => tell('stood-down', {}));
       if (r && r !== 'posted') {
         lastResponse = r;
@@ -1138,7 +1264,7 @@ export const operator = {
 
     // Told explicitly rather than by going quiet: silence is what a flat battery looks
     // like, and a peer should not have to guess which one it was.
-    void presence.announce({
+    if (told) void presence.announce({
       callsign: loadIdentity()?.callsign ?? 'unnamed',
       status: 'stood-down',
       area: current?.area ?? null,
@@ -1195,6 +1321,17 @@ export const operator = {
     const controller = new AbortController();
     distressController = controller;
     const current = () => distressController === controller;
+    /*
+     * Under the departure rule, the Distress is their own act and ends the hold, but it goes first and
+     * waits on nothing [invariant 2; S3 decision memo §1.5 rule 5]: the sign-on follows once the first
+     * attempt has gone, or failed, and never before it.
+     */
+    let holdEnded = false;
+    const afterFirst = () => {
+      if (holdEnded) return;
+      holdEnded = true;
+      endHold();
+    };
     /** The watch's state, read where this `Distress` goes for as long as it runs [relay-lists §7]. */
     let reading: { close(): void } | null = null;
     try {
@@ -1226,7 +1363,8 @@ export const operator = {
         // A Distress carries the last known fix where one exists, and the declared area
         // where it does not. Somewhere to start beats nothing to go on.
         {
-          position: position.current,
+          // The held cell at the chosen precision, never a fresh snap and never raw [A25; owner ruling D6].
+          position: position.forAct(),
           area: session?.area ?? null,
           ...(text ? { text } : {}),
           // Named, so a board that has not heard this phone sign on still says who it is.
@@ -1243,6 +1381,7 @@ export const operator = {
           // Which relays that took an attempt the watch was heard on in the last five minutes.
           watchStateAgeMs: (url) => heard.stateAgeMs(url),
           onPhase: (p) => {
+            if (p.phase !== 'sending') afterFirst();
             if (!current()) return;
             if (p.phase === 'accounted') {
               // A relay that refused an attempt is not one the watch is heard on from this phone.
@@ -1268,6 +1407,7 @@ export const operator = {
     } catch (e) {
       if (current()) error = e instanceof Error ? e.message : String(e);
     } finally {
+      afterFirst();
       // Closed whoever owns this state now: a read left open would go on asking for nothing.
       reading?.close();
       // A newer Distress, or a wipe, owns this state now.
@@ -1307,6 +1447,7 @@ export const operator = {
    * board entry is the watch's to forget.
    */
   forget() {
+    clearHold();
     distressController?.abort();
     // Released here rather than when the aborted run notices, which can be a relay round-trip
     // later: until then the send button stayed unavailable on a phone that had just been wiped.

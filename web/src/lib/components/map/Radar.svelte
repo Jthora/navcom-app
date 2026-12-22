@@ -12,7 +12,7 @@
    * on the marks themselves, where no rule in the sheet can restyle them; an old one's ring is broken,
    * and its time is beside its name [blips.ts inDistress].
    */
-  import { freshness, inDistress, stampOf, trailLine, type Blip } from '$lib/map/blips';
+  import { freshness, inDistress, ringOf, stampOf, trailLine, type Blip } from '$lib/map/blips';
   import { hitRadius, metresApart, onRadar, ringsFor, type LatLon } from '$lib/map/geometry';
   import { distance } from '$lib/terminal/lookup';
 
@@ -67,9 +67,9 @@
   {/if}
   <!-- How far each may be from where it is drawn: decoration under every blip, never a target nor a node of its own. -->
   <g class="spreads" aria-hidden="true" pointer-events="none">
-    {#each blips.filter((b) => b.precision_m > 0) as b (b.id)}
+    {#each blips.filter((b) => ringOf(b) !== null) as b (b.id)}
       {@const p = place(b)}
-      <circle class="spread" data-spread={b.id} cx={p.x} cy={p.y} r={Math.min(R, b.precision_m * k)} />
+      <circle class="spread" data-spread={b.id} cx={p.x} cy={p.y} r={Math.min(R, (ringOf(b) ?? 0) * k)} />
     {/each}
   </g>
   {#each blips.filter((b) => b.trail && b.trail.length > 0) as b (b.id)}
