@@ -9,6 +9,8 @@
  * *here, now* and is only ever *there, then* [invariant 7].
  */
 import { isValidPosition, type BoardEntry, type Position } from '@navcom/core';
+import { ago } from '../terminal/heard-copy';
+import type { Tone } from '../terminal/panel';
 
 export type BlipKind = 'self' | 'operator' | 'place';
 export type BlipState = 'out' | 'overdue' | 'distress';
@@ -53,6 +55,40 @@ export function freshness(b: Blip, now: number): 'fresh' | 'aging' | 'stale' {
   if (b.at === null) return 'fresh';
   const age = now - b.at;
   return age >= BLIP_STALE_SECONDS ? 'stale' : age >= BLIP_AGING_SECONDS ? 'aging' : 'fresh';
+}
+
+/** Past this, a time of day no longer says which night, so an age is said as how long ago instead. */
+export const CLOCK_FOR_SECONDS = 12 * 3600;
+
+/** A time of day as this phone keeps it, on a 24-hour clock: `23:41`. */
+export function clockOf(at: number): string {
+  const d = new Date(at * 1000);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** This phone's own fix, as the position store has it. */
+export interface OwnFix {
+  /** The operator chose to share and the phone refused. */
+  denied: boolean;
+  /** Permission is there and no fix comes: indoors, weak signal, a timeout. */
+  unavailable: boolean;
+  /** When the last fix it holds was taken; null for none. */
+  at: number | null;
+}
+
+/**
+ * What the map says about this phone's own fix when it is refused, not coming, or old; nothing while
+ * it is current (map audit LC3). The page read none of it, so a phone that had lost its GPS drew *You*
+ * where it had been, as now. Plain words about what the phone has, never about what that means.
+ */
+export function ownFix(s: OwnFix, now: number): { value: string; tone: Tone; sub: string | null } | null {
+  // Five words at most, as a readout is [panel.ts READOUT_WORD_LIMIT].
+  const none =
+    s.at === null ? null : now - s.at < CLOCK_FOR_SECONDS ? `No new fix since ${clockOf(s.at)}` : `No fix for ${ago(now - s.at)}`;
+  if (s.denied) return { value: 'Refused', tone: 'warn', sub: `check this phone’s location permission${none ? ` · ${none.toLowerCase()}` : ''}` };
+  if (s.unavailable) return { value: none ?? 'No fix', tone: 'warn', sub: 'weak signal or indoors' };
+  if (none && now - s.at! >= BLIP_STALE_SECONDS) return { value: none, tone: 'cold', sub: 'your mark is where you were then' };
+  return null;
 }
 
 interface Asking {
@@ -131,7 +167,12 @@ export function operatorBlips(
 ): Blip[] {
   const out: Blip[] = [];
   if (self && isValidPosition(self)) {
-    out.push({ id: 'self', kind: 'self', label: 'You', team: null, lat: self.lat, lon: self.lon, precision_m: self.precision_m, at: now, state: null, asking: null });
+    /*
+     * Dated by when the phone took the fix, never later than now: it read *now* at every tick, so a
+     * phone that had lost its GPS an hour ago still said "0s ago" over where it had been (map audit LC3).
+     */
+    const at = typeof self.at === 'number' && Number.isFinite(self.at) ? Math.min(self.at, now) : now;
+    out.push({ id: 'self', kind: 'self', label: 'You', team: null, lat: self.lat, lon: self.lon, precision_m: self.precision_m, at, state: null, asking: null });
   }
   for (const p of peers) {
     const at = p.payload.position;

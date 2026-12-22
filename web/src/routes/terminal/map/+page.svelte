@@ -12,7 +12,7 @@
   import { page } from '$app/state';
   import { Panel, Slot, Readout } from '$lib/components/panel';
   import Radar from '$lib/components/map/Radar.svelte';
-  import { freshness, operatorBlips, watchBlips, type Blip, type Destination } from '$lib/map/blips';
+  import { freshness, operatorBlips, ownFix, watchBlips, type Blip, type Destination } from '$lib/map/blips';
   import { bearing, compassPoint, metresApart, middle, type LatLon } from '$lib/map/geometry';
   import { directionsTo } from '$lib/map/directions';
   import { compass } from '$lib/map/compass.svelte';
@@ -86,6 +86,14 @@
   const pointsModule = async () => (await teamArea()).points;
 
   const me = $derived(blips.find((b) => b.kind === 'self') ?? null);
+  /**
+   * This phone's own fix, when it is refused, not coming, or old: said in so many words, since the
+   * page read none of it and drew *You* where the phone had been as if it were there now (map audit
+   * LC3). The operator's own: the watch's map draws nobody as *You*.
+   */
+  const own = $derived(
+    watching ? null : ownFix({ denied: position.denied, unavailable: position.unavailable, at: me?.at ?? null }, nowS)
+  );
   const followed = $derived(following ? (blips.find((b) => b.id === following) ?? null) : null);
   /** With nobody on the map yet, a team's area still opens on its middle. */
   const areaMiddle = $derived<LatLon | null>(areaBox ? { lat: (areaBox[1] + areaBox[3]) / 2, lon: (areaBox[0] + areaBox[2]) / 2 } : null);
@@ -333,6 +341,9 @@
 </header>
 
 <section data-live-map data-mode={watching ? 'watch' : 'operator'}>
+  {#if ready && own}
+    <Slot k="Position"><span data-own-fix><Readout value={own.value} tone={own.tone} sub={own.sub} /></span></Slot>
+  {/if}
   {#if !ready}
     <Slot k="Map"><Readout value="Loading" tone="cold" /></Slot>
   {:else if (blips.length === 0 && !mission) || !centre}

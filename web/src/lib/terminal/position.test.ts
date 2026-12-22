@@ -159,3 +159,68 @@ describe('a fix the phone gives only roughly', () => {
     expect((await fixAt('exact', 12))?.precision_m).toBe(0);
   });
 });
+
+/*
+ * `unavailable` was cleared only by a fresh start, so a phone that walked out of a building with its
+ * fix back still said it had none; and a refusal from one patrol outlived its stand-down (map audit LC3).
+ */
+describe('what the phone said about its fix', () => {
+  type Fix = { coords: { latitude: number; longitude: number; accuracy: number }; timestamp: number };
+  type Fail = { code: number; PERMISSION_DENIED: 1; POSITION_UNAVAILABLE: 2; TIMEOUT: 3 };
+  let give: ((fix: Fix) => void) | null = null;
+  let fail: ((e: Fail) => void) | null = null;
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const error = (code: number): Fail => ({ code, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 });
+  beforeEach(() => {
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {
+        geolocation: {
+          watchPosition: (ok: (fix: Fix) => void, no: (e: Fail) => void) => ((give = ok), (fail = no), 1),
+          clearWatch: () => {}
+        }
+      }
+    });
+  });
+  afterEach(() => {
+    if (had) Object.defineProperty(globalThis, 'navigator', had);
+    else delete (globalThis as Record<string, unknown>).navigator;
+  });
+  const fix = (t: number): Fix => ({ coords: { latitude: 38.627, longitude: -90.199, accuracy: 20 }, timestamp: t });
+
+  it('is cleared by the next good fix, after none came', async () => {
+    const { position } = await import('./position.svelte');
+    setPrecision('exact');
+    position.start();
+    fail!(error(3));
+    expect(position.unavailable).toBe(true);
+    expect(position.live).toBe(false);
+    give!(fix(Date.now()));
+    expect(position.unavailable).toBe(false);
+    expect(position.live).toBe(true);
+    position.stop();
+  });
+
+  it('keeps the time the last fix was taken, which the map dates you by', async () => {
+    const { position } = await import('./position.svelte');
+    setPrecision('exact');
+    position.start();
+    const taken = Date.now() - 90_000;
+    give!(fix(taken));
+    fail!(error(2));
+    expect(position.current?.at).toBe(Math.floor(taken / 1000));
+    expect(position.unavailable).toBe(true);
+    position.stop();
+  });
+
+  it('is forgotten with the patrol: a refusal does not outlive a stand-down', async () => {
+    const { position } = await import('./position.svelte');
+    setPrecision('exact');
+    position.start();
+    fail!(error(1));
+    expect(position.denied).toBe(true);
+    position.stop();
+    expect(position.denied).toBe(false);
+    expect(position.unavailable).toBe(false);
+  });
+});

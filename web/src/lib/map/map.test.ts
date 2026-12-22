@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardEntry } from '@navcom/core';
-import { freshness, operatorBlips, watchBlips, BLIP_STALE_SECONDS } from './blips';
+import { clockOf, freshness, operatorBlips, ownFix, watchBlips, BLIP_STALE_SECONDS } from './blips';
 import { bearing, compassPoint, middle, offset, ringsFor } from './geometry';
 import { directionsTo } from './directions';
 import { headingOf } from './compass.svelte';
@@ -55,6 +55,55 @@ describe('an operator’s blips', () => {
     expect(freshness(b!, NOW)).toBe('fresh');
     expect(freshness(b!, NOW + 90)).toBe('aging');
     expect(freshness(b!, NOW + BLIP_STALE_SECONDS)).toBe('stale');
+  });
+});
+
+/*
+ * Your own blip read "0s ago" at every tick, dated now rather than by its fix, so a phone that had
+ * lost its GPS drew you where you had been as where you are; and the page never said that the phone
+ * had refused, or had no fix (map audit LC3, 2026-12-22).
+ */
+describe('your own blip', () => {
+  it('is dated by when the phone took its fix, and goes hollow when no new one comes', () => {
+    const [you] = operatorBlips({ ...penn, precision_m: 0, at: NOW - BLIP_STALE_SECONDS - 60 }, NOW, [], () => 'out', null);
+    expect(you!.at).toBe(NOW - BLIP_STALE_SECONDS - 60);
+    expect(freshness(you!, NOW)).toBe('stale');
+  });
+
+  it('is never dated later than now, whatever the fix says', () => {
+    const [you] = operatorBlips({ ...penn, precision_m: 0, at: NOW + 3600 }, NOW, [], () => 'out', null);
+    expect(you!.at).toBe(NOW);
+  });
+
+  it('says when the phone refused, when no fix comes, and when the last is old, and nothing while it is current', () => {
+    const at = Math.floor(new Date(2026, 11, 22, 23, 41).getTime() / 1000);
+    expect(clockOf(at)).toBe('23:41');
+    expect(ownFix({ denied: false, unavailable: false, at }, at + 30)).toBeNull();
+    expect(ownFix({ denied: false, unavailable: false, at: null }, at)).toBeNull();
+    expect(ownFix({ denied: false, unavailable: false, at }, at + BLIP_STALE_SECONDS)).toEqual({
+      value: 'No new fix since 23:41', tone: 'cold', sub: 'your mark is where you were then'
+    });
+    expect(ownFix({ denied: false, unavailable: true, at }, at + 30)).toEqual({ value: 'No new fix since 23:41', tone: 'warn', sub: 'weak signal or indoors' });
+    expect(ownFix({ denied: false, unavailable: true, at: null }, at)).toEqual({ value: 'No fix', tone: 'warn', sub: 'weak signal or indoors' });
+    expect(ownFix({ denied: true, unavailable: false, at: null }, at)?.value).toBe('Refused');
+    expect(ownFix({ denied: true, unavailable: false, at }, at + 30)?.sub).toContain('no new fix since 23:41');
+    // A clock time no longer says which night: past twelve hours, how long.
+    expect(ownFix({ denied: false, unavailable: false, at }, at + 14 * 3600)?.value).toBe('No fix for 14 h');
+  });
+
+  it('says it in five words or fewer, and never that anything is wrong with anybody', async () => {
+    const { wordCount } = await import('../terminal/panel');
+    const at = NOW - 20 * 3600;
+    for (const s of [
+      { denied: true, unavailable: false, at },
+      { denied: false, unavailable: true, at },
+      { denied: false, unavailable: false, at },
+      { denied: false, unavailable: false, at: NOW - BLIP_STALE_SECONDS }
+    ]) {
+      const said = ownFix(s, NOW)!;
+      expect(wordCount(said.value)).toBeLessThanOrEqual(5);
+      expect(`${said.value} ${said.sub}`).not.toMatch(/missing|lost|late|absent|overdue|danger/i);
+    }
   });
 });
 

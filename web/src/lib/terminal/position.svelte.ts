@@ -139,6 +139,10 @@ export const position = {
     watchId = navigator.geolocation.watchPosition(
       (fix) => {
         live = true;
+        // A fix came, so whatever stood in its way has passed: the map read *no fix* under a live one,
+        // since nothing cleared these but a fresh start (map audit LC3, 2026-12-22).
+        denied = false;
+        unavailable = false;
         const none = last === null;
         // With the moment the phone took it, so a fix kept while the phone was locked reaches the watch
         // with its own age rather than the age of whatever it rides on [invariant 7].
@@ -181,5 +185,8 @@ export const position = {
     watchId = null;
     live = false;
     last = null;
+    // And what the phone said last time: a refusal from before a stand-down is not this patrol's.
+    denied = false;
+    unavailable = false;
   }
 };
