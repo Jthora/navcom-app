@@ -178,6 +178,8 @@ const settle = async () => {
 let board: typeof import('./board.svelte').board;
 /** How long a relay must keep answering before the holder's claim is renewed there. */
 let HEARD_FOR = 0;
+/** How long a Distress card takes attempts with none heard. */
+let DISTRESS_JOINS = 0;
 
 const T = 1_800_000_000;
 const to = { pubkey: watchPub, holders: [watchPub] };
@@ -229,7 +231,7 @@ beforeEach(async () => {
   subs.length = 0;
   order.length = 0;
   vi.resetModules();
-  ({ board, HEARD_FOR_MS: HEARD_FOR } = await import('./board.svelte'));
+  ({ board, HEARD_FOR_MS: HEARD_FOR, DISTRESS_JOINS_FOR_SECONDS: DISTRESS_JOINS } = await import('./board.svelte'));
   board.start();
   await settle();
 });
@@ -1465,6 +1467,60 @@ describe('a Distress re-sent while nobody answers it (safety audit D1, D2)', () 
   it('two people in Distress are two cards', () => {
     deliver(attempt(NOW()));
     deliver(distress());
+    deliver(attempt(NOW()));
+    expect(board.distress).toHaveLength(2);
+  });
+
+  it('raised again hours after the last stopped: a card of its own, aging from now, and its retries join it, not the old one', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(T * 1000));
+    const first = attempt(NOW());
+    deliver(first);
+    vi.setSystemTime(new Date((T + 80) * 1000));
+    deliver(attempt(NOW()));
+    // Stood down, and nothing for three hours. Then raised again, from somewhere else, with new words.
+    vi.setSystemTime(new Date((T + 3 * 3600) * 1000));
+    const again = attempt(NOW(), { lat: 40.76, lon: -73.98, precision_m: 0, at: NOW() - 5 }, 'by the river');
+    deliver(again);
+
+    expect(board.distress, 'a Distress three hours later was folded into the old card').toHaveLength(2);
+    const [old, fresh] = board.distress;
+    expect(old!.id).toBe(first.id);
+    expect(old!.attempts).toHaveLength(2);
+    expect(old!.text).toBeNull();
+    expect(fresh!.id).toBe(again.id);
+    expect(fresh!.attempts).toEqual([again.id]);
+    expect(fresh!.at, 'the new Distress read as old as the first').toBe(T + 3 * 3600);
+    expect(fresh!.text).toBe('by the river');
+    expect(fresh!.position_at).toBe(T + 3 * 3600 - 5);
+
+    // Its retries join it, not the card that stopped.
+    vi.setSystemTime(new Date((T + 3 * 3600 + 60) * 1000));
+    const retry = attempt(NOW());
+    deliver(retry);
+    expect(board.distress).toHaveLength(2);
+    expect(board.distress[1]!.attempts).toEqual([again.id, retry.id]);
+    expect(board.distress[0]!.attempts).toHaveLength(2);
+    // And the night's record has both.
+    const { night } = await import('./watch-night.svelte');
+    expect(night.entries.filter((e) => /^Distress from /.test(e.what))).toHaveLength(2);
+  });
+
+  it('a card goes on taking attempts for as long as a ladder lasts with none heard, and no longer', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(T * 1000));
+    deliver(attempt(NOW()));
+    // Silent for exactly the window: still the same Distress (a phone underground, a ladder still live).
+    vi.setSystemTime(new Date((T + DISTRESS_JOINS) * 1000));
+    deliver(attempt(NOW()));
+    expect(board.distress).toHaveLength(1);
+    // Each attempt heard keeps it open: the window runs from the newest, not the first.
+    vi.setSystemTime(new Date((T + 2 * DISTRESS_JOINS) * 1000));
+    deliver(attempt(NOW()));
+    expect(board.distress).toHaveLength(1);
+    expect(board.distress[0]!.attempts).toHaveLength(3);
+    // A second past it: raised again.
+    vi.setSystemTime(new Date((T + 3 * DISTRESS_JOINS + 1) * 1000));
     deliver(attempt(NOW()));
     expect(board.distress).toHaveLength(2);
   });

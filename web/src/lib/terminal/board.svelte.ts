@@ -49,6 +49,7 @@ import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
 import type { Event } from 'nostr-tools/core';
 import {
   CLOCK_TOLERANCE_SECONDS,
+  DEFAULT_WINDOWS,
   KIND_DISTRESS,
   KIND_RESPONSE,
   KIND_SIGNAL,
@@ -167,6 +168,35 @@ export interface Waiting {
   attempts?: string[];
   /** When this watch received the newest of `attempts`, in its own clock. */
   lastAt?: number;
+  /**
+   * When the newest of `attempts` was sent, as this watch dates it: when it arrived, or, for one a relay
+   * kept from before this screen opened, when it says it was sent, never later than it arrived. What
+   * decides whether a later attempt is this Distress still sending [`DISTRESS_JOINS_FOR_SECONDS`].
+   */
+  newestAt?: number;
+}
+
+/**
+ * How long a `Distress` card goes on taking attempts with none heard: as long as a ladder lasts before
+ * it is exhausted (core `DEFAULT_WINDOWS`, paging and then contact, ten minutes).
+ *
+ * A phone still sending re-signs every 20 to 80 s, so a card that has heard nothing for that long
+ * belongs to a `Distress` that stopped -- stood down, the page closed, the phone wiped or out of
+ * reach -- and whose ladder a box would have exhausted. An attempt after that is somebody raising it
+ * again, and the escalation registry starts a fresh ladder for it [core `LadderRegistry.open`]: so it
+ * starts a fresh card, aging from now, with nothing of the old one's words, place or attempts. Joined
+ * to the old card, a `Distress` raised three hours later read as three hours old, under the old
+ * fix's comparisons, and was answered by an attempt the operator's phone had long stopped sending.
+ *
+ * Narrower than the registry on purpose in one way: a `Distress` that keeps sending past ten minutes
+ * stays one card. A box re-pages then; a board pages nobody, and a second card for the same
+ * continuing emergency would only split how long the watch has had it.
+ */
+export const DISTRESS_JOINS_FOR_SECONDS = DEFAULT_WINDOWS.pagingSeconds + DEFAULT_WINDOWS.contactSeconds;
+
+/** Whether `w` has heard an attempt within {@link DISTRESS_JOINS_FOR_SECONDS} of `at`: still sending. */
+function stillSending(w: Waiting, at: number): boolean {
+  return at - (w.newestAt ?? w.lastAt ?? w.before ?? w.at) <= DISTRESS_JOINS_FOR_SECONDS;
 }
 
 /** The attempt of a `Distress` an answer names: the newest heard, which a phone started again since still sent. */
@@ -1695,10 +1725,15 @@ function apply(
    * had it stands, and the fix is dated by when it was taken, not by the retry it rode in on. The
    * newest of its words, its area and its fix, by when each fix was taken. A card answered here is
    * not joined: an attempt after the answer is the phone not having heard it yet, and is shown as
-   * the board showed it before.
+   * the board showed it before. Nor is a card that has heard nothing for longer than a Distress still
+   * sending would be silent [`DISTRESS_JOINS_FOR_SECONDS`]: that is a Distress raised again, and it
+   * starts a card of its own.
    */
+  /** When this attempt was sent, as the board dates it [`Waiting.newestAt`]. */
+  const attemptAt = history ? said : Math.floor(Date.now() / 1000);
   if (type === 'distress' && !answered) {
-    const open = waiting.find((w) => w.type === 'distress' && w.operator === from && !w.answered);
+    // The newest of theirs: an old card left standing beside a fresh one is not where a retry goes.
+    const open = [...waiting].reverse().find((w) => w.type === 'distress' && w.operator === from && !w.answered && stillSending(w, attemptAt));
     if (open) {
       const text = typeof payload.text === 'string' ? payload.text : null;
       const team = teamOf(payload.team);
@@ -1710,6 +1745,7 @@ function apply(
               callsign,
               attempts: [...(w.attempts ?? [w.id]), event.id],
               lastAt: Math.floor(Date.now() / 1000),
+              newestAt: Math.max(w.newestAt ?? w.lastAt ?? attemptAt, attemptAt),
               heardOn: w.heardOn.includes(url) ? w.heardOn : [...w.heardOn, url],
               ...(text !== null ? { text } : {}),
               ...(area !== null ? { area } : {}),
@@ -1744,8 +1780,9 @@ function apply(
       distressDropped = true;
       return;
     }
-    // Arriving is written down too: a Distress nobody answered has to leave a trace of its own.
-    if (!without.some((w) => w.operator === from && w.type === 'distress')) night.note(`Distress from ${named(from, callsign)}${history ? ' (sent before this screen opened)' : ''}`);
+    // Arriving is written down too: a Distress nobody answered has to leave a trace of its own. Raised
+    // again after the last stopped, it is written down again.
+    if (!without.some((w) => w.operator === from && w.type === 'distress' && stillSending(w, attemptAt))) night.note(`Distress from ${named(from, callsign)}${history ? ' (sent before this screen opened)' : ''}`);
   } else {
     const held = without.filter((w) => w.type !== 'distress').length;
     if (held >= ROUTINE_MAX) {
@@ -1780,7 +1817,7 @@ function apply(
       ...(history ? { before: Math.min(event.created_at, Math.floor(Date.now() / 1000)) } : {}),
       ...(answered ? { answered: true as const } : {}),
       position_at: fix ? fixAt : null,
-      ...(type === 'distress' ? { attempts: [event.id], lastAt: Math.floor(Date.now() / 1000) } : {})
+      ...(type === 'distress' ? { attempts: [event.id], lastAt: Math.floor(Date.now() / 1000), newestAt: attemptAt } : {})
     }
   ];
 }
