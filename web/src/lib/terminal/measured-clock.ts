@@ -186,8 +186,8 @@ export const measuredClock = {
 
   /**
    * A moment on this phone's own clock, in unix seconds, as a stamp: moved as {@link now} moves now.
-   * For a time this phone keeps on its own clock and signs later -- what the watch told everybody,
-   * dated as first said -- so the screen beside it still reads it against this phone's clock.
+   * For a time this phone keeps on its own clock beside the stamp it signed with -- when the watch
+   * told everybody something -- so the screen beside it still reads it against this phone's clock.
    */
   stamp(at: number): number {
     return at + stampOffset(measuredClock.current());

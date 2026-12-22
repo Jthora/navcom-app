@@ -29,7 +29,7 @@
 
 import { passedOn } from './passed-on.svelte';
 import { notice } from './notice.svelte';
-import { KIND_RESPONSE, open, type ResponsePayload } from '@navcom/core';
+import { KIND_RESPONSE, noticeSaidAt, open, type ResponsePayload } from '@navcom/core';
 import { loadConfig } from './config';
 import { loadIdentity } from './identity';
 import { subscribeLive } from './subscribe';
@@ -90,9 +90,10 @@ export const overdue = {
             passedOn.heard(payload.text, payload.responder?.callsign ?? 'the watch', event.created_at);
             return;
           }
-          // What the watch tells everybody out: held on its own, the same way.
+          // What the watch tells everybody out: held on its own, the same way, and dated as it was
+          // said, so one told again is never shown twice [core `noticeSaidAt`].
           if (payload.type === 'notice') {
-            notice.heard(payload.text, payload.responder?.callsign ?? 'the watch', event.created_at);
+            notice.heard(payload.text, payload.responder?.callsign ?? 'the watch', noticeSaidAt(payload, event.created_at));
             return;
           }
           if (payload.type !== 'contact') return;

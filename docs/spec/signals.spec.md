@@ -586,7 +586,8 @@ no tag on the event. Both parts were wrong, and the implementation deliberately 
   "provenance": { "record_id": "...", "verified": "2026-08-14", "method": "in_person" },
   "ladder": "paging | contact | exhausted | acknowledged | absent",
   "sig": "hex, 128 characters | absent — responder's own answer signature",
-  "copy_of": "hex event id | absent — this is the watch key's copy of the executor's response"
+  "copy_of": "hex event id | absent — this is the watch key's copy of the executor's response",
+  "said_at": "unix seconds | absent — on a notice told again, the stamp it was first sent with"
 }
 ```
 
@@ -638,9 +639,13 @@ no tag on the event. Both parts were wrong, and the implementation deliberately 
   MUST hold it as one current fact, newest first, show it on every screen while held, and MUST NOT
   sound, vibrate or badge for it, or ask anything back. It answers nothing, like the two above, and
   names the sign-on like them. **It stands until cleared or replaced**: a watch tells it again once
-  to each operator on the first signal it hears from them afterwards, dated as first said, and one
-  with `text` null is the watch clearing it. A client MUST drop one older than what it holds, or
-  dated as one it already put down
+  to each operator on the first signal it hears from them afterwards, and one with `text` null is
+  the watch clearing it. **Told again, it is a new notice, signed when it is sent** and stamped as
+  every ephemeral event is (*A client's clock, measured*, below), carrying `said_at`, the stamp it was
+  first sent with (2026-12-22: told again on that stamp, it was refused by every relay running
+  strfry once a minute had passed). A client dates a notice by its `said_at`, never later than its
+  own stamp, or by its stamp where it carries none, and MUST drop one dated older than what it
+  holds, or dated as one it already put down: so one told again is never shown twice
 - **Each of those names the operator's sign-on**, never their latest signal, and **no reader may
   take one for an answer, whatever it names** (2026-11-02). Both named the latest signal,
   and a watch's board read its own `passed-on` back as the answer to it: when that signal was

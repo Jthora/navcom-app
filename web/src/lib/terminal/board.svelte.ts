@@ -412,20 +412,28 @@ let signedOnAs: Record<string, string> = {};
 let askedAt = $state<Record<string, number>>({});
 /** Who each Assist was passed on to, by its id. Gone with the board. */
 let passedOnFor = $state<Record<string, string[]>>({});
-/** What this watch last told the people out, who it reached, when, and to which teams. Gone with the board. */
-let told = $state<{ text: string | null; to: string[]; at: number; teams: string[] } | null>(null);
+/**
+ * What this watch last told the people out, who it reached, when, and to which teams: `at` on this
+ * phone's clock, as the screen reads it beside the words, and `stamp` the one it was sent with, which
+ * everybody told it again is told it was said at. Gone with the board.
+ */
+let told = $state<{ text: string | null; to: string[]; at: number; stamp: number; teams: string[] } | null>(null);
 /** Who has been told it again since: once each, on the first live signal heard from them after it. */
 let retold = new Set<string>();
 
 const inTeams = (e: BoardEntry, teams: readonly string[]) => teams.length === 0 || teams.some((t) => sameTeam(e.team, t));
 
-/** The notice, or its clearing, to each of these, dated `at`: who a relay took it for. */
-async function reach(to: readonly BoardEntry[], text: string | null, at: number): Promise<string[]> {
-  const sent = await Promise.all(to.map(async (e) => ((await noticeTo(e.operator, text, at)) ? e.callsign : null)));
+/** The notice, or its clearing, to each of these, stamped `stamp`: who a relay took it for. */
+async function reach(to: readonly BoardEntry[], text: string | null, stamp: number): Promise<string[]> {
+  const sent = await Promise.all(to.map(async (e) => ((await noticeTo(e.operator, text, stamp)) ? e.callsign : null)));
   return sent.filter((c): c is string => c !== null);
 }
 
-async function noticeTo(operator: string, text: string | null, at: number): Promise<boolean> {
+/**
+ * The notice, or its clearing, to one operator, signed now and stamped `stamp`; told again, it carries
+ * `saidAt`, the stamp it was first sent with [core `noticeSaidAt`].
+ */
+async function noticeTo(operator: string, text: string | null, stamp: number, saidAt?: number): Promise<boolean> {
   const secret = watchKey();
   const last = lastHeard[operator];
   const signOn = signedOnAs[operator];
@@ -434,21 +442,28 @@ async function noticeTo(operator: string, text: string | null, at: number): Prom
     type: 'notice',
     responder: { kind: 'human', callsign: loadIdentity()?.callsign ?? 'watch' },
     text,
-    provenance: null
+    provenance: null,
+    ...(saidAt === undefined ? {} : { said_at: saidAt })
   };
-  // `at` is this phone's own clock, as the screen reads it beside the words; the stamp is the measured one.
-  const event = finalizeEvent(buildResponse(secret, operator, signOn, payload, measuredClock.stamp(at)), secret);
+  const event = finalizeEvent(buildResponse(secret, operator, signOn, payload, stamp), secret);
   return (await publishEach(usable([...last.heardOn, ...watchRelays()]), event)).length > 0;
 }
 
-/** Telling somebody heard from again what stands, once, as it was first said. */
+/**
+ * Telling somebody heard from again what stands, once: **a new notice, signed now** on the measured
+ * clock, saying when it was first said (decided 2026-12-22). It went on its first stamp, and every
+ * relay running strfry refuses an ephemeral event more than a minute behind its clock, so anybody told
+ * it again a minute or more later -- everybody it is for: somebody who was in a dead zone, or signed on
+ * after it -- was told nothing. Their phone dates it as first said, so it never reads newer than it is
+ * and is never shown twice.
+ */
 function retell(operator: string): void {
   const standing = told;
   if (!standing || retold.has(operator)) return;
   const e = entries.find((x) => x.operator === operator);
   if (!e || !inTeams(e, standing.teams)) return;
   retold.add(operator);
-  void noticeTo(operator, standing.text, standing.at);
+  void noticeTo(operator, standing.text, measuredClock.now(), standing.stamp);
 }
 /**
  * Where this holding has sent its Station, and when it last did, in this phone's seconds: every
@@ -1001,16 +1016,18 @@ export const board = {
    *
    * **It stands until it is cleared or replaced** (2026-11-02). A relay taking it is not a phone
    * hearing it, and somebody in a dead zone, or signing on later, heard nothing; so each operator
-   * is told it again once, on the first signal this board hears from them afterwards, dated as it
-   * was first said, so it never reads newer than it is.
+   * is told it again once, on the first signal this board hears from them afterwards: a new notice,
+   * signed then, that says when it was first said, so it never reads newer than it is.
    */
   async tellOut(words: string, teams: readonly string[] = []): Promise<string[]> {
     const text = words.trim().slice(0, TEXT_MAX);
     if (!watchKey() || !text) return [];
     const at = Math.floor(Date.now() / 1000);
+    // One stamp for everybody, so each one told it again is told the same time it was said.
+    const stamp = measuredClock.stamp(at);
     const to = entries.filter((e) => inTeams(e, teams));
     // All at once: twenty people, one at a time, on a congested network is the last one told minutes late.
-    const reached = await reach(to, text, at);
+    const reached = await reach(to, text, stamp);
     /*
      * Said before anybody is out, it stands for whoever signs on: a rally point given at eight for a
      * gathering at nine (the joint night, 2026-11-04). It reached nobody because nobody is here yet, and
@@ -1018,7 +1035,7 @@ export const board = {
      * taking it, it did not stand: that is a failure, said as one.
      */
     if (reached.length > 0 || to.length === 0) {
-      told = { text, to: reached, at, teams: [...teams] };
+      told = { text, to: reached, at, stamp, teams: [...teams] };
       retold = new Set();
       // Who was told, never what: tonight's record holds actions and callsigns, not words or places.
       night.note(`Told ${teams.length > 0 ? teams.join(', ') : 'everyone out'}: ${reached.length > 0 ? reached.join(', ') : 'nobody out yet, so whoever signs on'}`);
@@ -1030,15 +1047,17 @@ export const board = {
   async clearNotice(): Promise<boolean> {
     if (!told || told.text === null || !watchKey()) return false;
     const at = Math.max(Math.floor(Date.now() / 1000), told.at + 1);
-    const reached = await reach(entries.filter((e) => inTeams(e, told!.teams)), null, at);
-    told = { text: null, to: reached, at, teams: told.teams };
+    // Later than what it clears on the stamp too, which a measurement landing between them could move.
+    const stamp = Math.max(measuredClock.stamp(at), told.stamp + 1);
+    const reached = await reach(entries.filter((e) => inTeams(e, told!.teams)), null, stamp);
+    told = { text: null, to: reached, at, stamp, teams: told.teams };
     retold = new Set();
     night.note('Cleared what the watch told everyone');
     return true;
   },
 
   /** What this watch last told the people out, or null; its text is null once cleared. */
-  get told(): { text: string | null; to: string[]; at: number; teams: string[] } | null {
+  get told(): { text: string | null; to: string[]; at: number; stamp: number; teams: string[] } | null {
     return told;
   },
 

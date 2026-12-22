@@ -16,7 +16,10 @@ import {
   buildDistress,
   buildWatchStateEvent,
   newSecretKey,
-  publicKeyOf
+  noticeSaidAt,
+  open,
+  publicKeyOf,
+  type ResponsePayload
 } from '@navcom/core';
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
 
@@ -51,6 +54,19 @@ let watchList = ['wss://r'];
 let relaysUp = true;
 /** Relays that refuse what is published to them, while the rest take it. */
 let refusing = new Set<string>();
+/**
+ * Where set, every relay keeps strfry's time rules, its clock this many seconds ahead of this phone's:
+ * an ephemeral event more than 60 s behind it is refused, and anything more than 900 s ahead.
+ */
+let strfryAhead: number | null = null;
+function strfry(e: Pick<Event, 'kind' | 'created_at'>): string | null {
+  const now = Math.floor(Date.now() / 1000) + (strfryAhead ?? 0);
+  if (e.kind >= 20_000 && e.kind < 30_000 && e.created_at < now - 60) return 'invalid: ephemeral event expired';
+  if (e.created_at > now + 900) return 'invalid: created_at too late';
+  return null;
+}
+/** What a relay took, where it keeps strfry's rules. */
+const took: Event[] = [];
 /** Everything the board published, in order, with the relay it was offered to. */
 const published: { url: string; event: Event }[] = [];
 
@@ -140,6 +156,11 @@ vi.mock('./pool', () => ({
             held.push({ url, event, settle: (ok) => (ok ? resolve('ok') : reject(new Error('publish timed out'))) })
           );
         }
+        if (strfryAhead !== null && relaysUp && !refusing.has(url)) {
+          const why = strfry(event);
+          if (why) return Promise.reject(new Error(why));
+          took.push(event);
+        }
         return relaysUp && !refusing.has(url) ? Promise.resolve('ok') : Promise.reject(new Error('blocked: no'));
       })
   })
@@ -224,6 +245,8 @@ beforeEach(async () => {
   watchList = ['wss://r'];
   relaysUp = true;
   refusing = new Set();
+  strfryAhead = null;
+  took.length = 0;
   treatment = new Map();
   stored = new Map();
   holding = null;
@@ -507,7 +530,7 @@ describe('telling the people out what is happening (2026-11-02)', () => {
     expect(await board.tellOut('Crowd thinning on 7th Ave.', ['rescue rangers'])).toEqual(['Kite']);
   });
 
-  it('stands: told again once to anybody heard from afterwards, dated as first said, and cleared the same way', async () => {
+  it('stands: told again once to anybody heard from afterwards, saying when it was first said, and cleared the same way', async () => {
     const [owl, kite] = [newSecretKey(), newSecretKey()];
     deliver(withTeam(owl, T, 'Owl', 'Zone Guardians'));
     await board.tellOut('Police line across 8th Ave at 33rd.');
@@ -520,7 +543,9 @@ describe('telling the people out what is happening (2026-11-02)', () => {
     await new Promise((r) => setTimeout(r, 20));
     const again = published.filter((p) => p.event.kind === KIND_RESPONSE && p.event.tags.some((t) => t[0] === 'p' && t[1] === getPublicKey(kite)));
     expect(new Set(again.map((p) => p.event.id)).size).toBe(1);
-    expect(again[0]!.event.created_at).toBe(first);
+    // A new notice, signed when it went, saying when it was first said.
+    expect(again[0]!.event.created_at).toBeGreaterThanOrEqual(first);
+    expect(open<ResponsePayload>(kite, watchPub, again[0]!.event.content).said_at).toBe(board.told!.stamp);
 
     expect(await board.clearNotice()).toBe(true);
     expect(board.told?.text).toBeNull();
@@ -723,7 +748,7 @@ describe('what the watch sends the people out, from a holder whose phone is 90 s
     expect(responses().every(taken)).toBe(true);
   });
 
-  it('what the watch told everybody is taken, told again on the same stamp, and its time on screen stays on this phone’s clock', async () => {
+  it('what the watch told everybody is taken, told again on a new stamp that says when it was first said, and its time on screen stays on this phone’s clock', async () => {
     clock.offset = 89;
     const before = Math.floor(Date.now() / 1000);
     out();
@@ -736,13 +761,15 @@ describe('what the watch sends the people out, from a holder whose phone is 90 s
     expect(board.told!.at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
     expect(told.created_at).toBe(board.told!.at + 89);
 
-    // Somebody signing on later is told it as first said: the same stamp.
+    // Somebody signing on later is told it on a stamp of its own, measured, that says when it was first said.
     const owl = newSecretKey();
     deliver(withTeam(owl, T + 60, 'Owl', undefined));
     await new Promise((r) => setTimeout(r, 20));
     const again = responses().filter((e) => e.tags.some((t) => t[0] === 'p' && t[1] === getPublicKey(owl)));
     expect(again).toHaveLength(1);
-    expect(again[0]!.created_at).toBe(told.created_at);
+    expect(taken(again[0]!)).toBe(true);
+    expect(again[0]!.created_at).toBeGreaterThanOrEqual(told.created_at);
+    expect(open<ResponsePayload>(owl, watchPub, again[0]!.content).said_at).toBe(told.created_at);
 
     published.length = 0;
     expect(await board.clearNotice()).toBe(true);
@@ -751,6 +778,110 @@ describe('what the watch sends the people out, from a holder whose phone is 90 s
       expect(taken(e)).toBe(true);
       expect(e.created_at, 'the clearing is not later than what it clears').toBeGreaterThan(told.created_at);
     }
+  });
+});
+
+describe('what the watch told everybody, told again five minutes later (decided 2026-12-22)', () => {
+  /*
+   * A notice stands until it is cleared or replaced, so the watch tells it again to whoever it hears
+   * from afterwards: somebody who was in a dead zone, or signed on after it. It went on the stamp it was
+   * first said on, and a relay running strfry refuses an ephemeral event more than 60 s behind its
+   * clock, so every one told it again more than a minute later was told nothing.
+   */
+  const T0 = Math.floor(Date.now() / 1000);
+  const toWhom = (who: Uint8Array) =>
+    published.filter((p) => p.event.kind === KIND_RESPONSE && p.event.tags.some((t) => t[0] === 'p' && t[1] === getPublicKey(who))).map((p) => p.event);
+  const later = async (seconds: number) => {
+    vi.setSystemTime((T0 + seconds) * 1000);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0 * 1000);
+  });
+
+  it.each([
+    ['a phone on time', null, 0],
+    ['a phone 90 s slow, measured', 89, 90]
+  ] as const)('from %s: a new notice, stamped when it goes, taken, and saying when it was first said', async (_who, offset, ahead) => {
+    clock.offset = offset;
+    strfryAhead = ahead;
+    const owl = newSecretKey();
+    deliver(withTeam(owl, T, 'Owl', 'Zone Guardians'));
+    expect(await board.tellOut('Police line across 8th Ave at 33rd.')).toEqual(['Owl']);
+    const first = toWhom(owl)[0]!;
+    expect(took).toContain(first);
+
+    await later(300);
+    const kite = newSecretKey();
+    deliver(withTeam(kite, T + 60, 'Kite', 'Rescue Rangers'));
+    await new Promise((r) => setTimeout(r, 20));
+    const again = toWhom(kite);
+    expect(again).toHaveLength(1);
+    // The failure this fixes: on the stamp it was first said on, the relay refuses it.
+    expect(strfry({ kind: KIND_RESPONSE, created_at: first.created_at }), 'the failure did not happen without the fix').toBe(
+      'invalid: ephemeral event expired'
+    );
+    expect(took, 'a relay keeping strfry’s rules refused it').toContain(again[0]);
+    expect(again[0]!.created_at).toBe(T0 + 300 + (offset ?? 0));
+    const inside = open<ResponsePayload>(kite, watchPub, again[0]!.content);
+    expect(inside).toMatchObject({ type: 'notice', text: 'Police line across 8th Ave at 33rd.', said_at: first.created_at });
+    // Read as it was said, never as five minutes newer.
+    expect(noticeSaidAt(inside, again[0]!.created_at)).toBe(first.created_at);
+    // The first, as everybody else was sent it, carries none.
+    expect(open<ResponsePayload>(owl, watchPub, first.content).said_at).toBeUndefined();
+  });
+
+  it('a clearing told again is a new clearing, taken, saying when it was cleared, and later than what it clears', async () => {
+    strfryAhead = 0;
+    const owl = newSecretKey();
+    deliver(withTeam(owl, T, 'Owl', undefined));
+    await board.tellOut('Road closed at Gull Point.');
+    const said = toWhom(owl)[0]!;
+    await later(60);
+    expect(await board.clearNotice()).toBe(true);
+    const cleared = toWhom(owl).at(-1)!;
+    expect(cleared.created_at).toBeGreaterThan(said.created_at);
+
+    await later(400);
+    const kite = newSecretKey();
+    deliver(withTeam(kite, T + 60, 'Kite', undefined));
+    await new Promise((r) => setTimeout(r, 20));
+    const again = toWhom(kite);
+    expect(again).toHaveLength(1);
+    expect(took).toContain(again[0]);
+    const inside = open<ResponsePayload>(kite, watchPub, again[0]!.content);
+    expect(inside.text).toBeNull();
+    expect(inside.said_at).toBe(cleared.created_at);
+  });
+
+  it('a clearing is later than what it clears on the stamp, even where a measurement landed between them', async () => {
+    // Measured 89 s slow when it was said; the measurement dropped (the clock was set) before it was cleared.
+    clock.offset = 89;
+    const owl = newSecretKey();
+    deliver(withTeam(owl, T, 'Owl', undefined));
+    await board.tellOut('Road closed at Gull Point.');
+    const said = toWhom(owl)[0]!;
+    clock.offset = null;
+    await later(10);
+    expect(await board.clearNotice()).toBe(true);
+    const cleared = toWhom(owl).at(-1)!;
+    // On the stamp alone it would read older than the notice, and every phone holding it would keep it.
+    expect(cleared.created_at, 'the clearing reads older than what it clears').toBeGreaterThan(said.created_at);
+  });
+
+  it('is told again once, however many times they are heard from', async () => {
+    strfryAhead = 0;
+    const owl = newSecretKey();
+    deliver(withTeam(owl, T, 'Owl', undefined));
+    await board.tellOut('Police line across 8th Ave at 33rd.');
+    await later(300);
+    const kite = newSecretKey();
+    deliver(withTeam(kite, T + 60, 'Kite', undefined));
+    await later(400);
+    deliver(finalizeEvent(buildSignal(kite, to, 'routine', {}, T + 120), kite));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(toWhom(kite)).toHaveLength(1);
   });
 });
 

@@ -173,6 +173,30 @@ export interface ResponsePayload {
    * has not reads the copy as the watch key's like any other, and it never ends a `Distress` there.
    */
   copy_of?: string;
+  /**
+   * On a `notice` told again, the stamp it was first sent with: when it was said.
+   *
+   * A notice stands until it is cleared or replaced, so a watch tells it again to anybody it hears
+   * from afterwards. It used to send it on its first stamp, and every relay running strfry refuses an
+   * ephemeral event more than 60 s behind its clock: told again a minute later, it reached nobody
+   * (2026-12-22). Now it is a new notice signed when it is sent, and this is what lets a reader see it
+   * is the same one, and never show it twice [{@link noticeSaidAt}].
+   */
+  said_at?: number;
+}
+
+/**
+ * When a `notice` was said, which is what a reader holds it by: its `said_at` where it is one told
+ * again, never later than its own stamp, and its stamp where not.
+ *
+ * Read this way, a notice told again is dated as the first was, so a phone that put the first down
+ * drops it, one holding a newer notice or a clearing keeps that, and one that never had it shows it
+ * with its true age. A `said_at` that is not a time, or is later than the event carrying it, is not
+ * believed: a notice cannot have been said after it was sent.
+ */
+export function noticeSaidAt(payload: Pick<ResponsePayload, 'said_at'>, createdAt: number): number {
+  const said = payload.said_at;
+  return typeof said === 'number' && Number.isSafeInteger(said) && said >= 0 && said < createdAt ? said : createdAt;
 }
 
 export interface LogReview {
