@@ -15,7 +15,7 @@ import type { Event } from 'nostr-tools/core';
 import { openFromGroup, watchtowerAt } from '../src/crypto/group';
 import { KIND_DISTRESS } from '../src/events/kinds';
 import type { DistressPayload } from '../src/events/signal';
-import { CLOCK_APPLY_FROM_SECONDS, clockRefusalOf, stampNow, stampOffset } from '../src/signing-clock';
+import { CLOCK_APPLY_FROM_SECONDS, RESIGN_AT_ONCE_AT_MOST, clockRefusalOf, stampNow, stampOffset } from '../src/signing-clock';
 import { sendDistressUntilAcknowledged, type DistressOptions } from '../src/transport';
 import {
   OPERATOR,
@@ -414,6 +414,122 @@ describe('one relay’s word about the time', () => {
       relays: 2,
       others: [{ url: b.url, reason: 'invalid: created_at too late' }]
     });
+  });
+});
+
+describe('how often an attempt goes again at once after a refusal for its time', () => {
+  /**
+   * A Distress against `r` for at least `attempts` attempts, the ladder's wait taking no time: which
+   * attempts went at once (no wait before them), and the stamp each went on, in seconds from this
+   * machine's clock.
+   */
+  async function attemptsAgainst(r: LocalRelay, clockOffset: () => number | null, attempts: number) {
+    const stamps: number[] = [];
+    r.refuseEvent = (e) => {
+      stamps.push(e.created_at - nowS());
+      return 'invalid: ephemeral event expired';
+    };
+    const log: ('waited' | number)[] = [];
+    const run = distress(guardedPool().pool, [r.url], {
+      backoffMs: 30_000,
+      maxBackoffMs: 30_000,
+      clockOffset,
+      onPhase: (p) => {
+        if (p.phase === 'sending') log.push(p.attempt);
+      },
+      sleep: async () => {
+        log.push('waited');
+      }
+    });
+    await eventually(() => expect(run.said('unreachable').length).toBeGreaterThanOrEqual(attempts), 20_000);
+    run.controller.abort();
+    const atOnce = log.filter((x, i) => typeof x === 'number' && x > 1 && log[i - 1] !== 'waited') as number[];
+    return { run, atOnce, stamps };
+  }
+
+  it('an offset that moves the way the relay asks on every read, fifteen attempts: at most two at once in all, never two in a row', async () => {
+    let reads = 0;
+    const { run, atOnce, stamps } = await attemptsAgainst(await relay(), () => 40 * ++reads, 15);
+    expect(atOnce.length, `went at once on attempts ${atOnce.join(', ')}`).toBeLessThanOrEqual(RESIGN_AT_ONCE_AT_MOST);
+    for (const n of atOnce) expect(atOnce, 'two at once in a row').not.toContain(n + 1);
+    // An attempt that goes at once goes on the stamp its cause named, not on another read.
+    const refused = run.said('unreachable');
+    for (const n of atOnce) {
+      const named = refused.find((u) => u.attempt === n - 1)!.clock!.next;
+      expect(Math.abs(stamps[n - 1]! - named)).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('an offset drifting by a second on every read is the same clock read again: nothing goes at once', async () => {
+    let reads = 0;
+    const { atOnce } = await attemptsAgainst(await relay(), () => 89 + reads++, 6);
+    expect(atOnce).toEqual([]);
+  });
+
+  it('sent again at once only to the relays that refused it for its time: one that said rate-limited waits for the ladder', async () => {
+    const a = await relay();
+    const takenA = strfryClock(a, 90);
+    const b = await relay();
+    let toB = 0;
+    b.refuseEvent = () => {
+      toB++;
+      return 'rate-limited: slow down';
+    };
+    let reads = 0;
+    const waited: number[] = [];
+    const run = distress(guardedPool().pool, [a.url, b.url], {
+      backoffMs: 30_000,
+      maxBackoffMs: 30_000,
+      // Not measured when the first attempt is signed; measured by the time its refusal comes back.
+      clockOffset: () => (reads++ === 0 ? null : 89),
+      sleep: async (ms, signal) => {
+        waited.push(ms);
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, ms);
+          signal?.addEventListener('abort', () => {
+            clearTimeout(t);
+            resolve();
+          });
+        });
+      }
+    });
+    await eventually(() => expect(run.said('sent').length).toBeGreaterThanOrEqual(1), 5_000);
+    expect(run.said('unreachable')[0]!.clock).toMatchObject({
+      relays: 1,
+      others: [{ url: b.url, reason: 'rate-limited: slow down' }],
+      next: 89,
+      again: true
+    });
+    expect(run.said('sent')[0]!.attempt).toBe(2);
+    expect(waited.filter((ms) => ms === 30_000), 'waited out the backoff before signing again').toHaveLength(0);
+    expect(takenA).toHaveLength(1);
+    expect(toB, 'sent again at once to a relay that had asked it to slow down').toBe(1);
+    // The attempt that went at once says where it did not go, and why.
+    await eventually(() => expect(run.said('accounted').some((x) => x.attempt === 2)).toBe(true));
+    const account = run.said('accounted').find((x) => x.attempt === 2)!;
+    expect(account.took).toEqual([a.url]);
+    expect(account.withheld).toEqual([{ url: b.url, reason: expect.stringMatching(/^waits for the next attempt/) }]);
+  });
+
+  it('refused for anything but its time by every relay: nothing at once, whatever the offset does', async () => {
+    const r = await relay();
+    r.refuseEvent = () => 'rate-limited: slow down';
+    let reads = 0;
+    const log: ('waited' | number)[] = [];
+    const run = distress(guardedPool().pool, [r.url], {
+      backoffMs: 30_000,
+      maxBackoffMs: 30_000,
+      clockOffset: () => (reads++ === 0 ? null : 89),
+      onPhase: (p) => {
+        if (p.phase === 'sending') log.push(p.attempt);
+      },
+      sleep: async () => {
+        log.push('waited');
+      }
+    });
+    await eventually(() => expect(run.said('unreachable').length).toBeGreaterThanOrEqual(4), 10_000);
+    run.controller.abort();
+    expect(log.filter((x, i) => typeof x === 'number' && x > 1 && log[i - 1] !== 'waited')).toEqual([]);
   });
 });
 

@@ -30,6 +30,18 @@
 export const CLOCK_APPLY_FROM_SECONDS = 30;
 
 /**
+ * How many attempts of one `Distress` may go at once, on another stamp, after a refusal for their
+ * time, rather than after the ladder's wait.
+ *
+ * Two are what the cases need: a measurement that lands after an attempt was signed, and a
+ * measurement the relays refuse in the direction it moved the stamp, so the next goes on the phone's
+ * own clock. Past that, a stamp the relays keep refusing is no longer the phone's to fix by sending
+ * faster, and the ladder's backoff is what keeps a phone that cannot be helped from flooding relays
+ * that are already refusing it. An attempt sent at once is never followed by another at once.
+ */
+export const RESIGN_AT_ONCE_AT_MOST = 2;
+
+/**
  * The whole seconds to add to this phone's clock when stamping, from its measured offset (positive:
  * the phone is behind). Zero where nothing has been measured, or the offset is too small to move.
  */
