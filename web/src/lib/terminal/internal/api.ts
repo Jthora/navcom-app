@@ -44,8 +44,8 @@ export function internalTeam(): { mission: string; cadenceMinutes: number; ends:
  * leaves takes [core `forSend`], or null if they share none. Never a plain snap of its own: the screen-off
  * path must take the same held state as the page, or send nothing [S3 decision memo §1.3].
  */
-function rounded(fix: { lat: number; lon: number; at?: number } | null | undefined): SentFix | null {
-  return fix ? position.offer(fix) : null;
+function rounded(fix: { lat: number; lon: number; at?: number } | null | undefined, act = false): SentFix | null {
+  return fix ? position.offer(fix, { act }) : null;
 }
 
 /**
@@ -76,7 +76,8 @@ export type CheckInOutcome =
  */
 export async function checkInNow(fix?: { lat: number; lon: number; at?: number } | null): Promise<CheckInOutcome> {
   if (!operator.session) return 'not-signed-on';
-  await operator.routine(rounded(fix));
+  // A person's tap: it carries their position at once, wherever they are [S3 decision memo §1.5 rule 5].
+  await operator.routine(rounded(fix, true));
   if (operator.heldCheckIn !== null) return 'held';
   return operator.error ? 'failed' : 'sent';
 }

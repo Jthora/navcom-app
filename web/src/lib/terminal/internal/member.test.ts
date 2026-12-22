@@ -41,6 +41,8 @@ vi.mock('../position.svelte', async () => {
       get current() {
         return fix;
       },
+      // No departure hold in this stand-in: an act's position is the one in hand.
+      forAct: () => fix,
       // A fix read some other way, rounded by core's one path, as the real module does when it follows nothing.
       offer: (f: { lat: number; lon: number; at?: number }) => {
         if (chosen !== 'coarse' && chosen !== 'exact') return null;

@@ -28,6 +28,8 @@ vi.mock('./position.svelte', () => ({
     get current() {
       return fix;
     },
+    // No departure hold in this stand-in: an act's position is the one in hand.
+    forAct: () => fix,
     start: () => {},
     stop: () => {},
     whenFirstFix: (then: () => void) => {

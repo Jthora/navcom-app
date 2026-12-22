@@ -107,9 +107,18 @@ afterEach(() => {
   else delete (globalThis as Record<string, unknown>).navigator;
 });
 
-/** Signs on, takes the first fix from the watch, and lets it go to the watch: the phone then stands still. */
+/**
+ * Where they signed on, a kilometre and more north of where they stand still: past any H the departure
+ * rule draws, so the fix at HERE is the one that ends the hold [S3 decision memo §1.5].
+ */
+const DOOR = { latitude: 40.7228, longitude: -74.006, accuracy: 8 };
+
+/** Signs on, walks out of the departure rule's disc, and lets the first fix go to the watch: the phone then stands still. */
 async function outAndStill(): Promise<number> {
   await session.operator.signOn('Downtown', 2, 30);
+  watchCallback!({ coords: DOOR, timestamp: Date.now() });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(fixesSent()).toHaveLength(0);
   const taken = Date.now();
   watchCallback!({ coords: HERE, timestamp: taken });
   await vi.advanceTimersByTimeAsync(10);
