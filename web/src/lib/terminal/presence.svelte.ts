@@ -25,6 +25,7 @@ import { sendRoutine } from './refusing.svelte';
 import { subscribeLive } from './subscribe';
 import { kemKeys } from './pq.svelte';
 import { onWipe } from './storage';
+import { measuredClock } from './measured-clock';
 
 /** How often presence is republished, and therefore how quickly a peer appears. */
 export const HEARTBEAT_SECONDS = 60;
@@ -206,7 +207,8 @@ export const presence = {
       identity.secretKey,
       to,
       (peer) => ({ ...payload, watching: watched.has(peer) }),
-      Math.floor(Date.now() / 1000),
+      // On the measured clock: a `20913` is ephemeral, and strfry refuses one a minute behind its own.
+      measuredClock.now(),
       kemKeys()
     );
     // Settled, not raced: one peer's relay failing must not stop the others being told. Routine, so

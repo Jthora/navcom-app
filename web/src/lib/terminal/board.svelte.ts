@@ -406,7 +406,8 @@ async function noticeTo(operator: string, text: string | null, at: number): Prom
     text,
     provenance: null
   };
-  const event = finalizeEvent(buildResponse(secret, operator, signOn, payload, at), secret);
+  // `at` is this phone's own clock, as the screen reads it beside the words; the stamp is the measured one.
+  const event = finalizeEvent(buildResponse(secret, operator, signOn, payload, measuredClock.stamp(at)), secret);
   return (await publishEach(usable([...last.heardOn, ...watchRelays()]), event)).length > 0;
 }
 
@@ -845,10 +846,12 @@ export const board = {
     const signed = identity
       ? signAnswer(identity.secretKey, { watch: getPublicKey(secret), operator: item.operator, ids: [names] }, payload)
       : payload;
-    const event = finalizeEvent(
-      buildResponse(secret, item.operator, names, signed, Math.floor(Date.now() / 1000)),
-      secret
-    );
+    /*
+     * On this phone's clock as measured [`measured-clock.ts`], as everything it signs to a relay that
+     * may refuse it for its time: a `20912` is ephemeral, and a holder whose phone ran a minute slow
+     * had every answer refused by every relay running strfry, a `Distress` answer among them.
+     */
+    const event = finalizeEvent(buildResponse(secret, item.operator, names, signed, measuredClock.now()), secret);
     /*
      * Taken off the board only once it has actually gone.
      *
@@ -910,7 +913,7 @@ export const board = {
       text: 'You are past the time you gave. Check in if you are still out, or stand down if you are home.',
       provenance: null
     };
-    const event = finalizeEvent(buildResponse(secret, operator, signOn, payload, Math.floor(Date.now() / 1000)), secret);
+    const event = finalizeEvent(buildResponse(secret, operator, signOn, payload, measuredClock.now()), secret);
     const took = await publishEach(usable([...last.heardOn, ...watchRelays()]), event);
     if (took.length === 0) return false;
     askedAt = { ...askedAt, [operator]: Math.floor(Date.now() / 1000) };
@@ -944,7 +947,7 @@ export const board = {
         text: text.trim(),
         provenance: null
       };
-      const event = finalizeEvent(buildResponse(secret, e.operator, signOn, payload, Math.floor(Date.now() / 1000)), secret);
+      const event = finalizeEvent(buildResponse(secret, e.operator, signOn, payload, measuredClock.now()), secret);
       if ((await publishEach(usable([...last.heardOn, ...watchRelays()]), event)).length > 0) reached.push(e.callsign);
     }
     if (reached.length > 0) {

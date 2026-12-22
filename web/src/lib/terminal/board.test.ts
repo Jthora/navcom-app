@@ -33,8 +33,15 @@ vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), pq: { known: {} } }));
 /** This phone's clock against the site's, as `measured-clock.ts` hands it over: nothing measured unless a test says. */
 const clock = vi.hoisted(() => ({ offset: null as number | null }));
 vi.mock('./measured-clock', async () => {
-  const { stampNow } = await import('@navcom/core');
-  return { measuredClock: { offset: () => clock.offset, now: () => stampNow(clock.offset), read: async () => {} } };
+  const { stampNow, stampOffset } = await import('@navcom/core');
+  return {
+    measuredClock: {
+      offset: () => clock.offset,
+      now: () => stampNow(clock.offset),
+      stamp: (at: number) => at + stampOffset(clock.offset),
+      read: async () => {}
+    }
+  };
 });
 
 /** The watch's relays, as Setup last saved them. A holder can change them mid-shift. */
@@ -649,6 +656,98 @@ describe('the watch’s own state, stamped on this phone’s measured clock', ()
     const station = signed().at(-1)!;
     expect(station.created_at).toBeGreaterThanOrEqual(before);
     expect(station.created_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+  });
+});
+
+describe('what the watch sends the people out, from a holder whose phone is 90 s slow', () => {
+  /**
+   * Whether a relay running strfry's defaults, its clock 90 s ahead of this phone's, takes it: a
+   * `20912` is ephemeral, and one stamped more than 60 s behind its clock is refused.
+   */
+  const taken = (e: Event) => e.created_at >= Math.floor(Date.now() / 1000) + 90 - 60;
+  const responses = () => published.filter((p) => p.event.kind === KIND_RESPONSE).map((p) => p.event);
+  const kite = newSecretKey();
+  const kitePub = getPublicKey(kite);
+  const out = () =>
+    deliver(
+      finalizeEvent(
+        buildSignal(kite, to, 'on-station', {
+          callsign: 'Kite', area: 'north', expected_duration: 60, routine_interval: null, share_position: false, position: null
+        }, T),
+        kite
+      )
+    );
+
+  it('an answer: refused on the phone’s own clock, taken once its offset is measured, and moved no further', async () => {
+    const ask = () => finalizeEvent(buildSignal(kite, to, 'query', { text: 'bed tonight', area: 'north' }, T + 20), kite);
+    deliver(ask());
+    expect(await board.answer(board.waiting[0]!, 'St Mark’s, till 11')).toBe(true);
+    expect(taken(responses().at(-1)!), 'the failure this fixes did not happen without it').toBe(false);
+
+    clock.offset = 89;
+    deliver(ask());
+    const before = Math.floor(Date.now() / 1000);
+    expect(await board.answer(board.waiting.at(-1)!, 'St Mark’s, till 11')).toBe(true);
+    const sent = responses().at(-1)!;
+    expect(taken(sent)).toBe(true);
+    expect(sent.created_at).toBeGreaterThanOrEqual(before + 89);
+    expect(sent.created_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 89);
+  });
+
+  it('an answer to a Distress is taken', async () => {
+    clock.offset = 89;
+    deliver(finalizeEvent(buildDistress(kite, to, { position: null, area: 'north' }, T + 5), kite));
+    expect(await board.answer(board.distress[0]!, 'on my way')).toBe(true);
+    expect(taken(responses().at(-1)!)).toBe(true);
+  });
+
+  it('asking somebody past their time to check in is taken', async () => {
+    clock.offset = 89;
+    out();
+    published.length = 0;
+    expect(await board.askToCheckIn(kitePub)).toBe(true);
+    expect(responses()).toHaveLength(1);
+    expect(taken(responses()[0]!)).toBe(true);
+  });
+
+  it('an Assist passed on is taken', async () => {
+    clock.offset = 89;
+    out();
+    const owl = newSecretKey();
+    deliver(finalizeEvent(buildSignal(owl, to, 'assist', { urgency: 'now', area: 'north' }, T + 30), owl));
+    published.length = 0;
+    expect(await board.passOn(board.waiting.find((w) => w.type === 'assist')!, 'Owl asks for someone, now.')).toEqual(['Kite']);
+    expect(responses().every(taken)).toBe(true);
+  });
+
+  it('what the watch told everybody is taken, told again on the same stamp, and its time on screen stays on this phone’s clock', async () => {
+    clock.offset = 89;
+    const before = Math.floor(Date.now() / 1000);
+    out();
+    published.length = 0;
+    expect(await board.tellOut('Police line across 8th Ave at 33rd.')).toEqual(['Kite']);
+    const told = responses()[0]!;
+    expect(taken(told)).toBe(true);
+    // The screen reads it against this phone's clock: never minutes into its future.
+    expect(board.told!.at).toBeGreaterThanOrEqual(before);
+    expect(board.told!.at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+    expect(told.created_at).toBe(board.told!.at + 89);
+
+    // Somebody signing on later is told it as first said: the same stamp.
+    const owl = newSecretKey();
+    deliver(withTeam(owl, T + 60, 'Owl', undefined));
+    await new Promise((r) => setTimeout(r, 20));
+    const again = responses().filter((e) => e.tags.some((t) => t[0] === 'p' && t[1] === getPublicKey(owl)));
+    expect(again).toHaveLength(1);
+    expect(again[0]!.created_at).toBe(told.created_at);
+
+    published.length = 0;
+    expect(await board.clearNotice()).toBe(true);
+    expect(responses().length).toBeGreaterThan(0);
+    for (const e of responses()) {
+      expect(taken(e)).toBe(true);
+      expect(e.created_at, 'the clearing is not later than what it clears').toBeGreaterThan(told.created_at);
+    }
   });
 });
 

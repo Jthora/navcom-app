@@ -140,6 +140,11 @@ function targets(): string[] {
  * Sends a signal to the watch, and keeps each relay's answer [relay-lists §7]: a relay that refused
  * this phone's last signal is not counted as one the watch is heard on, because a `Distress` from
  * this phone would be refused there too. Kept when no relay took it as well, before it is thrown.
+ *
+ * **Stamped on this phone's clock as measured** [`measured-clock.ts`], every type of it: a `20910` is
+ * ephemeral, and a relay running strfry's defaults refuses one stamped more than a minute behind its
+ * clock, so a phone a minute slow had its sign-on, its check-ins, its questions and its stand-down
+ * refused by every relay in the commons, as its `Distress` was.
  */
 async function signal(
   relays: string[],
@@ -147,7 +152,7 @@ async function signal(
   address: WatchtowerAddress,
   type: SignalType,
   payload: SignalPayload,
-  createdAt?: number
+  createdAt: number = measuredClock.now()
 ) {
   try {
     return await sendSignal(pool(), relays, secret, address, type, payload, (result: PublishResult) => heard.answered(result), createdAt);
@@ -805,9 +810,10 @@ export const operator = {
    */
   async acknowledge(distressId: string) {
     const { config, identity } = ctx();
-    // Stamped on this phone's measured clock: an acknowledgement is ephemeral, and a phone a minute
-    // slow had it refused by every relay running strfry, while the escalation went on paging.
-    await signal(targets(), identity.secretKey, watchAddress(config), 'distress-ack', { distress_id: distressId }, measuredClock.now());
+    // Stamped on this phone's measured clock, as every signal is [`signal`]: an acknowledgement is
+    // ephemeral, and a phone a minute slow had it refused by every relay running strfry, while the
+    // escalation went on paging.
+    await signal(targets(), identity.secretKey, watchAddress(config), 'distress-ack', { distress_id: distressId });
   },
 
   /**
@@ -847,7 +853,8 @@ export const operator = {
     const relays = watchTargets();
     if (relays.length === 0) return none('every relay this watch names is one nothing is sent to.');
     const event = finalizeEvent(
-      buildSignal(identity.secretKey, address, 'wake-others', { distress_id: attempt }, Math.floor(Date.now() / 1000)),
+      // On the measured clock, as every signal is: somebody on call whose phone is a minute slow wakes nobody otherwise.
+      buildSignal(identity.secretKey, address, 'wake-others', { distress_id: attempt }, measuredClock.now()),
       identity.secretKey
     );
     /*

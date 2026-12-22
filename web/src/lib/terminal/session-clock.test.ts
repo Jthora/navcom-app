@@ -8,7 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Event } from 'nostr-tools/core';
 import type { Filter } from 'nostr-tools/filter';
-import { KIND_DISTRESS, KIND_SIGNAL, newSecretKey, publicKeyOf, stampNow } from '@navcom/core';
+import { KIND_DISTRESS, KIND_SIGNAL, newSecretKey, openFromGroup, publicKeyOf, stampNow, stampOffset } from '@navcom/core';
 
 const WATCH = newSecretKey();
 const W = publicKeyOf(WATCH);
@@ -16,7 +16,9 @@ const ME = newSecretKey();
 const MY = publicKeyOf(ME);
 
 vi.mock('./identity', () => ({ loadIdentity: () => ({ secretKey: ME, pubkey: MY, callsign: 'Wren' }) }));
-vi.mock('./config', () => ({ loadConfig: () => ({ pubkey: W, relays: ['wss://r'], holders: [] }), storedWatch: () => null }));
+/** The watch: held on phones where a test says, so what it is told goes without waiting on a box's answer. */
+const watchCfg = vi.hoisted(() => ({ holders: [] as string[] }));
+vi.mock('./config', () => ({ loadConfig: () => ({ pubkey: W, relays: ['wss://r'], holders: watchCfg.holders }), storedWatch: () => null }));
 vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}) }));
 
 /** This phone's clock against the site's, as the measurement would hand it over. */
@@ -25,6 +27,7 @@ vi.mock('./measured-clock', () => ({
   measuredClock: {
     offset: () => clock.offset,
     now: () => stampNow(clock.offset),
+    stamp: (at: number) => at + stampOffset(clock.offset),
     read: async () => void clock.reads++
   }
 }));
@@ -78,6 +81,7 @@ beforeEach(async () => {
   relayAhead = 0;
   clock.offset = null;
   clock.reads = 0;
+  watchCfg.holders = [];
   vi.resetModules();
   session = await import('./session.svelte');
 });
@@ -153,5 +157,71 @@ describe('a Distress from a phone 90 s slow that has never been measured', () =>
     expect(session.operator.distress.some((p) => p.phase === 'sent')).toBe(false);
     expect(taken).toHaveLength(0);
     session.operator.standDownDistress();
+  });
+});
+
+describe('every other signal this phone sends the watch, from a phone 90 s slow', () => {
+  /** What the relay took of one type, by its `t` tag. */
+  const tookOf = (type: string) => taken.filter((e) => e.kind === KIND_SIGNAL && e.tags.some((t) => t[0] === 't' && t[1] === type));
+  const sentOf = (type: string) => published.filter((e) => e.kind === KIND_SIGNAL && e.tags.some((t) => t[0] === 't' && t[1] === type));
+
+  beforeEach(() => {
+    // A watch held on phones: a signal is told once a relay has it, with no box's answer to wait on.
+    watchCfg.holders = [W];
+    relayAhead = 90;
+  });
+
+  it('on its own clock, its sign-on is refused: the failure this fixes', async () => {
+    await session.operator.signOn('Downtown', 2, 30);
+    expect(sentOf('on-station')).toHaveLength(1);
+    expect(tookOf('on-station')).toHaveLength(0);
+  });
+
+  it('measured, its sign-on, check-in, question and stand-down are all taken, each stamped by the offset and no further', async () => {
+    clock.offset = 89;
+    const before = Math.floor(Date.now() / 1000);
+    await session.operator.signOn('Downtown', 2, 30);
+    await session.operator.routine(null);
+    await session.operator.query('bed tonight');
+    await session.operator.standDown();
+    for (const type of ['on-station', 'routine', 'query', 'stood-down']) {
+      const got = tookOf(type);
+      expect(got, `${type} was refused`).toHaveLength(1);
+      expect(got[0]!.created_at).toBeGreaterThanOrEqual(before + 89);
+      expect(got[0]!.created_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 89);
+    }
+  });
+
+  it('a check-in held for signal goes once it can, on the measured clock, and still says when it was pressed', async () => {
+    const window = new EventTarget();
+    vi.stubGlobal('window', window);
+    try {
+      await session.operator.signOn('Downtown', 2, 30);
+      const pressed = Math.floor(Date.now() / 1000);
+      await session.operator.routine(null);
+      expect(tookOf('routine'), 'taken on the phone’s own clock').toHaveLength(0);
+      expect(session.operator.heldCheckIn).not.toBeNull();
+
+      clock.offset = 89;
+      window.dispatchEvent(new Event('online'));
+      await until(() => tookOf('routine').length === 1, 4_000, 'the held check-in taken');
+      const sent = tookOf('routine')[0]!;
+      expect(sent.created_at).toBeGreaterThanOrEqual(pressed + 89);
+      // The press, as this phone's clock read it: never moved later, so it can only read older.
+      const inside = openFromGroup<{ checked_in_at?: number }>(WATCH, MY, sent.content);
+      expect(inside.checked_in_at).toBeGreaterThanOrEqual(pressed);
+      expect(inside.checked_in_at).toBeLessThanOrEqual(pressed + 1);
+      await until(() => session.operator.heldCheckIn === null, 2_000, 'the held check-in let go once it went');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('somebody on call waking the others is taken', async () => {
+    clock.offset = 89;
+    // It goes at once and then waits on the watch's answer, which nothing here sends.
+    void session.operator.wakeOthers(A);
+    await until(() => sentOf('wake-others').length === 1, 2_000, 'the wake sent');
+    expect(tookOf('wake-others')).toHaveLength(1);
   });
 });

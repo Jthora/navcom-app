@@ -45,7 +45,7 @@
  *
  * Nothing here is stored: a measurement is about this phone now, and a reload measures again.
  */
-import { stampNow } from '@navcom/core';
+import { stampNow, stampOffset } from '@navcom/core';
 
 /** A read whose round trip took longer than this says too little about when the server answered. */
 export const MAX_TRIP_MS = 5_000;
@@ -143,6 +143,15 @@ export const measuredClock = {
   /** Now, as a stamp for a signal a relay may refuse for its time: core's `stampNow` on {@link offset}. */
   now(): number {
     return stampNow(offset());
+  },
+
+  /**
+   * A moment on this phone's own clock, in unix seconds, as a stamp: moved as {@link now} moves now.
+   * For a time this phone keeps on its own clock and signs later -- what the watch told everybody,
+   * dated as first said -- so the screen beside it still reads it against this phone's clock.
+   */
+  stamp(at: number): number {
+    return at + stampOffset(offset());
   },
 
   /**
