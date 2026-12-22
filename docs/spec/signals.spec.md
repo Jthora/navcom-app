@@ -248,8 +248,9 @@ they were.
   `checked_in_at`, in unix seconds, sealed with the rest (2026-12). A `20910` is ephemeral, and a
   relay may refuse one stamped more than a minute before its own clock (strfry's default, which
   `relay.damus.io` and `nos.lol` run): stamped when it was pressed, a check-in kept longer than a
-  minute was refused on every retry and never arrived. Its fix keeps its own `at`, and a fix with
-  none is given the press
+  minute was refused on every retry and never arrived. Signed when it goes means on the client's clock
+  as measured (*A client's clock, measured*, below), as every signal is; `checked_in_at` stays on the
+  phone's own clock. Its fix keeps its own `at`, and a fix with none is given the press
 - A watch counts the check-in from `checked_in_at`, read never later than the signal's own time, and
   reads the signal's arrival as contact. A fix it carries is never dated later than the press
 - Without `checked_in_at`, a watch counts it from the signal's own time, as before. One that is not
@@ -657,9 +658,32 @@ no tag on the event. Both parts were wrong, and the implementation deliberately 
   threshold** (`stale_after_seconds`, 300 by default): the daemon's `max_event_age_seconds`, and
   the executor's, which is the larger of its paging window and that threshold. A node refuses a
   narrower window at startup. That is what keeps the phone from guessing: one whose clock is far
-  enough off to be ignored already reads the watch as Dark — stale, or a clock it cannot trust —
-  before it sends. A narrower window broke exactly this: at 120 seconds, a phone 200 seconds fast
-  read the watch as up while every Distress it sent was ignored
+  enough off to be ignored, and that has not measured it, already reads the watch as Dark — stale, or
+  a clock it cannot trust — before it sends; one that has measured it stamps what it sends on the
+  measurement (*A client's clock, measured*, below), and is not ignored for its clock. A narrower
+  window broke exactly this: at 120 seconds, a phone 200 seconds fast read the watch as up while
+  every Distress it sent was ignored
+
+### A client's clock, measured
+
+(2026-12-22.) Relays running strfry's defaults refuse an ephemeral event stamped more than 60 s behind
+their clock, so a client a minute slow had every signal refused. Every ephemeral event a client signs —
+a `20910` of any type, a `20911`, a `20912` from a holder's board, peer and public presence — and a
+holder's watch state is stamped on the client's clock **as measured**:
+
+- Measured from the `Date` of an HTTPS answer from the site that served the client (`/version.json`;
+  the Android app, whose pages are its own, asks `https://navcom.app/version.json`), against the middle
+  of the round trip. A trip over 5 s is not used, and a read unanswered after 5 s is given up. The
+  stamp moves by the measurement's bound nearest zero, never further, and not at all under 30 s
+- Dropped once the client's wall and monotonic clocks drift more than 2 s apart (the clock was set, or
+  the client slept), and read again before the next stamp, no more often than every 30 s while none
+  holds. With none, the client stamps on its own clock
+- A time the client took on its own clock inside a payload — `checked_in_at`, a fix's `at` — is never
+  moved later by it; a `Distress`'s fix moves with its stamp only when the stamp moves earlier
+- A `Distress` attempt no relay took because one refused it for its time goes again at once on a
+  different stamp only to the relays that refused it for its time, never twice in a row and at most
+  twice in a `Distress`; every other attempt waits the usual backoff. The client says its clock is
+  wrong only where the measurement says so or, with none, more than one relay does
 
 ### The answer signature
 
