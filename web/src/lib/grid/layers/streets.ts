@@ -18,6 +18,7 @@ import engineUrl from 'maplibre-gl/dist/maplibre-gl.mjs?url';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { PMTiles, type RangeResponse, type Source } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
+import { METRES_PER_DEGREE } from '@navcom/core/position';
 import { ringOf, stampOf, trailLine, type Blip } from '$lib/map/blips';
 import { holderOf, tileEdges, type StreetArea } from '$lib/map/tiles';
 import { localFirst } from '$lib/map/labels';
@@ -112,7 +113,7 @@ const empty = { type: 'FeatureCollection' as const, features: [] };
  */
 function ring(b: Blip): [number, number][] {
   const out: [number, number][] = [];
-  const dLat = (ringOf(b) ?? 0) / 111_320;
+  const dLat = (ringOf(b) ?? 0) / METRES_PER_DEGREE;
   const dLon = dLat / Math.cos((b.lat * Math.PI) / 180);
   for (let i = 0; i <= 32; i++) {
     const a = (i / 32) * 2 * Math.PI;

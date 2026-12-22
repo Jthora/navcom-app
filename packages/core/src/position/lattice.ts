@@ -49,24 +49,41 @@ export function rowOf(lat: number, metres: number): number {
 }
 
 /**
- * The columns of a row that lie wholly inside [-180, 180]: |i| ≤ this. What is left at the
- * antimeridian is one narrow seam column, narrower than a step, whose point is 180.
+ * The columns of a row that lie wholly inside [-180, 180]: |i| ≤ this, centred on i × the step. What is
+ * left at the antimeridian is the seam [`seamOf`].
  */
 export function lastColumn(metres: number, rowLat: number): number {
   return Math.floor(180 / colStep(metres, rowLat) - 0.5);
 }
 
-/** The longitude of the column nearest `lon` in the row at `rowLat`: a lattice point, or 180 at the seam. */
-export function columnLon(lon: number, metres: number, rowLat: number): number {
+/**
+ * The seam at the antimeridian, where the columns centred on 0 run out: the width left, in degrees, is
+ * under two steps. Up to one step it is one column whose point is 180; past that, two, one each side,
+ * so no cell is ever wider than a step and the bound holds there as everywhere [memo §1.1, §1.2].
+ */
+function seamOf(metres: number, rowLat: number): { edge: number; half: number; east: number; west: number } {
   const step = colStep(metres, rowLat);
-  const i = Math.round(wrapLon(lon) / step);
-  return Math.abs(i) > lastColumn(metres, rowLat) ? 180 : i * step;
+  const edge = (lastColumn(metres, rowLat) + 0.5) * step;
+  const width = 2 * (180 - edge);
+  return width <= step
+    ? { edge, half: width / 2, east: 180, west: 180 }
+    : { edge, half: width / 4, east: 180 - width / 4, west: -180 + width / 4 };
 }
 
-/** How far the column at `cellLon` reaches either side of its point, in degrees of longitude. */
-export function columnHalfWidth(cellLon: number, metres: number, rowLat: number): number {
+/** The longitude of the column containing `lon` in the row at `rowLat`: a column's point, or a seam's. */
+export function columnLon(lon: number, metres: number, rowLat: number): number {
   const step = colStep(metres, rowLat);
-  return cellLon === 180 ? 180 - (lastColumn(metres, rowLat) + 0.5) * step : step / 2;
+  const x = wrapLon(lon);
+  const i = Math.round(x / step);
+  if (Math.abs(i) <= lastColumn(metres, rowLat)) return i * step;
+  const seam = seamOf(metres, rowLat);
+  return x >= 0 ? seam.east : seam.west;
+}
+
+/** How far the column whose point is `cellLon` reaches either side of it, in degrees of longitude. */
+export function columnHalfWidth(cellLon: number, metres: number, rowLat: number): number {
+  const seam = seamOf(metres, rowLat);
+  return Math.abs(cellLon) > seam.edge ? seam.half : colStep(metres, rowLat) / 2;
 }
 
 /**
@@ -89,10 +106,11 @@ export function onLattice(lat: number, lon: number, metres: number): boolean {
   const step = rowStep(metres);
   const j = Math.round(lat / step);
   if (Math.abs(lat - j * step) > 1e-9 || Math.abs(j * step) > 90 + 1e-9) return false;
-  if (lon === 180) return true;
   const cs = colStep(metres, j * step);
   const i = Math.round(lon / cs);
-  return Math.abs(lon - i * cs) <= 1e-9 && Math.abs(i) <= lastColumn(metres, j * step);
+  if (Math.abs(i) <= lastColumn(metres, j * step)) return Math.abs(lon - i * cs) <= 1e-9;
+  const seam = seamOf(metres, j * step);
+  return Math.abs(lon - seam.east) <= 1e-9 || Math.abs(lon - seam.west) <= 1e-9;
 }
 
 /**

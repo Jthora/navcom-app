@@ -10,7 +10,19 @@
  * dropped point sent as a spot report (a place, not a position) never meet any of this.
  */
 import { accuracyOf, type Position } from '../events/signal.js';
-import { COARSE_M, POLEWARD_LIMIT_DEG, onLattice, snap } from './lattice.js';
+import {
+  COARSE_M,
+  METRES_PER_DEGREE,
+  POLEWARD_LIMIT_DEG,
+  axisMetres,
+  columnHalfWidth,
+  columnLon,
+  onLattice,
+  rowOf,
+  rowStep,
+  snap,
+  wrapLon
+} from './lattice.js';
 
 /**
  * A fix as the phone gave it: memory only, and it cannot be written down or sent.
@@ -125,15 +137,57 @@ export const BASE_ACCURACY_LINE_M = 100;
 export const R95_PER_R68 = 1.62;
 
 /**
- * What one sharer's rounding remembers between fixes, in memory only: the phone's accuracy over the
- * last {@link WORST_WINDOW_SECONDS}. Started fresh by every start, stop, wipe and reload.
+ * How far past a held cell's edge, on either axis, a fix must be before the cell changes: the stopgap's
+ * fixed, public margin [S3 decision memo §1.3; 02 §2.3]. It stops a phone at an edge flipping between
+ * two cells 10 to 22 times an hour, and it ships only with the departure rule.
+ */
+export const MARGIN_M = 100;
+
+/**
+ * The most a sent point may be from the fix, in lattice metres: 5 m inside *within 500 m*, so the label
+ * is a worst case, not a percentile [memo §1.1].
+ */
+export const BOUND_M = 495;
+
+/*
+ * The bound, by construction: a per-axis error of at most c/2 + M (a keyed scheme adds B), so at most
+ * √2 of that across both. Asserted on the constants when this loads, so no change to them can ship one
+ * that breaks the promise [memo A1].
+ */
+if (Math.SQRT2 * (COARSE_M / 2 + MARGIN_M) > BOUND_M) throw new Error('the coarse grid and its margin break within 500 m');
+
+/**
+ * What one sharer's rounding remembers between fixes, in memory only: the cell it holds, and the
+ * phone's accuracy over the last {@link WORST_WINDOW_SECONDS}. Started fresh by every start, stop, wipe
+ * and reload, and the held cell by a change of grid.
  */
 export interface CoarseState {
+  held: { metres: number; lat: number; lon: number } | null;
   recent: { at: number; accuracy: number | null }[];
 }
 
 export function coarseState(): CoarseState {
-  return { recent: [] };
+  return { held: null, recent: [] };
+}
+
+/**
+ * The cell a fix is held in, per axis [memo §1.2, with B = 0 for the public grid]: with none held, the
+ * plain snap. Otherwise the row first: it changes only once the fix is {@link MARGIN_M} past the held
+ * row's edge, to the row containing the fix. Then the column, judged within the row just held: in a
+ * new row, the column nearest the one held (rows' columns do not line up on a sphere), changing only
+ * once the fix is the margin past its edge. Each axis switches on its own, and a diagonal crossing
+ * switches both in one update. After every update |north| and |east| are each at most c/2 + M.
+ */
+function holdCell(raw: RawFix, metres: number, held: CoarseState['held']): { lat: number; lon: number } {
+  if (!held || held.metres !== metres) return snap(raw.lat(), raw.lon(), metres);
+  const half = rowStep(metres) / 2;
+  const marginLat = MARGIN_M / METRES_PER_DEGREE;
+  const dy = raw.lat() - held.lat;
+  const lat = dy >= half + marginLat || dy < -(half + marginLat) ? rowOf(raw.lat(), metres) * rowStep(metres) : held.lat;
+  const kept = lat === held.lat ? held.lon : columnLon(held.lon, metres, lat);
+  const reach = columnHalfWidth(kept, metres, lat) + MARGIN_M / (METRES_PER_DEGREE * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));
+  const dx = wrapLon(raw.lon() - kept);
+  return { lat, lon: dx >= reach || dx < -reach ? columnLon(raw.lon(), metres, lat) : kept };
 }
 
 /** The worst 68% accuracy over the window, this fix's included; null where any of it was unknown. */
@@ -181,8 +235,8 @@ export function forSendBreaches(): number {
  * cannot be rounded: then nothing is sent, and the phone says *couldn't round your position; nothing
  * was sent*. A `Distress` sends its area instead (invariant 2).
  *
- * `state` is the sharer's own, kept between fixes; without one (a spot report, a fix read some other
- * way) only this fix's accuracy counts.
+ * `state` is the sharer's own, kept between fixes: the held cell and the accuracy window. Without one
+ * (a spot report, a fix read some other way) it is a plain snap, and only this fix's accuracy counts.
  *
  * `at` is the fix's own time, never the moment it was rounded [07 F9]. `accuracy_m` is set per grid
  * [memo §2.2]: it is for the ring alone, and nothing that decides a send reads it.
@@ -194,7 +248,7 @@ export function forSend(raw: RawFix, choice: 'coarse' | 'exact', state?: CoarseS
     return { lat: raw.lat(), lon: raw.lon(), precision_m: 0, at: raw.at(), ...bucketUp(raw.accuracy()) } as SentFix;
   }
   if (Math.abs(raw.lat()) > POLEWARD_LIMIT_DEG) return null;
-  const cell = snap(raw.lat(), raw.lon(), metres);
+  const cell = holdCell(raw, metres, state?.held ?? null);
   const out = {
     lat: cell.lat,
     lon: cell.lon,
@@ -203,9 +257,14 @@ export function forSend(raw: RawFix, choice: 'coarse' | 'exact', state?: CoarseS
     // The base grid always says, so saying says nothing; a rough grid never does.
     ...(metres === COARSE_M ? { accuracy_m: worst !== null && worst <= BASE_ACCURACY_LINE_M ? BASE_ACCURACY_LINE_M : COARSE_M } : {})
   };
-  if (!isSendablePosition(out)) {
+  // The guard: on its lattice, and inside the bound. A property test proves this unreachable; were it
+  // reached, nothing is sent, and it is counted, never logged with a coordinate.
+  const off = axisMetres(out, { lat: raw.lat(), lon: raw.lon() }, out.lat);
+  const most = metres / 2 + MARGIN_M + 1e-6;
+  if (!isSendablePosition(out) || off.north > most || off.east > most) {
     breaches++;
     return null;
   }
+  if (state) state.held = { metres, lat: out.lat, lon: out.lon };
   return out as SentFix;
 }

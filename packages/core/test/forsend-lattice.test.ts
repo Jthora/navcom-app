@@ -14,6 +14,7 @@ import {
   gridFor,
   isSendablePosition,
   isValidPosition,
+  metresBetween,
   newSecretKey,
   onLattice,
   publicKeyOf,
@@ -58,11 +59,14 @@ describe('forSend', () => {
     expect(forSend(new RawFix(38.627, -90.199, 12, null, 1_000), 'coarse')!.at).toBe(1_000);
   });
 
-  it('wraps at the antimeridian: nothing past 180, and both sides of the seam are one cell', () => {
-    const east = forSend(new RawFix(10, 179.9999, 10, null, 0), 'coarse')!;
-    const west = forSend(new RawFix(10, -179.9999, 10, null, 0), 'coarse')!;
-    expect(Math.abs(east.lon)).toBeLessThanOrEqual(180);
-    expect(east).toEqual(west);
+  it('wraps at the antimeridian: nothing past 180, and no seam cell wider than a step', () => {
+    for (let lat = -85; lat <= 85; lat += 0.37) {
+      for (const lon of [179.9999, -179.9999, 180, -180, 179.996, -179.996]) {
+        const out = forSend(new RawFix(lat, lon, 10, null, 0), 'coarse')!;
+        expect(Math.abs(out.lon)).toBeLessThanOrEqual(180);
+        expect(metresBetween(out, { lat, lon }), `${lat},${lon}`).toBeLessThanOrEqual(Math.SQRT2 * 250 + 1e-6);
+      }
+    }
   });
 
   it('refuses the base grid past 85°, where its bound in true metres does not hold', () => {

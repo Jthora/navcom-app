@@ -23,6 +23,7 @@
  * says how many are near an edge, and the area's screen names each and its neighbour.
  */
 
+import { METRES_PER_DEGREE } from '@navcom/core/position';
 import { METRES_PER_UNIT, inside, project, unproject, type Shape } from '../topology';
 import { layerData, mapLayers, overlaps, type Box, type Overlay } from '../layer.svelte';
 import type { View } from '../pick';
@@ -92,7 +93,7 @@ function groundOf(s: Shape): Float64Array[] {
  * the antimeridian is a seam where the shape goes on, not an edge.
  */
 function edgeMetres(s: Shape, lon: number, lat: number): number {
-  const kx = 111_320 * Math.max(Math.cos((lat * Math.PI) / 180), 1e-6);
+  const kx = METRES_PER_DEGREE * Math.max(Math.cos((lat * Math.PI) / 180), 1e-6);
   const ky = 110_574;
   let best = Infinity;
   for (const r of groundOf(s)) {

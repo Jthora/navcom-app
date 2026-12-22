@@ -7,6 +7,7 @@
  * A ring is packed as lon0, lat0, lon1, lat1, … and closed: its last point is its first. Float32 is
  * enough for a ring decoded from a quantised file on the phone, about 2 m at a longitude of 180°.
  */
+import { METRES_PER_DEGREE } from '../position/lattice.js';
 
 export type LonLatRing = Float64Array | Float32Array;
 /** West, south, east, north, in degrees. */
@@ -74,7 +75,7 @@ export function holds(rings: readonly LonLatRing[], lon: number, lat: number): b
  * shape continues on its other side, so a caller asking about neighbours passes `seams: false`.
  */
 export function edgeMetres(rings: readonly LonLatRing[], lon: number, lat: number, seams = true): number {
-  const kx = 111_320 * Math.max(Math.cos(lat * RAD), 1e-6);
+  const kx = METRES_PER_DEGREE * Math.max(Math.cos(lat * RAD), 1e-6);
   const ky = 110_574;
   let best = Infinity;
   for (const r of rings) {
