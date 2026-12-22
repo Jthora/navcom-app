@@ -29,6 +29,26 @@ export function bearing(from: LatLon, to: LatLon): number {
   return (Math.atan2(east, north) * (180 / Math.PI) + 360) % 360;
 }
 
+/**
+ * Where `to` is drawn on a radar centred on `from`: x to the right and y down, as SVG draws, at
+ * `scale` units to the metre, and held at `edge` from the middle when it is farther, still saying
+ * which way.
+ *
+ * Heading up puts the way the phone faces at the top. A bearing is clockwise from north, so what a
+ * person sees is the bearing *less* the heading: dead ahead is up, a quarter turn clockwise of it is
+ * right. That turns the world anticlockwise on the screen by the heading, which is the same turn
+ * the radar gives its N with SVG's `rotate(-heading)`. North up is a heading of 0.
+ */
+export function onRadar(from: LatLon, to: LatLon, heading: number | null, scale: number, edge: number): { x: number; y: number } {
+  const { east, north } = offset(from, to);
+  const a = ((heading ?? 0) * Math.PI) / 180;
+  const right = east * Math.cos(a) - north * Math.sin(a);
+  const ahead = north * Math.cos(a) + east * Math.sin(a);
+  const r = Math.hypot(right, ahead) * scale;
+  const s = r > edge ? edge / r : 1;
+  return { x: right * scale * s, y: -ahead * scale * s };
+}
+
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 /** A bearing as a person says it. */
 export function compassPoint(degrees: number): string {

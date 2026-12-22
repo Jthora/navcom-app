@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardEntry } from '@navcom/core';
 import { freshness, operatorBlips, watchBlips, BLIP_STALE_SECONDS } from './blips';
-import { bearing, compassPoint, middle, offset, ringsFor } from './geometry';
+import { bearing, compassPoint, middle, offset, onRadar, ringsFor } from './geometry';
 import { directionsTo } from './directions';
 import { headingOf } from './compass.svelte';
 
@@ -80,6 +80,55 @@ describe('where one point is from another', () => {
   it('finds the middle of a laptop’s blips, and none of nothing', () => {
     expect(middle([penn, herald])!.lat).toBeCloseTo((penn.lat + herald.lat) / 2, 6);
     expect(middle([])).toBeNull();
+  });
+});
+
+describe('the radar, north up and heading up', () => {
+  /** A point `metres` from `from` at `deg` clockwise from north: the inverse of `offset`, near enough. */
+  const toward = (from: { lat: number; lon: number }, deg: number, metres: number) => {
+    const rad = Math.PI / 180;
+    const lat = from.lat + (metres * Math.cos(deg * rad)) / 6_371_000 / rad;
+    const lon = from.lon + (metres * Math.sin(deg * rad)) / (6_371_000 * Math.cos(((from.lat + lat) / 2) * rad)) / rad;
+    return { lat, lon };
+  };
+  /** Where on the screen a point is, in degrees clockwise from the top, with SVG's y pointing down. */
+  const onScreen = (p: { x: number; y: number }) => ((Math.atan2(p.x, -p.y) * 180) / Math.PI + 360) % 360;
+  const gap = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+
+  it('puts dead ahead at the top and a quarter turn clockwise on the right, at every heading', () => {
+    for (let heading = 0; heading < 360; heading++) {
+      for (const [turn, where] of [[0, 'top'], [90, 'right'], [180, 'bottom'], [270, 'left']] as const) {
+        const p = onRadar(penn, toward(penn, heading + turn, 300), heading, 0.1, 92);
+        expect(gap(onScreen(p), turn), `heading ${heading}, target ${where}`).toBeLessThan(0.01);
+        expect(Math.hypot(p.x, p.y)).toBeCloseTo(30, 1);
+      }
+    }
+  });
+
+  it('agrees with its own N, which SVG turns by rotate(-heading)', () => {
+    for (let heading = 0; heading < 360; heading += 7) {
+      const t = (-heading * Math.PI) / 180;
+      // rotate(t) about the middle, applied to the N drawn at the top, (0, -1).
+      const n = { x: -(-1) * Math.sin(t), y: -1 * Math.cos(t) };
+      const north = onRadar(penn, toward(penn, 0, 300), heading, 0.1, 92);
+      expect(gap(onScreen(north), onScreen(n)), `heading ${heading}`).toBeLessThan(0.01);
+    }
+  });
+
+  it('north up is a heading of nothing: north at the top, east on the right', () => {
+    const up = onRadar(penn, toward(penn, 0, 300), null, 0.1, 92);
+    const east = onRadar(penn, toward(penn, 90, 300), null, 0.1, 92);
+    expect(up.x).toBeCloseTo(0, 6);
+    expect(up.y).toBeCloseTo(-30, 1);
+    expect(east.x).toBeCloseTo(30, 1);
+    expect(east.y).toBeCloseTo(0, 6);
+    expect(onRadar(penn, herald, null, 0.1, 92)).toEqual(onRadar(penn, herald, 0, 0.1, 92));
+  });
+
+  it('holds anybody past the last ring at its edge, still pointing their way', () => {
+    const far = onRadar(penn, toward(penn, 135, 5_000), 45, 0.1, 92);
+    expect(Math.hypot(far.x, far.y)).toBeCloseTo(92, 6);
+    expect(gap(onScreen(far), 90)).toBeLessThan(0.01);
   });
 });
 

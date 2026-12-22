@@ -8,7 +8,7 @@
    * hollow once nothing has been heard for three minutes [invariant 7].
    */
   import { freshness, trailLine, type Blip } from '$lib/map/blips';
-  import { metresApart, offset, ringsFor, type LatLon } from '$lib/map/geometry';
+  import { metresApart, onRadar, ringsFor, type LatLon } from '$lib/map/geometry';
   import { distance } from '$lib/terminal/lookup';
 
   let {
@@ -33,16 +33,8 @@
   const k = $derived(R / outer);
   const turn = $derived(heading ?? 0);
 
-  function place(b: LatLon): { x: number; y: number } {
-    const { east, north } = offset(centre, b);
-    const a = (-turn * Math.PI) / 180;
-    const x = east * Math.cos(a) - north * Math.sin(a);
-    const y = east * Math.sin(a) + north * Math.cos(a);
-    const r = Math.hypot(x, y) * k;
-    // Past the last ring, held at its edge, still saying which way.
-    const s = r > R ? R / r : 1;
-    return { x: x * k * s, y: -y * k * s };
-  }
+  // Past the last ring, held at its edge, still saying which way.
+  const place = (b: LatLon): { x: number; y: number } => onRadar(centre, b, heading, k, R);
   const initials = (team: string | null) => (team ? team.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase() : '');
   const mid = $derived(blips.find((b) => b.kind === 'self'));
 </script>
