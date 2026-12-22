@@ -250,6 +250,35 @@ export const measuredClock = {
   }
 };
 
+/**
+ * Reads the time now, when the page is shown again and when the network comes back, while `someone()`
+ * -- a device with an operator on it, so somebody reading the directory asks nothing. Again when shown,
+ * since a phone that slept may have had its clock set, and its measurement dropped for it. The read
+ * itself decides how often is too often. Gives back what stops it; the terminal's layout holds it for
+ * as long as any terminal screen is open.
+ */
+export function keepMeasured(
+  someone: () => boolean,
+  on: { document: Pick<Document, 'visibilityState' | 'addEventListener' | 'removeEventListener'>; window: Pick<Window, 'addEventListener' | 'removeEventListener'> } = {
+    document,
+    window
+  }
+): () => void {
+  const check = () => {
+    if (someone()) void measuredClock.read();
+  };
+  const shown = () => {
+    if (on.document.visibilityState === 'visible') check();
+  };
+  check();
+  on.document.addEventListener('visibilitychange', shown);
+  on.window.addEventListener('online', check);
+  return () => {
+    on.document.removeEventListener('visibilitychange', shown);
+    on.window.removeEventListener('online', check);
+  };
+}
+
 /** Both clocks now, for a caller timing a read of its own. */
 export function clocksNow(): { wall: number; mono: number } {
   return { wall: wallNow(), mono: monoNow() };

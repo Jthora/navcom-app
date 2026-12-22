@@ -21,7 +21,7 @@
   import { sending } from '$lib/terminal/sending.svelte';
   import { screenOn } from '$lib/terminal/screen-on.svelte';
   import { distressFoot } from '$lib/terminal/distress-foot';
-  import { measuredClock } from '$lib/terminal/measured-clock';
+  import { keepMeasured } from '$lib/terminal/measured-clock';
   // Every terminal page hears a wipe or a burn in another tab, or one it slept through in the
   // back-forward cache, and lets go of tonight as the wiping page did [invariant 5].
   import '$lib/terminal/wiped-elsewhere';
@@ -116,27 +116,17 @@
     const unWipe = onWipe(() => (operatorHere = someone()));
     /*
      * How far this phone's clock is off, read from the site that served it, before anybody needs it
-     * [`measured-clock.ts`]: a `Distress` from a phone a minute slow is refused by every relay running
-     * strfry. Only on a device with an operator, so somebody reading the directory asks nothing; again
-     * when the screen is shown, since a phone that slept may have had its clock set; and when the
-     * network comes back. The read itself decides how often is too often.
+     * [`measured-clock.ts`, `keepMeasured`]: a `Distress` from a phone a minute slow is refused by every
+     * relay running strfry. Only on a device with an operator, so somebody reading the directory asks
+     * nothing; now, when the screen is shown again and when the network comes back.
      */
-    const checkClock = () => {
-      if (someone()) void measuredClock.read();
-    };
-    const onShown = () => {
-      if (document.visibilityState === 'visible') checkClock();
-    };
-    checkClock();
-    document.addEventListener('visibilitychange', onShown);
-    window.addEventListener('online', checkClock);
+    const unClock = keepMeasured(someone);
     document.documentElement.dataset.hydrated = 'true';
     return () => {
       saving.stop();
       clearInterval(ticking);
       unWipe();
-      document.removeEventListener('visibilitychange', onShown);
-      window.removeEventListener('online', checkClock);
+      unClock();
     };
   });
 </script>

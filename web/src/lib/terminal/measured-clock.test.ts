@@ -14,6 +14,7 @@ import {
   READ_AT_MOST_EVERY_MS,
   READ_TIMEOUT_MS,
   RETRY_AFTER_MS,
+  keepMeasured,
   measuredClock,
   offsetOf,
   sampleOf,
@@ -273,6 +274,92 @@ describe('reading it', () => {
     measuredClock.now();
     expect(asked).toHaveLength(2);
     expect(measuredClock.offset()).toBeNull();
+  });
+});
+
+describe('the terminal keeps it measured', () => {
+  let wall = T;
+  let mono = 10_000;
+  let asked: string[] = [];
+  const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+  const win = new EventTarget();
+  /** A site whose clock is three minutes ahead of this phone's, answering in 200 ms. */
+  const site = async (url: RequestInfo | URL): Promise<Response> => {
+    asked.push(String(url));
+    const date = httpDate(wall + 180_000 + 100);
+    wall += 200;
+    mono += 200;
+    return new Response('{}', { headers: { date } });
+  };
+  const later = (ms: number) => {
+    wall += ms;
+    mono += ms;
+  };
+
+  beforeEach(() => {
+    wall = T;
+    mono = 10_000;
+    asked = [];
+    doc.visibilityState = 'visible';
+    vi.spyOn(Date, 'now').mockImplementation(() => wall);
+    vi.spyOn(performance, 'now').mockImplementation(() => mono);
+    vi.stubGlobal('location', { protocol: 'https:', hostname: 'localhost', origin: 'https://localhost' });
+    vi.stubGlobal('fetch', site);
+    measuredClock.forget();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    measuredClock.forget();
+  });
+
+  it('reads on opening, when shown again after the phone slept, and when the network comes back', async () => {
+    const stop = keepMeasured(() => true, { document: doc as never, window: win as never });
+    await vi.waitFor(() => expect(measuredClock.offset()).toBe(179));
+    expect(asked).toEqual([DEPLOYED_VERSION]);
+
+    // Put down for an hour: the clocks moved apart, and the measurement with them.
+    later(600_000);
+    wall += 3_600_000;
+    doc.visibilityState = 'hidden';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(asked, 'read while hidden').toHaveLength(1);
+    doc.visibilityState = 'visible';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(asked).toHaveLength(2);
+    await vi.waitFor(() => expect(measuredClock.offset()).toBe(179));
+
+    // Back online after the five minutes a measurement holds: read again.
+    later(5 * 60_000 + 1_000);
+    win.dispatchEvent(new Event('online'));
+    expect(asked).toHaveLength(3);
+
+    // Stopped with the terminal: nothing more.
+    stop();
+    later(5 * 60_000 + 1_000);
+    win.dispatchEvent(new Event('online'));
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(asked).toHaveLength(3);
+  });
+
+  it('asks nothing on a device with nobody on it', () => {
+    const stop = keepMeasured(() => false, { document: doc as never, window: win as never });
+    win.dispatchEvent(new Event('online'));
+    doc.dispatchEvent(new Event('visibilitychange'));
+    expect(asked).toEqual([]);
+    stop();
+  });
+
+  it('is what the terminal’s layout holds while any of its screens is open', () => {
+    const LAYOUT = fileURLToPath(new URL('../../routes/terminal/+layout.svelte', import.meta.url));
+    const layout = readFileSync(LAYOUT, 'utf8');
+    const mount = /onMount\(\(\) => \{([\s\S]*?)\n  \}\);/.exec(layout)?.[1] ?? '';
+    expect(mount, 'the layout’s onMount was not found').not.toBe('');
+    expect(mount).toMatch(/const (\w+) = keepMeasured\(someone\);/);
+    const stop = /const (\w+) = keepMeasured\(someone\);/.exec(mount)![1]!;
+    // Stopped when the layout goes, from the function onMount returns.
+    expect(mount.slice(mount.lastIndexOf('return () => {'))).toContain(`${stop}();`);
   });
 });
 
