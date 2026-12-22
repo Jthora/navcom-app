@@ -205,11 +205,34 @@ describe('what the phone said about its fix', () => {
     const { position } = await import('./position.svelte');
     setPrecision('exact');
     position.start();
-    const taken = Date.now() - 90_000;
+    const taken = Date.now() - 20_000;
     give!(fix(taken));
     fail!(error(2));
     expect(position.current?.at).toBe(Math.floor(taken / 1000));
     expect(position.unavailable).toBe(true);
+    position.stop();
+  });
+
+  /*
+   * A fix's `timestamp` may be the satellites' clock, not this phone's (S2 S-2). On a phone whose own
+   * clock is minutes off, read against it, every fix was minutes old -- or from the future, and current
+   * for ever. The browser hands back nothing older than it was asked for, so past that the difference is
+   * the two clocks disagreeing: the fix is dated on this phone's clock, no older than that, and never
+   * after it came.
+   */
+  it('is dated on this phone’s own clock, never older than it asked for, and never after it came', async () => {
+    const { position, FOLLOW_MAX_AGE_MS } = await import('./position.svelte');
+    setPrecision('exact');
+    position.start();
+    const before = Math.floor(Date.now() / 1000);
+    // Ten minutes behind this phone: a phone ten minutes fast, its fix timed by the satellites.
+    give!(fix(Date.now() - 600_000));
+    expect(before - position.current!.at!).toBeGreaterThanOrEqual(FOLLOW_MAX_AGE_MS / 1000 - 1);
+    expect(before - position.current!.at!).toBeLessThanOrEqual(FOLLOW_MAX_AGE_MS / 1000);
+    // Ten minutes ahead: a phone ten minutes slow.
+    give!(fix(Date.now() + 600_000));
+    expect(position.current!.at).toBeGreaterThanOrEqual(before);
+    expect(position.current!.at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
     position.stop();
   });
 

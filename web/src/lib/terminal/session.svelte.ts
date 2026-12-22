@@ -12,6 +12,7 @@ import {
   capabilitySentence,
   checkReview,
   distressClosure,
+  onEventClock,
   PublishError,
   sendDistressUntilAcknowledged,
   sendSignal,
@@ -145,17 +146,25 @@ function targets(): string[] {
  * ephemeral, and a relay running strfry's defaults refuses one stamped more than a minute behind its
  * clock, so a phone a minute slow had its sign-on, its check-ins, its questions and its stand-down
  * refused by every relay in the commons, as its `Distress` was.
+ *
+ * **And every time inside it on the same clock** (S2 S-6): when a check-in was pressed, when a fix was
+ * taken and when they said they would be back are kept on this phone's own clock, and sealed beside a
+ * stamp on the measured one they read off by the whole correction -- a check-in from a phone measured
+ * ten minutes slow counted from ten minutes before it was pressed. One read of the clock per signal.
  */
-async function signal(
-  relays: string[],
-  secret: SecretKey,
-  address: WatchtowerAddress,
-  type: SignalType,
-  payload: SignalPayload,
-  createdAt: number = measuredClock.now()
-) {
+async function signal(relays: string[], secret: SecretKey, address: WatchtowerAddress, type: SignalType, payload: SignalPayload) {
+  const clock = measuredClock.event();
   try {
-    return await sendSignal(pool(), relays, secret, address, type, payload, (result: PublishResult) => heard.answered(result), createdAt);
+    return await sendSignal(
+      pool(),
+      relays,
+      secret,
+      address,
+      type,
+      onEventClock(payload, clock),
+      (result: PublishResult) => heard.answered(result),
+      clock.created_at
+    );
   } catch (e) {
     if (e instanceof PublishError && e.result) heard.answered(e.result);
     throw e;
@@ -711,7 +720,8 @@ export const operator = {
    * could do is kept with the entry.
    */
   async signOn(area: string, hours: number, routineMinutes: number | null, teamName: string | null = null) {
-    const now = Math.floor(Date.now() / 1000);
+    // Their own tap: what a restate says they last checked in by, noted on both this phone's clocks.
+    const now = measuredClock.moment();
     const team = teamOf(teamName);
     if (team) set('wipeable', 'team', team);
     else clearField('wipeable', 'team');
@@ -917,7 +927,8 @@ export const operator = {
    * already rounded to what they chose to share; `null` sends none.
    */
   async routine(given?: Position | null) {
-    const pressed = Math.floor(Date.now() / 1000);
+    // Noted on both this phone's clocks, so the check-in says how long ago it was pressed when it goes.
+    const pressed = measuredClock.moment();
     const payload: SignalPayload = given === undefined ? here() : given ? { position: given } : {};
     const r = await ask(async () => {
       try {
@@ -1218,6 +1229,8 @@ export const operator = {
           // Each attempt stamped on this phone's clock as measured, so a slow phone is not refused for it;
           // read again where none holds, as after the phone slept, before a later attempt needs it.
           clockOffset: () => measuredClock.current(),
+          // And the fix inside each attempt on that attempt's clock, as how long ago it was taken (S2 S-6).
+          eventClock: (stamped) => measuredClock.event(stamped),
           // Which relays that took an attempt the watch was heard on in the last five minutes.
           watchStateAgeMs: (url) => heard.stateAgeMs(url),
           onPhase: (p) => {

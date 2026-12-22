@@ -56,6 +56,136 @@ export function stampNow(measured: number | null | undefined, nowMs: number = Da
   return Math.floor(nowMs / 1000) + stampOffset(measured);
 }
 
+/*
+ * ## One clock inside an event (S2 S-6)
+ *
+ * Once `created_at` is stamped on the measured clock, a time a phone keeps on its own clock and seals
+ * inside the payload -- when a check-in was pressed, when a fix was taken, when they said they would be
+ * back -- is on another clock than the stamp beside it, by the whole correction. Every reader that
+ * subtracts one from the other reads the difference as an age or a deadline, so a phone measured ten
+ * minutes slow had its check-in read ten minutes early and its fix ten minutes old.
+ *
+ * So every time inside an event is written on the clock its `created_at` is stamped on, from one read
+ * of that clock: a moment before the event as `created_at` less how long ago it was, as this phone
+ * measured that; a time after it (a deadline) moved by the same offset as the stamp. A difference inside
+ * one event is then an interval on one clock, and a reader adds it to a time of its own.
+ */
+
+/**
+ * A moment this phone noted, on its own clocks, so a time inside an event can be said as how long ago
+ * it was rather than as a reading of a wall clock that may have been set since.
+ */
+export interface Moment {
+  /** Its wall clock, in whole unix seconds: the number a payload carries for it. */
+  at: number;
+  /** Its monotonic clock then, in milliseconds, where the page that noted it is still the one running. */
+  mono?: number;
+  /** This phone's measured offset then, in seconds (positive: behind), or null where none held. */
+  measured?: number | null;
+}
+
+/** One read of the clock, for one event: its `created_at`, and every time inside it on the same clock. */
+export interface EventClock {
+  readonly created_at: number;
+  /** The seconds added to this phone's clock for the stamp. */
+  readonly offset: number;
+  /**
+   * A moment before this event, on this phone's wall clock, as a time on the event's clock: `created_at`
+   * less how long ago it was. Never after `created_at`. A value that is not a finite number is handed
+   * back as it came, for a reader to read as unknown.
+   */
+  past(at: number): number;
+  /** A time after this event -- a deadline -- on its clock: moved by the stamp's offset. */
+  ahead(at: number): number;
+}
+
+/**
+ * The clock one event is sealed on.
+ *
+ * - `offset`: what the stamp adds to this phone's clock ({@link stampOffset} of the measurement, or
+ *   whatever a `Distress` attempt was stamped with)
+ * - `measured`: the measurement this read gave, unthresholded, or null
+ * - `wallMs`, `monoMs`: this phone's clocks now, read together
+ * - `moment`: what this page noted about a time it holds, where it noted it
+ *
+ * How long ago a moment was is the longest of three readings, each of which can only undercount: wall
+ * time elapsed (a clock set back since undercounts it), monotonic time elapsed (stops while a phone
+ * sleeps, on some), and, where both ends were measured, wall time corrected by each end's measurement,
+ * which is true time elapsed whatever the wall did. The third is read from the measurements themselves,
+ * not from the stamps, since a stamp under {@link CLOCK_APPLY_FROM_SECONDS} is not moved and would add
+ * up to that much false age. Never negative: a moment this phone dates after now is now.
+ */
+export function eventClock(o: {
+  offset: number;
+  measured?: number | null;
+  wallMs: number;
+  monoMs?: number;
+  moment?: (at: number) => Moment | undefined;
+}): EventClock {
+  const offset = Number.isFinite(o.offset) ? Math.trunc(o.offset) : 0;
+  const nowS = Math.floor(o.wallMs / 1000);
+  const created_at = nowS + offset;
+  const measured = typeof o.measured === 'number' && Number.isFinite(o.measured) ? o.measured : null;
+  return {
+    created_at,
+    offset,
+    past(at: number): number {
+      if (typeof at !== 'number' || !Number.isFinite(at)) return at;
+      let ago = nowS - at;
+      const m = o.moment?.(at);
+      if (m) {
+        if (typeof m.mono === 'number' && typeof o.monoMs === 'number' && Number.isFinite(m.mono) && Number.isFinite(o.monoMs)) {
+          ago = Math.max(ago, Math.floor((o.monoMs - m.mono) / 1000));
+        }
+        if (typeof m.measured === 'number' && Number.isFinite(m.measured) && measured !== null) {
+          ago = Math.max(ago, nowS + measured - (at + m.measured));
+        }
+      }
+      return created_at - Math.max(0, ago);
+    },
+    ahead(at: number): number {
+      return typeof at === 'number' && Number.isFinite(at) ? at + offset : at;
+    }
+  };
+}
+
+/**
+ * Every time a payload carries, by its field, and which way it points from the event: a moment before it
+ * (`past`), or a time after it (`ahead`). `at` is a fix's own, inside `position`.
+ *
+ * A field holding a time that is added to any payload belongs here, or it is sealed on the phone's own
+ * clock beside a stamp on the measured one; `signing-clock.test.ts` reads the payload types and fails on
+ * a time field that is not.
+ */
+export const SEALED_TIMES = {
+  checked_in_at: 'past',
+  seen_at: 'past',
+  since: 'past',
+  expected_until: 'ahead',
+  until: 'ahead',
+  'position.at': 'past'
+} as const;
+
+/**
+ * A payload with every time inside it on its event's clock ({@link SEALED_TIMES}): a copy, the rest of
+ * it untouched. What does not hold a time where one is named is left alone.
+ */
+export function onEventClock<P>(payload: P, clock: EventClock): P {
+  if (payload === null || typeof payload !== 'object') return payload;
+  const out: Record<string, unknown> = { ...(payload as Record<string, unknown>) };
+  for (const [field, way] of Object.entries(SEALED_TIMES)) {
+    if (field === 'position.at') continue;
+    const t = out[field];
+    if (typeof t === 'number' && Number.isFinite(t)) out[field] = way === 'past' ? clock.past(t) : clock.ahead(t);
+  }
+  const fix = out.position;
+  if (fix !== null && typeof fix === 'object' && typeof (fix as { at?: unknown }).at === 'number') {
+    const at = (fix as { at: number }).at;
+    if (Number.isFinite(at)) out.position = { ...(fix as object), at: clock.past(at) };
+  }
+  return out as P;
+}
+
 /**
  * Which way a relay says an event's time is wrong: `behind` when the stamp is too old for it, `ahead`
  * when it is too far in the future.

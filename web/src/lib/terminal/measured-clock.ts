@@ -53,7 +53,8 @@
  *
  * Nothing here is stored: a measurement is about this phone now, and a reload measures again.
  */
-import { stampNow, stampOffset } from '@navcom/core';
+import { eventClock, stampNow, stampOffset, type EventClock, type Moment } from '@navcom/core';
+import { onWipe } from './storage';
 
 /** A read whose round trip took longer than this says too little about when the server answered. */
 export const MAX_TRIP_MS = 5_000;
@@ -132,6 +133,17 @@ const monoNow = () => (typeof performance !== 'undefined' ? performance.now() : 
 const here = (): string | null => (typeof location === 'undefined' ? null : sourceFor(location));
 
 let sample: ClockSample | null = null;
+
+/**
+ * How many moments this page keeps: the presses and fixes a payload may still carry. A moment past them
+ * is read by the wall clock alone, as one noted before a reload is.
+ */
+export const MOMENTS_KEPT = 64;
+/**
+ * Moments this page noted, by the wall second a payload carries for each: when a check-in was pressed,
+ * when a fix was taken. In memory only, and gone with a reload, a wipe or a burn.
+ */
+const moments = new Map<number, Moment>();
 /** When a read last went, on the monotonic clock, so a clock being set does not decide the next. */
 let lastRead = -Infinity;
 let reading: Promise<void> | null = null;
@@ -182,6 +194,38 @@ export const measuredClock = {
   /** Now, as a stamp for a signal a relay may refuse for its time: core's `stampNow` on {@link current}. */
   now(): number {
     return stampNow(measuredClock.current());
+  },
+
+  /**
+   * Notes a moment -- now, or one this phone already holds on both its clocks, such as when a fix was
+   * taken -- so a time inside an event can say how long ago it was by the monotonic clock as well as the
+   * wall (S2 S-6). Gives back the wall second a payload carries for it. The first noted for a second is
+   * kept: an earlier moment can only read older.
+   */
+  moment(at?: number, mono?: number): number {
+    const t = at ?? Math.floor(wallNow() / 1000);
+    if (!moments.has(t)) {
+      moments.set(t, { at: t, mono: mono ?? monoNow(), measured: offset() });
+      if (moments.size > MOMENTS_KEPT) moments.delete(moments.keys().next().value as number);
+    }
+    return t;
+  },
+
+  /**
+   * One read of the clock for one event (S2 S-6): its `created_at` -- now as {@link now} stamps it, or
+   * moved by `stamped` where a caller already chose the stamp, as a `Distress` attempt does -- and every
+   * time it carries on the same clock. Read once per event, so a stamp and the times beside it never
+   * come from two measurements.
+   */
+  event(stamped?: number): EventClock {
+    const measured = measuredClock.current();
+    return eventClock({
+      offset: stamped ?? stampOffset(measured),
+      measured,
+      wallMs: wallNow(),
+      monoMs: monoNow(),
+      moment: (at) => moments.get(at)
+    });
   },
 
   /**
@@ -247,6 +291,12 @@ export const measuredClock = {
     sample = null;
     lastRead = -Infinity;
     reading = null;
+    moments.clear();
+  },
+
+  /** Forgets every moment noted: a wipe or a burn ends what tonight's presses and fixes were. */
+  forgetMoments(): void {
+    moments.clear();
   }
 };
 
@@ -278,6 +328,9 @@ export function keepMeasured(
     on.window.removeEventListener('online', check);
   };
 }
+
+/* A wipe or a burn, wherever it ran: when tonight's check-ins were pressed is tonight's [invariant 5]. */
+onWipe(() => measuredClock.forgetMoments());
 
 /** Both clocks now, for a caller timing a read of its own. */
 export function clocksNow(): { wall: number; mono: number } {

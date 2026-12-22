@@ -14,6 +14,7 @@ import {
   buddyState,
   buildPresence,
   KIND_PEER_PRESENCE,
+  onEventClock,
   readPresence,
   type BuddyState,
   type PresencePayload
@@ -203,12 +204,18 @@ export const presence = {
     // `watching` differs by recipient. Telling every peer you are watching them when you
     // are watching one would be a lie told to several people at once.
     const watched = new Set(buddies().map((b) => b.pubkey));
+    /*
+     * On the measured clock: a `20913` is ephemeral, and strfry refuses one a minute behind its own. And
+     * the time they gave to be back, and when their fix was taken, on the same clock as the stamp (S2
+     * S-6), so a peer reads both as intervals from it: one read for the whole beat.
+     */
+    const clock = measuredClock.event();
+    const sealed = onEventClock(payload, clock);
     const events = buildPresence(
       identity.secretKey,
       to,
-      (peer) => ({ ...payload, watching: watched.has(peer) }),
-      // On the measured clock: a `20913` is ephemeral, and strfry refuses one a minute behind its own.
-      measuredClock.now(),
+      (peer) => ({ ...sealed, watching: watched.has(peer) }),
+      clock.created_at,
       kemKeys()
     );
     // Settled, not raced: one peer's relay failing must not stop the others being told. Routine, so

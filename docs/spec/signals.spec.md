@@ -249,8 +249,9 @@ they were.
   relay may refuse one stamped more than a minute before its own clock (strfry's default, which
   `relay.damus.io` and `nos.lol` run): stamped when it was pressed, a check-in kept longer than a
   minute was refused on every retry and never arrived. Signed when it goes means on the client's clock
-  as measured (*A client's clock, measured*, below), as every signal is; `checked_in_at` stays on the
-  phone's own clock. Its fix keeps its own `at`, and a fix with none is given the press
+  as measured (*A client's clock, measured*, below), as every signal is, and `checked_in_at` and the
+  fix's `at` go on that same clock, as how long before the signal each was (*One clock inside an
+  event*, below). Its fix keeps its own age, and a fix with none is given the press
 - A watch counts the check-in from `checked_in_at`, read never later than the signal's own time, and
   reads the signal's arrival as contact. A fix it carries is never dated later than the press
 - Without `checked_in_at`, a watch counts it from the signal's own time, as before. One that is not
@@ -678,12 +679,33 @@ holder's watch state is stamped on the client's clock **as measured**:
 - Dropped once the client's wall and monotonic clocks drift more than 2 s apart (the clock was set, or
   the client slept), and read again before the next stamp, no more often than every 30 s while none
   holds. With none, the client stamps on its own clock
-- A time the client took on its own clock inside a payload — `checked_in_at`, a fix's `at` — is never
-  moved later by it; a `Distress`'s fix moves with its stamp only when the stamp moves earlier
+- Every time inside the payload goes on the same clock as the stamp (*One clock inside an event*,
+  below)
 - A `Distress` attempt no relay took because one refused it for its time goes again at once on a
   different stamp only to the relays that refused it for its time, never twice in a row and at most
   twice in a `Distress`; every other attempt waits the usual backoff. The client says its clock is
   wrong only where the measurement says so or, with none, more than one relay does
+
+### One clock inside an event
+
+(2026-12-22, S2 S-6.) Every absolute time a client seals in a payload is written on the clock the
+event's `created_at` is stamped on, from one read of that clock for the whole event: `position.at`,
+`checked_in_at`, `expected_until`, presence `until`, a spot's `seen_at`, `log-review`'s `since`, and a
+holder's watch state's `since`. Stamped on the measured clock with these left on the client's own, every
+reader that subtracts one from the other was off by the whole correction: a check-in from a client
+measured ten minutes slow counted from ten minutes before it was pressed, and its fix read ten minutes
+old.
+
+- A moment before the event — a fix taken, a check-in pressed — is `created_at` less how long ago it was,
+  as the client measured that: the longest of its wall clock elapsed, its monotonic clock elapsed where
+  the page that noted it still runs, and, where both ends were measured, wall time corrected by each
+  end's measurement. Never after `created_at`
+- A fix's age starts at what the browser says it was when handed over, never more than the
+  `maximumAge` it was asked with: a fix's `timestamp` may be on the satellites' clock, and past that
+  the difference is two clocks disagreeing, not the fix's age
+- A time after the event — `expected_until`, `until` — moves by the stamp's own offset
+- So a reader reads each as an interval from `created_at`, never as an instant on its own clock. A
+  `Distress`'s fix is sealed on each attempt's own clock
 
 ### The answer signature
 

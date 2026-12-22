@@ -20,7 +20,17 @@ import { checkedText, type DistressPayload, type SignalPayload } from './events/
 import { answerSignedByResponder, answersNothing, type ResponsePayload } from './events/response.js';
 import { CLOCK_TOLERANCE_SECONDS, STALE_AFTER_SECONDS } from './events/watch-state.js';
 import { whyNotListable } from './relays.js';
-import { CLOCK_APPLY_FROM_SECONDS, RESIGN_AT_ONCE_AT_MOST, clockRefusalOf, stampOffset, type ClockCause, type ClockRefusal } from './signing-clock.js';
+import {
+  CLOCK_APPLY_FROM_SECONDS,
+  RESIGN_AT_ONCE_AT_MOST,
+  clockRefusalOf,
+  eventClock,
+  onEventClock,
+  stampOffset,
+  type ClockCause,
+  type ClockRefusal,
+  type EventClock
+} from './signing-clock.js';
 
 /** A relay address, and something said about it: why it refused, or why nothing was sent there. */
 export interface RelayReason {
@@ -383,31 +393,26 @@ export async function sendSignal(
   return event;
 }
 
+/** The phone's own wall clock moved by `offset`, with a fix's age read from the wall alone. */
+const wallClockAt = (offset: number): EventClock => eventClock({ offset, wallMs: Date.now() });
+
 /**
- * A `Distress`, signed and sealed to whoever holds the watch.
+ * A `Distress`, signed and sealed to whoever holds the watch, on one clock (S2 S-6).
  *
- * `offset` is the whole seconds to add to this phone's clock, from its measured offset
- * ({@link stampOffset}); zero signs on the phone's clock as it reads, exactly as before. A fix inside
- * is moved with the stamp only when the stamp moves earlier, so the fix's age inside the message
- * never reads younger than the phone's own clock said: on a fast phone the fix's time is on the same
- * wrong clock and moves with it; on a slow one it is left where it was, which can only overstate its
- * age, and a fix timed by the satellites rather than the phone is never pulled ahead of the truth.
+ * `clock` is the read this attempt is stamped on: `created_at`, and the fix inside written as
+ * `created_at` less its age as this phone measured it ({@link onEventClock}), so the difference a
+ * watch reads is the fix's age whichever way the stamp moved. It was moved only when the stamp moved
+ * earlier, which on a phone measured slow read the fix older by the whole correction.
  */
-function sealDistress(secret: SecretKey, watchtower: WatchtowerAddress, payload: DistressPayload, offset = 0): Event {
+function sealDistress(secret: SecretKey, watchtower: WatchtowerAddress, payload: DistressPayload, clock: EventClock = wallClockAt(0)): Event {
   checkedText(payload);
-  const createdAt = Math.floor(Date.now() / 1000) + offset;
-  const fix = payload.position;
-  const sealed =
-    offset < 0 && fix && typeof fix.at === 'number' && Number.isFinite(fix.at)
-      ? { ...payload, position: { ...fix, at: Math.min(fix.at + offset, createdAt) } }
-      : payload;
   return finalizeEvent(
     {
       kind: KIND_DISTRESS,
       // No `t` tag: identified by kind, so a subscriber filtering signal types cannot miss it.
       tags: [['p', watchtower.pubkey]],
-      content: sealToWatch(secret, watchtower, sealed, 'distress'),
-      created_at: createdAt
+      content: sealToWatch(secret, watchtower, onEventClock(payload, clock), 'distress'),
+      created_at: clock.created_at
     },
     secret
   );
@@ -864,6 +869,12 @@ export interface DistressOptions {
    */
   clockOffset?: () => number | null | undefined;
   /**
+   * The clock an attempt stamped `offset` seconds off this phone's is sealed on: its `created_at`, and
+   * every time inside it on the same clock (S2 S-6) -- a fix as how long ago this phone took it.
+   * Without it, the phone's wall clock moved by `offset`, and a fix's age read from the wall alone.
+   */
+  eventClock?: (offset: number) => EventClock;
+  /**
    * How long ago this phone last read the watch's state from a relay, in milliseconds, or null when
    * it has read none there.
    *
@@ -1015,6 +1026,14 @@ export async function sendDistressUntilAcknowledged(
   };
   /** What the next attempt is stamped with, in seconds added to this phone's clock. */
   const offsetNow = (): number => offsetFrom(measured());
+  /** The clock an attempt stamped `stamped` is sealed on. Never fatal: a throw is the wall clock moved by it. */
+  const clockFor = (stamped: number): EventClock => {
+    try {
+      return opts.eventClock?.(stamped) ?? wallClockAt(stamped);
+    } catch {
+      return wallClockAt(stamped);
+    }
+  };
   /**
    * Each stamp an attempt has gone out on at once after a refusal for its time: at most once each in a
    * `Distress`. Relays that disagree about the time -- one stamp too new for them, the next too old --
@@ -1765,7 +1784,7 @@ export async function sendDistressUntilAcknowledged(
       let took: ReadonlySet<string> = new Set();
       try {
         const stamped = thisAtOnce ? thisAtOnce.stamp : offsetNow();
-        const event = sealDistress(secret, watchtower, payload, stamped);
+        const event = sealDistress(secret, watchtower, payload, clockFor(stamped));
         // Recorded before it is sent, so an answer that beats a slow relay's OK names an id this
         // loop knows [audit: relay paths, D2 review].
         sent.add(event.id);

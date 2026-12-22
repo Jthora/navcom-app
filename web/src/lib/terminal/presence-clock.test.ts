@@ -7,11 +7,13 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Event } from 'nostr-tools/core';
-import { KIND_PEER_PRESENCE, KIND_PUBLIC_PRESENCE, newSecretKey, publicKeyOf, stampNow, stampOffset } from '@navcom/core';
+import { KIND_PEER_PRESENCE, KIND_PUBLIC_PRESENCE, eventClock, newSecretKey, publicKeyOf, readPresence, stampNow, stampOffset } from '@navcom/core';
 
 const ME = newSecretKey();
 const MY = publicKeyOf(ME);
-const PEER = publicKeyOf(newSecretKey());
+/** The one peer, whose phone reads what this one sends. */
+const PEER_KEY = newSecretKey();
+const PEER = publicKeyOf(PEER_KEY);
 const CONTACT = newSecretKey();
 
 vi.mock('./identity', () => ({ loadIdentity: () => ({ secretKey: ME, pubkey: MY, callsign: 'Wren' }) }));
@@ -47,6 +49,8 @@ vi.mock('./measured-clock', () => ({
     current: () => clock.offset,
     now: () => stampNow(clock.offset),
     stamp: (at: number) => at + stampOffset(clock.offset),
+    moment: (at?: number) => at ?? Math.floor(Date.now() / 1000),
+    event: (stamped?: number) => eventClock({ offset: stamped ?? stampOffset(clock.offset), measured: clock.offset, wallMs: Date.now() }),
     read: async () => {}
   }
 }));
@@ -102,5 +106,37 @@ describe('out tonight, from a phone 90 s slow', () => {
     expect(taken(e)).toBe(true);
     expect(e.created_at).toBeGreaterThanOrEqual(before + 89);
     expect(e.created_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 89);
+  });
+});
+
+/*
+ * One clock inside the heartbeat (S2 S-6). Its stamp went on the measured clock and the time they gave
+ * to be back and when their fix was taken stayed on the phone's own, so a peer reading either against
+ * the stamp read it off by the whole correction: a buddy told about a phone measured ten minutes fast
+ * ten minutes late, and its fix ten minutes younger than it was.
+ */
+describe('a heartbeat from a phone measured 90 s slow or 600 s fast', () => {
+  it.each([89, -600])('carries how long ago its fix was taken and how long until they are back, measured %s', async (offset) => {
+    clock.offset = offset;
+    const now = Math.floor(Date.now() / 1000);
+    const { presence } = await import('./presence.svelte');
+    await presence.announce({
+      callsign: 'Wren',
+      status: 'out',
+      area: 'Downtown',
+      until: now + 3600,
+      position: { lat: 40.75, lon: -73.99, precision_m: 0, at: now - 40 }
+    });
+    const wraps = sent.filter((e) => e.kind === KIND_PEER_PRESENCE);
+    expect(wraps.length).toBeGreaterThan(0);
+    for (const wrap of wraps) {
+      const read = readPresence(PEER_KEY, wrap, [MY])!;
+      expect(read, 'the peer could not read it').not.toBeNull();
+      expect(read.at - wrap.created_at).toBe(0);
+      expect(read.payload.until - read.at).toBeGreaterThanOrEqual(3599);
+      expect(read.payload.until - read.at).toBeLessThanOrEqual(3600);
+      expect(read.at - read.payload.position!.at!).toBeGreaterThanOrEqual(40);
+      expect(read.at - read.payload.position!.at!).toBeLessThanOrEqual(41);
+    }
   });
 });

@@ -22,6 +22,7 @@
 
 import type { Position } from '@navcom/core';
 import { get, onWipe, set } from './storage';
+import { measuredClock } from './measured-clock';
 
 export type Precision = 'off' | 'area' | 'coarse' | 'exact';
 
@@ -111,17 +112,41 @@ export const REFIX_TIMEOUT_MS = 10_000;
 /** How old a fix the phone may answer that with from its own cache: small, so what comes is taken now. */
 export const REFIX_MAX_AGE_MS = 5_000;
 
+/** How old a fix the watch may hand back from the phone's own cache, as it is asked [`start`]. */
+export const FOLLOW_MAX_AGE_MS = 30_000;
+
+/**
+ * How old a fix was when the phone handed it over, in milliseconds, on this phone's own clock (S2 S-2):
+ * its `timestamp` against the wall clock now, never less than nothing and never more than the
+ * `maximumAge` it was asked with. A fix's `timestamp` may be the satellites' clock rather than this
+ * phone's, and a phone whose own clock is minutes off would otherwise read every fix minutes old, or
+ * from the future; the browser hands back nothing older than it was asked for, so a difference past
+ * that is the two clocks disagreeing, not the fix's age. Nothing at all where it gives no time.
+ */
+export function ageWhenTaken(timestamp: number, wallMs: number, maximumAgeMs: number): number {
+  if (!Number.isFinite(timestamp) || !Number.isFinite(wallMs)) return 0;
+  return Math.min(Math.max(0, wallMs - timestamp), maximumAgeMs);
+}
+
 /** A fix the phone gave, kept as the latest at the precision chosen: from the watch, or asked for once. */
-function took(fix: GeolocationPosition, p: 'coarse' | 'exact'): Position {
+function took(fix: GeolocationPosition, p: 'coarse' | 'exact', maximumAgeMs: number): Position {
   live = true;
   // A fix came, so whatever stood in its way has passed: the map read *no fix* under a live one,
   // since nothing cleared these but a fresh start (map audit LC3, 2026-12-22).
   denied = false;
   unavailable = false;
   const none = last === null;
-  // With the moment the phone took it, so a fix kept while the phone was locked reaches the watch
-  // with its own age rather than the age of whatever it rides on [invariant 7].
-  const at = Number.isFinite(fix.timestamp) ? Math.floor(fix.timestamp / 1000) : Math.floor(Date.now() / 1000);
+  /*
+   * With the moment the phone took it, so a fix kept while the phone was locked reaches the watch with
+   * its own age rather than the age of whatever it rides on [invariant 7]. On this phone's own clocks:
+   * the wall clock now, less how old the fix was when it came, and noted with the monotonic clock as
+   * well, so what it signs later says how long ago that was even if the wall clock is set meanwhile
+   * [`measured-clock.ts` `moment`; S2 S-2, S-6].
+   */
+  const wall = Date.now();
+  const mono = typeof performance !== 'undefined' ? performance.now() : wall;
+  const age = ageWhenTaken(fix.timestamp, wall, maximumAgeMs);
+  const at = measuredClock.moment(Math.floor((wall - age) / 1000), mono - age);
   const kept = { ...coarsen(fix.coords.latitude, fix.coords.longitude, gridFor(p, fix.coords.accuracy)), at };
   last = kept;
   if (none && firstFix) {
@@ -171,7 +196,7 @@ export const position = {
     unavailable = false;
     following = p;
     watchId = navigator.geolocation.watchPosition(
-      (fix) => void took(fix, p),
+      (fix) => void took(fix, p, FOLLOW_MAX_AGE_MS),
       (error) => {
         // Denied, or no fix. Reported as itself rather than as "off", because an operator
         // who chose to share and is not sharing should know which of those is true --
@@ -181,7 +206,7 @@ export const position = {
         if (error.code === error.PERMISSION_DENIED) denied = true;
         else unavailable = true;
       },
-      { enableHighAccuracy: p === 'exact', maximumAge: 30_000, timeout: 60_000 }
+      { enableHighAccuracy: p === 'exact', maximumAge: FOLLOW_MAX_AGE_MS, timeout: 60_000 }
     );
   },
 
@@ -223,9 +248,10 @@ export const position = {
         navigator.geolocation.getCurrentPosition(
           (fix) => {
             // Stopped, or stopped and started again, while it was out: not this patrol's to keep. Nor one
-            // older than the watch gave meanwhile, which stays the latest.
-            const older = typeof last?.at === 'number' && Math.floor(fix.timestamp / 1000) < last.at;
-            end(mine === epoch && !older ? took(fix, p) : null);
+            // older than the watch gave meanwhile, which stays the latest: both read on this phone's clock.
+            const taken = Math.floor((Date.now() - ageWhenTaken(fix.timestamp, Date.now(), REFIX_MAX_AGE_MS)) / 1000);
+            const older = typeof last?.at === 'number' && taken < last.at;
+            end(mine === epoch && !older ? took(fix, p, REFIX_MAX_AGE_MS) : null);
           },
           () => end(null),
           { enableHighAccuracy: p === 'exact', maximumAge: REFIX_MAX_AGE_MS, timeout: REFIX_TIMEOUT_MS }
