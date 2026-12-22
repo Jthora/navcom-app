@@ -150,6 +150,33 @@ export interface Waiting {
   before?: number;
   /** A `Distress` this watch has already answered — here, or before this screen opened. */
   answered?: true;
+  /**
+   * When the phone took `position`, as the board dates every fix: its own time, never later than the
+   * message it came in [`apply`, `fixAt`]. Null where there is no fix. The card read the fix as old as
+   * the signal's arrival, and every retry arrived anew, so a fix lost underground half an hour before
+   * read under eighty seconds old for as long as nobody answered [safety audit D1, D2].
+   */
+  position_at?: number | null;
+  /**
+   * Every attempt of this `Distress` heard here, oldest first; `id` is the first. A phone re-signs an
+   * unanswered `Distress` every 20–80 s, and each attempt is a new event: the board made each a card
+   * of its own. An attempt from somebody whose `Distress` is open and unanswered here is a retry of
+   * it -- the escalation registry's rule for one emergency (core `LadderRegistry.open`) -- and joins
+   * this card. Undefined for anything but a `Distress`.
+   */
+  attempts?: string[];
+  /** When this watch received the newest of `attempts`, in its own clock. */
+  lastAt?: number;
+}
+
+/** The attempt of a `Distress` an answer names: the newest heard, which a phone started again since still sent. */
+export function newestAttempt(w: Pick<Waiting, 'id' | 'attempts'>): string {
+  return w.attempts?.at(-1) ?? w.id;
+}
+
+/** Whether `id` is this card's: its own, or an attempt joined to it. */
+function holds(w: Waiting, id: string): boolean {
+  return w.id === id || (w.attempts?.includes(id) ?? false);
 }
 
 type Advertised = { state: string; holder: string | null };
@@ -317,7 +344,7 @@ function answeredBy(id: string): void {
   // Dealt with: off the board, except a Distress, which stays and says it was answered.
   waiting = waiting
     .filter((w) => w.type === 'distress' || w.id !== id)
-    .map((w) => (w.id === id && !w.answered ? { ...w, answered: true as const } : w));
+    .map((w) => (holds(w, id) && !w.answered ? { ...w, answered: true as const } : w));
 }
 /**
  * Whether a response of this watch's deals with the signal it names: an answer, a decline, or a
@@ -776,7 +803,15 @@ export const board = {
    * acknowledgement and waited is worse off than one who was told plainly. Core refuses it
    * for a `Distress`, and this checks before sending rather than trusting the caller.
    */
-  async answer(item: Waiting, text: string, declining = false, provenance: Provenance | null = null): Promise<boolean> {
+  async answer(given: Waiting, text: string, declining = false, provenance: Provenance | null = null): Promise<boolean> {
+    // As the board holds it now: an attempt may have joined the card since the screen drew it.
+    const item = waiting.find((w) => w.id === given.id) ?? given;
+    /*
+     * A `Distress` is answered by its newest attempt [`newestAttempt`]. The phone accepts any attempt
+     * it sent, and the ladder any it joined; a phone started again since the first sent only the
+     * newer ones, and an answer naming the first would read there as an answer to an earlier Distress.
+     */
+    const names = item.type === 'distress' ? newestAttempt(item) : item.id;
     const secret = watchKey();
     const urls = watchRelays();
     if (!secret || urls.length === 0) return false;
@@ -808,10 +843,10 @@ export const board = {
      * it ends on. An older operator's phone ignores it and ends on the watch key, as before.
      */
     const signed = identity
-      ? signAnswer(identity.secretKey, { watch: getPublicKey(secret), operator: item.operator, ids: [item.id] }, payload)
+      ? signAnswer(identity.secretKey, { watch: getPublicKey(secret), operator: item.operator, ids: [names] }, payload)
       : payload;
     const event = finalizeEvent(
-      buildResponse(secret, item.operator, item.id, signed, Math.floor(Date.now() / 1000)),
+      buildResponse(secret, item.operator, names, signed, Math.floor(Date.now() / 1000)),
       secret
     );
     /*
@@ -1457,7 +1492,7 @@ async function publishState(secret: Uint8Array, callsign: string, at: number, al
 
 /** One more relay a signal on the board was heard on. */
 function heardAlsoOn(id: string, url: string): void {
-  const at = waiting.findIndex((w) => w.id === id);
+  const at = waiting.findIndex((w) => holds(w, id));
   if (at === -1 || waiting[at]!.heardOn.includes(url)) return;
   waiting = waiting.map((w, i) => (i === at ? { ...w, heardOn: [...w.heardOn, url] } : w));
 }
@@ -1645,11 +1680,44 @@ function apply(
   if (type === 'routine') return;
 
   // Already waiting, heard again: where it came from is added, and how long we have had it stands.
-  if (waiting.some((w) => w.id === event.id)) return heardAlsoOn(event.id, url);
+  if (waiting.some((w) => holds(w, event.id))) return heardAlsoOn(event.id, url);
 
   // Already answered from this watch: not waiting on anybody, unless it is a Distress.
   const answered = answeredHere.has(event.id);
   if (answered && type !== 'distress') return;
+
+  /*
+   * Another attempt of a `Distress` already open here and unanswered: the same emergency, re-signed
+   * [`Waiting.attempts`]. It joins that card rather than making a new one, so how long the watch has
+   * had it stands, and the fix is dated by when it was taken, not by the retry it rode in on. The
+   * newest of its words, its area and its fix, by when each fix was taken. A card answered here is
+   * not joined: an attempt after the answer is the phone not having heard it yet, and is shown as
+   * the board showed it before.
+   */
+  if (type === 'distress' && !answered) {
+    const open = waiting.find((w) => w.type === 'distress' && w.operator === from && !w.answered);
+    if (open) {
+      const text = typeof payload.text === 'string' ? payload.text : null;
+      const team = teamOf(payload.team);
+      const newer = fix !== null && (open.position_at == null || fixAt >= open.position_at);
+      waiting = waiting.map((w) =>
+        w === open
+          ? {
+              ...w,
+              callsign,
+              attempts: [...(w.attempts ?? [w.id]), event.id],
+              lastAt: Math.floor(Date.now() / 1000),
+              heardOn: w.heardOn.includes(url) ? w.heardOn : [...w.heardOn, url],
+              ...(text !== null ? { text } : {}),
+              ...(area !== null ? { area } : {}),
+              ...(team ? { team } : {}),
+              ...(newer ? { position: fix, position_at: fixAt } : {})
+            }
+          : w
+      );
+      return;
+    }
+  }
 
   // Query, Assist and Distress are all things a person is waiting on.
   const without = waiting.filter((w) => w.id !== event.id);
@@ -1707,7 +1775,9 @@ function apply(
       heardOn: [url],
       // Never later than it arrived: a sender's clock ahead of ours does not make it newer.
       ...(history ? { before: Math.min(event.created_at, Math.floor(Date.now() / 1000)) } : {}),
-      ...(answered ? { answered: true as const } : {})
+      ...(answered ? { answered: true as const } : {}),
+      position_at: fix ? fixAt : null,
+      ...(type === 'distress' ? { attempts: [event.id], lastAt: Math.floor(Date.now() / 1000) } : {})
     }
   ];
 }

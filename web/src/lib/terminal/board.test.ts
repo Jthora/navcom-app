@@ -1288,6 +1288,101 @@ describe('standing down while something else happens [review: relay paths]', () 
   });
 });
 
+describe('a Distress re-sent while nobody answers it (safety audit D1, D2)', () => {
+  const NOW = () => Math.floor(Date.now() / 1000);
+  const raven = newSecretKey();
+  const ravenPub = publicKeyOf(raven);
+  /** A fix taken half an hour before `T`, underground, and carried by every attempt since. */
+  const lost = () => ({ lat: 40.7505, lon: -73.9934, precision_m: 0, at: T - 1_800 });
+  const attempt = (at: number, position: ReturnType<typeof lost> | null = lost(), text?: string) =>
+    finalizeEvent(buildDistress(raven, to, { position, area: 'Midtown', ...(text ? { text } : {}) }, at), raven);
+
+  it('is one card however many attempts arrive, aging from the first, its fix dated by when it was taken', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(T * 1000));
+    const first = attempt(NOW());
+    deliver(first);
+    const at = board.distress[0]!.at;
+    vi.setSystemTime(new Date((T + 80) * 1000));
+    const second = attempt(NOW());
+    deliver(second);
+    vi.setSystemTime(new Date((T + 160) * 1000));
+    const third = attempt(NOW(), lost(), 'under the station');
+    deliver(third);
+
+    expect(board.distress, 'each retry made a card of its own').toHaveLength(1);
+    const card = board.distress[0]!;
+    expect(card.id).toBe(first.id);
+    expect(card.attempts).toEqual([first.id, second.id, third.id]);
+    // Raised when the first arrived, received again when the newest did.
+    expect(card.at).toBe(at);
+    expect(card.lastAt).toBe(T + 160);
+    expect(card.text).toBe('under the station');
+    // Taken half an hour before the first attempt, and read as that, never as when a retry arrived.
+    expect(card.position_at).toBe(T - 1_800);
+    const { cardFix } = await import('./distress-card');
+    const f = cardFix(card, board.entries.find((e) => e.operator === ravenPub))!;
+    expect(T + 160 - f.at, 'the card read a half-hour-old fix as the age of the newest retry').toBeGreaterThanOrEqual(1_800);
+  });
+
+  it('keeps the newest fix by when it was taken, not by which attempt brought it', () => {
+    deliver(attempt(NOW(), { lat: 40.75, lon: -73.99, precision_m: 0, at: NOW() - 60 }));
+    // A later attempt from a phone that restarted, carrying an older fix it had kept.
+    deliver(attempt(NOW(), { lat: 40.7, lon: -74, precision_m: 0, at: NOW() - 3_600 }));
+    expect(board.distress[0]!.position!.lat).toBe(40.75);
+    // And a later attempt with no fix keeps the one it had.
+    deliver(attempt(NOW(), null));
+    expect(board.distress[0]!.position!.lat).toBe(40.75);
+    expect(board.distress[0]!.attempts).toHaveLength(3);
+  });
+
+  it('is answered by its newest attempt, and the watch’s answer to any of them marks it answered', async () => {
+    const first = attempt(NOW());
+    deliver(first);
+    const second = attempt(NOW());
+    deliver(second);
+    // The card as the screen drew it before the second joined: the answer still names the newest.
+    const drawn = { ...board.distress[0]!, attempts: [first.id] };
+    expect(await board.answer(drawn, 'on my way')).toBe(true);
+    const sent = published.filter((p) => p.event.kind === KIND_RESPONSE).at(-1)!.event;
+    expect(sent.tags.filter((t) => t[0] === 'e').map((t) => t[1])).toEqual([second.id]);
+    deliver(sent);
+    expect(board.distress).toHaveLength(1);
+    expect(board.distress[0]!.answered).toBe(true);
+  });
+
+  it('an attempt after the watch answered is shown anew, not folded into the answered card', async () => {
+    deliver(attempt(NOW()));
+    expect(await board.answer(board.distress[0]!, 'on my way')).toBe(true);
+    deliver(published.filter((p) => p.event.kind === KIND_RESPONSE).at(-1)!.event);
+    const after = attempt(NOW());
+    deliver(after);
+    expect(board.distress).toHaveLength(2);
+    expect(board.distress.map((w) => w.answered ?? false)).toEqual([true, false]);
+    expect(board.distress[1]!.id).toBe(after.id);
+  });
+
+  it('two people in Distress are two cards', () => {
+    deliver(attempt(NOW()));
+    deliver(distress());
+    deliver(attempt(NOW()));
+    expect(board.distress).toHaveLength(2);
+  });
+
+  it('an attempt heard again on another relay adds where it was heard, and makes nothing new', async () => {
+    board.forget();
+    watchList = ['wss://r', 'wss://s'];
+    board.start();
+    await settle();
+    deliver(attempt(NOW()), 'wss://r');
+    const second = attempt(NOW());
+    deliver(second, 'wss://r');
+    deliver(second, 'wss://s');
+    expect(board.distress).toHaveLength(1);
+    expect(board.distress[0]!.heardOn).toEqual(['wss://r', 'wss://s']);
+  });
+});
+
 describe('what the watch is told, kept (NYC audit, 2026-11-02)', () => {
   const NOW = () => Math.floor(Date.now() / 1000);
   const raven = newSecretKey();
