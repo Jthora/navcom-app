@@ -25,7 +25,7 @@
   import { operator } from '$lib/terminal/session.svelte';
   import { distance } from '$lib/terminal/lookup';
   import { ago } from '$lib/terminal/heard-copy';
-  import { areaAt, saveArea, savedAreas, STREET_AREAS, STREETS_COVER, type StreetArea } from '$lib/map/tiles';
+  import { areaAt, areasAt, offersAt, saveArea, savedAreas, savedAt, STREET_AREAS, STREETS_COVER, type StreetArea } from '$lib/map/tiles';
   import { OPENFREEMAP } from '$lib/outside';
   import type { Streets, PackArchive } from '$lib/grid/layers/streets';
   // Types only: the area's code arrives by import() once the screen mounts, so first paint is unchanged.
@@ -179,8 +179,15 @@
       return false;
     }
   };
-  /** The area the map opens on: where everybody is, or wherever this phone is. */
-  const here = $derived(centre ? areaAt(centre) : null);
+  /**
+   * The areas the map opens in: where everybody is, or wherever this phone is. Every one whose box holds
+   * it, since the boxes overlap and each has the streets there; named by the deepest [tiles.ts areasAt].
+   */
+  const hereAreas = $derived(centre ? areasAt(centre) : []);
+  const here = $derived(hereAreas[0] ?? null);
+  const hereNames = $derived(hereAreas.map((a) => a.name).join(' or '));
+  /** A saved area with the streets here, whichever borough its box is more in: Manhattan saved has the Financial District. */
+  const savedHere = $derived(centre && saved !== null ? savedAt(centre, saved) : null);
   /** The team's own street map, saved whole on this phone and covering where the map opens. */
   const teamPack = $derived(mission?.area.area.pack ?? null);
   const inPack = $derived(packState.state === 'saved' && inBox(centre, teamPack?.bbox));
@@ -190,7 +197,9 @@
    */
   const inTeamArea = $derived(mission !== null && inBox(centre, areaBox, 0.2));
   const inStreets = $derived(here !== null || inPack);
-  const hereSaved = $derived((here !== null && saved !== null && saved.includes(here.id)) || inPack);
+  const hereSaved = $derived(savedHere !== null || inPack);
+  /** Every area that would have the streets here, when none saved does: the deepest first, not one guessed. */
+  const offers = $derived(centre && saved !== null && !inPack ? offersAt(centre, saved) : []);
   /**
    * OpenFreeMap's streets, where ours stop, chosen for this visit to the map and never stored, so a
    * reload asks nobody. Its requests say where you are looking, and the screen says so first
@@ -445,11 +454,11 @@
         {:else if view === 'streets' && streetsFailed}
           <Readout value="Cannot draw them here" tone="warn" sub="the radar shows the same" />
         {:else if here && hereSaved}
-          <Readout value="Saved on this phone" tone="good" sub={`${here.name}, ${here.built}`} />
+          <Readout value="Saved on this phone" tone="good" sub={`${(savedHere ?? here).name}, ${(savedHere ?? here).built}`} />
         {:else if here && (!online || unreachable)}
-          <Readout value="Not saved" tone="warn" sub={`${here.name}: no signal, so the radar`} />
+          <Readout value="Not saved" tone="warn" sub={`${hereNames}: no signal, so the radar`} />
         {:else if here}
-          <Readout value="Not saved" tone="neutral" sub={`${here.name}, read from navcom.app while there is signal`} />
+          <Readout value="Not saved" tone="neutral" sub={`${hereNames}, read from navcom.app while there is signal`} />
         {/if}
       </span>
       {#if view === 'streets' && !inStreets && !elsewhere && !inTeamArea}
@@ -457,15 +466,15 @@
         <button onclick={() => (elsewhere = true)} data-openfreemap>Streets from OpenFreeMap</button>
         <span data-openfreemap-cost><Readout value="OpenFreeMap" tone="neutral" sub="learns this phone’s address and which streets you look at" /></span>
       {/if}
-      {#if here && saved !== null && !hereSaved}
-        <button onclick={() => save(here!)} disabled={saving !== null} data-save-streets>{saving === here.id ? 'Saving…' : `Save ${here.name} for tonight · ${mb(here)} MB`}</button>
-      {/if}
+      {#each offers as a (a.id)}
+        <button onclick={() => save(a)} disabled={saving !== null} data-save-streets={a.id}>{saving === a.id ? 'Saving…' : `Save ${a.name} for tonight · ${mb(a)} MB`}</button>
+      {/each}
       {#if saveFailed}<span data-save-failed><Readout value="Not saved" tone="warn" sub="try again with signal" /></span>{/if}
       {#if here && saved !== null}
         <!-- The rest of the city, for a phone that patrols two boroughs or a laptop holding the watch for all of them. -->
         <details class="areas" data-street-areas>
           <summary>Other areas</summary>
-          {#each STREET_AREAS.filter((a) => a.id !== here!.id) as a (a.id)}
+          {#each STREET_AREAS.filter((a) => !offers.includes(a)) as a (a.id)}
             <div class="area" data-area={a.id}>
               <span>{a.name} · {mb(a)} MB</span>
               {#if saved.includes(a.id)}

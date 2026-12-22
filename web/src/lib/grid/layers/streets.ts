@@ -19,7 +19,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { PMTiles, type RangeResponse, type Source } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import { trailLine, type Blip } from '$lib/map/blips';
-import type { StreetArea } from '$lib/map/tiles';
+import { holderOf, tileEdges, type StreetArea } from '$lib/map/tiles';
 import { localFirst } from '$lib/map/labels';
 import { AREA_SOURCE, HATCH, POINTS_SOURCE, areaCollection, areaLayers, hatch, pointsCollection } from '$lib/map/area-layers';
 import type { MissionArea } from '@navcom/core/areas';
@@ -76,52 +76,29 @@ export interface Streets {
   destroy(): void;
 }
 
-/** A tile's edges in degrees: west, south, east, north. */
-function tileEdges(z: number, x: number, y: number): [number, number, number, number] {
-  const n = 2 ** z;
-  const lat = (row: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / n))) * 180) / Math.PI;
-  return [(x / n) * 360 - 180, lat(y + 1), ((x + 1) / n) * 360 - 180, lat(y)];
-}
-
 /**
  * Every area's archive, read as one street map.
  *
  * One vector source for all of them, so a map that pans from Manhattan into Brooklyn keeps drawing:
  * a source per area would put every style layer on the map once per area, which a phone pays for on
- * every frame. Each tile goes to the area its middle is deepest inside, or failing that to any area
- * it touches; all of them are cut from the same build, so wherever two overlap they hold the same tile.
+ * every frame. Each tile goes to an archive saved on the phone whose box holds it, before one read
+ * from navcom.app [tiles.ts holderOf]; all of them are cut from the same build, so wherever two
+ * overlap they hold the same tile.
  */
-const archives = new Map<string, { area: { bbox: readonly [number, number, number, number] }; tiles: PMTiles }>();
+const archives = new Map<string, { bbox: readonly [number, number, number, number]; saved: boolean; tiles: PMTiles }>();
 
 function archiveFor(z: number, x: number, y: number): PMTiles | null {
-  const [w, s, e, n] = tileEdges(z, x, y);
-  const lon = (w + e) / 2;
-  const lat = (s + n) / 2;
-  let best: PMTiles | null = null;
-  let depth = -Infinity;
-  for (const { area, tiles } of archives.values()) {
-    const [aw, as, ae, an] = area.bbox;
-    const d = Math.min(lon - aw, ae - lon, lat - as, an - lat);
-    if (d >= 0 && d > depth) {
-      best = tiles;
-      depth = d;
-    }
-  }
-  if (best) return best;
-  for (const { area, tiles } of archives.values()) {
-    const [aw, as, ae, an] = area.bbox;
-    if (w < ae && e > aw && s < an && n > as) return tiles;
-  }
-  return null;
+  const all = [...archives.values()];
+  return all[holderOf(tileEdges(z, x, y), all)]?.tiles ?? null;
 }
 
 function useArchive(area: StreetArea, blob: Blob | null) {
-  archives.set(area.id, { area, tiles: new PMTiles(blob ? new SavedSource(blob, area.url) : area.url) });
+  archives.set(area.id, { bbox: area.bbox, saved: blob !== null, tiles: new PMTiles(blob ? new SavedSource(blob, area.url) : area.url) });
 }
 
 /** A mission area's pack, read from the phone only: it has no address on navcom.app to fall back to. */
 function usePack(pack: PackArchive) {
-  archives.set(`pack:${pack.id}`, { area: { bbox: pack.bbox }, tiles: new PMTiles(pack.source) });
+  archives.set(`pack:${pack.id}`, { bbox: pack.bbox, saved: true, tiles: new PMTiles(pack.source) });
 }
 
 const EMPTY_TILE = new ArrayBuffer(0);
