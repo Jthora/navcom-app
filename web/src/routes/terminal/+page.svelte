@@ -818,8 +818,8 @@
               <Readout
                 value="Sharing"
                 tone="warn"
-                sub="{position.current?.precision_m
-                  ? `about ${position.current.precision_m}m`
+                sub="{position.rounding
+                  ? `about ${position.rounding}m`
                   : 'exactly'} · watch and peers only"
               />
             </span>

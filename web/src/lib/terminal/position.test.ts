@@ -1,12 +1,13 @@
 /**
- * Coarsening a fix before it leaves the phone.
+ * Where you are, on this phone and as it may leave it.
  *
- * The rounding is the part that matters. Everything else is plumbing; this is the thing
- * standing between "roughly where I am" and "which building I am in".
+ * The rounding itself is core's `forSend` [packages/core/test]; this is the plumbing around it, and the
+ * line between the raw fix your own screen reads and the rounded one every payload takes (LF6).
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { coarsen, precision, setPrecision } from './position.svelte';
+import { snap } from '@navcom/core';
+import { precision, setPrecision } from './position.svelte';
 
 function installLocalStorage() {
   const store = new Map<string, string>();
@@ -20,7 +21,7 @@ function installLocalStorage() {
   };
 }
 
-/** St. Louis, Anchorage, Singapore — a spread of latitudes, because longitude shrinks. */
+/** St. Louis, Anchorage, Singapore — a spread of latitudes. The rounding's own tests are core's [position-lattice.test.ts]. */
 const PLACES = [
   { name: 'St. Louis', lat: 38.627, lon: -90.199 },
   { name: 'Anchorage', lat: 61.217, lon: -149.863 },
@@ -35,57 +36,6 @@ const metres = (a: { lat: number; lon: number }, b: { lat: number; lon: number }
 };
 
 beforeEach(installLocalStorage);
-
-describe('coarsening', () => {
-  it('moves a fix by less than the cell it is rounded into', () => {
-    for (const p of PLACES) {
-      const out = coarsen(p.lat, p.lon, 500);
-      expect(metres(p, out), p.name).toBeLessThan(500);
-      expect(out.precision_m).toBe(500);
-    }
-  });
-
-  it('keeps a cell the same size at every latitude', () => {
-    // Longitude degrees shrink toward the poles. Without following the latitude, a "500
-    // metre" cell in Anchorage is a fifth the width of one in Singapore -- so the same
-    // setting would leak far more about somebody the further north they work.
-    //
-    // Measured directly: step east until the cell changes, and check how far that was.
-    for (const p of PLACES) {
-      const here = coarsen(p.lat, p.lon, 500);
-      let lon = p.lon;
-      let moved = here;
-      while (moved.lon === here.lon && lon - p.lon < 0.2) {
-        lon += 0.0001;
-        moved = coarsen(p.lat, lon, 500);
-      }
-      const width = metres(here, moved);
-      expect(width, `${p.name} cell width`).toBeGreaterThan(300);
-      expect(width, `${p.name} cell width`).toBeLessThan(750);
-    }
-  });
-
-  it('rounds to a grid rather than jittering', () => {
-    // Jitter changes every reading, so several readings of a stationary person average
-    // back to the true point. A grid does not: the same place always lands on the same
-    // cell, and the cell is all anybody ever sees.
-    const a = coarsen(38.6270, -90.1990, 500);
-    const b = coarsen(38.6271, -90.1991, 500);
-    expect(b).toEqual(a);
-  });
-
-  it('leaves an exact fix alone', () => {
-    const out = coarsen(38.627, -90.199, 0);
-    expect(out.lat).toBe(38.627);
-    expect(out.precision_m).toBe(0);
-  });
-
-  it('survives the poles without dividing by zero', () => {
-    const out = coarsen(89.999, 12.34, 500);
-    expect(Number.isFinite(out.lat)).toBe(true);
-    expect(Number.isFinite(out.lon)).toBe(true);
-  });
-});
 
 describe('the setting', () => {
   it('is off until somebody chooses otherwise', () => {
@@ -150,7 +100,7 @@ describe('a fix the phone gives only roughly', () => {
   it('lands on that coarser grid, so the point says no more than the number', async () => {
     const fix = (await fixAt('coarse', 1_800))!;
     expect(metres(fix, PLACES[0]!)).toBeLessThan(2_000);
-    expect(fix).toEqual({ ...coarsen(38.627, -90.199, 2_000), at: fix.at });
+    expect(fix).toEqual({ ...snap(38.627, -90.199, 2_000), precision_m: 2_000, at: fix.at });
   });
 
   it('a fix as good as the choice or better goes as chosen', async () => {
@@ -222,5 +172,82 @@ describe('what the phone said about its fix', () => {
     position.stop();
     expect(position.denied).toBe(false);
     expect(position.unavailable).toBe(false);
+  });
+});
+
+/*
+ * Raw stays local; only what forSend made may leave [S3 decision memo §2.1; map audit LF6]. Your own mark
+ * was drawn from the rounded fix, up to 495 m from where you stood, and the arrow pointed from there.
+ */
+describe('raw and sent', () => {
+  type Fix = { coords: { latitude: number; longitude: number; accuracy: number }; timestamp: number };
+  let give: ((fix: Fix) => void) | null = null;
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  beforeEach(() => {
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { geolocation: { watchPosition: (ok: (fix: Fix) => void) => ((give = ok), 1), clearWatch: () => {} } }
+    });
+  });
+  afterEach(() => {
+    if (had) Object.defineProperty(globalThis, 'navigator', had);
+    else delete (globalThis as Record<string, unknown>).navigator;
+  });
+
+  it('draws your own mark where the phone put you, and sends the rounded one', async () => {
+    const { position } = await import('./position.svelte');
+    setPrecision('coarse');
+    position.start();
+    give!({ coords: { latitude: 38.62712, longitude: -90.19934, accuracy: 20 }, timestamp: 1_766_000_000_000 });
+    expect(position.mine).toMatchObject({ lat: 38.62712, lon: -90.19934, at: 1_766_000_000 });
+    expect(position.current).toMatchObject({ ...snap(38.62712, -90.19934, 500), precision_m: 500, at: 1_766_000_000 });
+    expect(position.raw?.lat()).toBe(38.62712);
+    expect(position.rounding).toBe(500);
+    position.stop();
+    expect(position.raw).toBeNull();
+    expect(position.mine).toBeNull();
+  });
+
+  it('gives every builder in a moment the one rounded object, until the next fix', async () => {
+    const { position } = await import('./position.svelte');
+    setPrecision('coarse');
+    position.start();
+    give!({ coords: { latitude: 38.62712, longitude: -90.19934, accuracy: 20 }, timestamp: Date.now() });
+    const first = position.current;
+    expect(position.current).toBe(first);
+    give!({ coords: { latitude: 38.62713, longitude: -90.19934, accuracy: 20 }, timestamp: Date.now() });
+    expect(position.current).not.toBe(first);
+    position.stop();
+  });
+
+  it('never writes the raw fix anywhere: storage holds no coordinate finer than the grid', async () => {
+    const { position } = await import('./position.svelte');
+    setPrecision('coarse');
+    position.start();
+    give!({ coords: { latitude: 38.62712, longitude: -90.19934, accuracy: 20 }, timestamp: Date.now() });
+    const kept = Array.from({ length: localStorage.length }, (_, i) => localStorage.getItem(localStorage.key(i)!)).join(' ');
+    expect(kept).not.toMatch(/38\.6271|90\.1993/);
+    expect(() => JSON.stringify(position.raw)).toThrow();
+    position.stop();
+  });
+
+  it('rounds a fix read some other way by the same path, and only where they share', async () => {
+    const { position } = await import('./position.svelte');
+    setPrecision('off');
+    expect(position.offer({ lat: 38.62712, lon: -90.19934 })).toBeNull();
+    setPrecision('coarse');
+    expect(position.offer({ lat: 38.62712, lon: -90.19934, at: 5 })).toEqual({ ...snap(38.62712, -90.19934, 500), precision_m: 500, at: 5 });
+    // Not followed on this page, so nothing here was changed by it.
+    expect(position.raw).toBeNull();
+  });
+
+  it('gives a spot report no finer than about 500 m, even to an exact sharer', async () => {
+    const { position } = await import('./position.svelte');
+    setPrecision('exact');
+    position.start();
+    give!({ coords: { latitude: 38.62712, longitude: -90.19934, accuracy: 8 }, timestamp: Date.now() });
+    expect(position.current?.precision_m).toBe(0);
+    expect(position.spot()).toMatchObject({ ...snap(38.62712, -90.19934, 500), precision_m: 500 });
+    position.stop();
   });
 });

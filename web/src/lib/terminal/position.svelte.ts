@@ -20,37 +20,12 @@
  * misled about the one thing that would matter.
  */
 
-import type { Position } from '@navcom/core';
+import { COARSE_M, RawFix, forSend, gridFor, type Position, type SentFix } from '@navcom/core';
 import { get, onWipe, set } from './storage';
 
 export type Precision = 'off' | 'area' | 'coarse' | 'exact';
 
-/**
- * How far to round a fix before it leaves the phone.
- *
- * Coarse is ~500 metres, which is a neighbourhood rather than a doorway — enough for
- * somebody to come and find you, not enough to say which building you are in.
- */
-const METRES: Record<Exclude<Precision, 'off' | 'area'>, number> = {
-  coarse: 500,
-  exact: 0
-};
-
 const FIELD = 'position_precision';
-
-/** Grids for a fix the phone gave only roughly, the smallest that covers it; past the last, whole tens of km. */
-export const ROUGH_GRIDS = [2_000, 5_000, 10_000] as const;
-
-/**
- * The grid a fix goes on: the one chosen, unless the phone gave it more roughly than the coarse grid claims
- * (its stated accuracy past 500 m, as Android gives a page a location the person allowed only approximately,
- * or a browser on a cell's location). Then the smallest grid that covers it, and `precision_m` says so:
- * never labelled about 500 m, or exact, for a fix a couple of kilometres wide (the field bench, 2026-12).
- */
-export function gridFor(choice: 'coarse' | 'exact', accuracy: number | null | undefined): number {
-  if (typeof accuracy !== 'number' || !Number.isFinite(accuracy) || accuracy <= METRES.coarse) return METRES[choice];
-  return ROUGH_GRIDS.find((g) => g >= accuracy) ?? Math.ceil(accuracy / 10_000) * 10_000;
-}
 
 /** Off by default, and it stays off until somebody chooses otherwise. */
 export function precision(): Precision {
@@ -62,35 +37,17 @@ export function setPrecision(p: Precision): void {
 }
 
 /**
- * Rounds a fix to a grid.
- *
- * Rounding rather than jittering: jitter changes every reading, so several readings of a
- * stationary person average back to the true point. A grid does not — the same place always
- * lands on the same cell, and the cell is all anyone ever sees.
+ * Two forms of where you are, and the line between them is the point [S3 decision memo §2.1; map
+ * audit LF6]. `raw` is the fix as the phone gave it, in memory only: your own mark, its ring, distance
+ * and the arrow read it, so rounding for others never moves you on your own screen. `sent` is that fix
+ * as it may leave, made by core's `forSend` and nothing else: every payload that carries where you are
+ * takes it. Both are kept as given, never proxied, so a beat's builders all receive the one object.
  */
-export function coarsen(lat: number, lon: number, metres: number): Position {
-  if (metres <= 0) return { lat, lon, precision_m: 0 };
+let raw = $state.raw<RawFix | null>(null);
+let sent = $state.raw<SentFix | null>(null);
+/** The last fix could not be rounded, so nothing was sent for it: *couldn't round your position*. */
+let refused = $state(false);
 
-  const latStep = metres / 111_320;
-  const cellLat = Math.round(lat / latStep) * latStep;
-
-  // Longitude degrees shrink toward the poles, so the step has to follow the latitude, or a
-  // "500 metre" cell in Anchorage is a fifth the width of one in Miami.
-  //
-  // Computed from the ROUNDED latitude, not the raw one. Using the raw value gives two
-  // points a metre apart very slightly different grids, so they land on different cells --
-  // which quietly turns the grid back into jitter, and jitter averages away over several
-  // readings of somebody standing still.
-  const lonStep = metres / (111_320 * Math.max(Math.cos((cellLat * Math.PI) / 180), 0.01));
-
-  return {
-    lat: cellLat,
-    lon: Math.round(lon / lonStep) * lonStep,
-    precision_m: metres
-  };
-}
-
-let last = $state<Position | null>(null);
 let live = $state(false);
 let denied = $state(false);
 let unavailable = $state(false);
@@ -111,31 +68,66 @@ export const REFIX_TIMEOUT_MS = 10_000;
 /** How old a fix the phone may answer that with from its own cache: small, so what comes is taken now. */
 export const REFIX_MAX_AGE_MS = 5_000;
 
-/** A fix the phone gave, kept as the latest at the precision chosen: from the watch, or asked for once. */
-function took(fix: GeolocationPosition, p: 'coarse' | 'exact'): Position {
+/** A fix the phone gave, kept raw, and rounded once for whatever may send it: from the watch, or asked for once. */
+function took(fix: GeolocationPosition | { coords: { latitude: number; longitude: number; accuracy?: number | null; speed?: number | null }; timestamp?: number }, p: 'coarse' | 'exact'): SentFix | null {
+  // With the moment the phone took it, so a fix kept while the phone was locked reaches the watch
+  // with its own age rather than the age of whatever it rides on [invariant 7].
+  const r = RawFix.from(fix);
+  if (!r) return null;
   live = true;
   // A fix came, so whatever stood in its way has passed: the map read *no fix* under a live one,
   // since nothing cleared these but a fresh start (map audit LC3, 2026-12-22).
   denied = false;
   unavailable = false;
-  const none = last === null;
-  // With the moment the phone took it, so a fix kept while the phone was locked reaches the watch
-  // with its own age rather than the age of whatever it rides on [invariant 7].
-  const at = Number.isFinite(fix.timestamp) ? Math.floor(fix.timestamp / 1000) : Math.floor(Date.now() / 1000);
-  const kept = { ...coarsen(fix.coords.latitude, fix.coords.longitude, gridFor(p, fix.coords.accuracy)), at };
-  last = kept;
+  const none = raw === null;
+  raw = r;
+  sent = forSend(r, p);
+  refused = sent === null;
   if (none && firstFix) {
     const told = firstFix;
     firstFix = null;
     told();
   }
-  return kept;
+  return sent;
 }
 
 export const position = {
-  /** The most recent fix, at the precision the operator chose. Never a history. */
-  get current(): Position | null {
-    return last;
+  /**
+   * The most recent fix as it may leave, at the precision the operator chose: what every payload that
+   * carries where they are takes. Never a history, and never the raw fix.
+   */
+  get current(): SentFix | null {
+    return sent;
+  },
+  /** The most recent fix as the phone gave it: for this phone's own screens only, and never sent. */
+  get raw(): RawFix | null {
+    return raw;
+  },
+  /**
+   * Your own mark, from the raw fix: where you are on your own screen, never moved by the rounding
+   * others see (LF6). Display only, so it is a plain `Position` no payload accepts.
+   */
+  get mine(): Position | null {
+    const r = raw;
+    return r ? { lat: r.lat(), lon: r.lon(), precision_m: 0, at: r.at() } : null;
+  },
+  /** The grid what is sent goes on, in metres (0: not rounded), or null with no fix. */
+  get rounding(): number | null {
+    if (sent) return sent.precision_m;
+    return raw && following ? gridFor(following, raw.accuracy()) : null;
+  },
+  /**
+   * Where you are for a spot report, which never goes finer than the base grid (the operator's
+   * decision 31): what is sent now where that is already as coarse, and otherwise the raw fix rounded
+   * to it, by the same path. Null with no fix, or none that rounds.
+   */
+  spot(): SentFix | null {
+    if (sent && sent.precision_m >= COARSE_M) return sent;
+    return raw ? forSend(raw, 'coarse') : null;
+  },
+  /** The last fix came, and could not be rounded, so nothing was sent for it. */
+  get refused(): boolean {
+    return refused;
   },
   get live(): boolean {
     return live;
@@ -205,13 +197,13 @@ export const position = {
    * Asked with the watch's own accuracy, and never through the watch's failure handling: one slow
    * answer does not say the phone has no fix.
    */
-  refresh(): Promise<Position | null> {
+  refresh(): Promise<SentFix | null> {
     const p = following;
     if (watchId === null || p === null || typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(null);
     const mine = epoch;
     return new Promise((resolve) => {
       let guard: ReturnType<typeof setTimeout> | null = null;
-      const end = (fix: Position | null) => {
+      const end = (fix: SentFix | null) => {
         if (guard === null) return;
         clearTimeout(guard);
         guard = null;
@@ -224,7 +216,7 @@ export const position = {
           (fix) => {
             // Stopped, or stopped and started again, while it was out: not this patrol's to keep. Nor one
             // older than the watch gave meanwhile, which stays the latest.
-            const older = typeof last?.at === 'number' && Math.floor(fix.timestamp / 1000) < last.at;
+            const older = raw !== null && Math.floor(fix.timestamp / 1000) < raw.at();
             end(mine === epoch && !older ? took(fix, p) : null);
           },
           () => end(null),
@@ -234,6 +226,22 @@ export const position = {
         end(null);
       }
     });
+  },
+
+  /**
+   * A fix read some other way, taken as one from the watch: the Android shell's hourly wake
+   * [`internal/api.ts`]. Only where the operator shares where they are; it is then rounded by the
+   * same path as every other, and `current` is what may go.
+   */
+  offer(fix: { lat: number; lon: number; at?: number }): SentFix | null {
+    const p = following ?? precision();
+    if (p !== 'coarse' && p !== 'exact') return null;
+    const at = typeof fix.at === 'number' && Number.isFinite(fix.at) ? fix.at * 1000 : undefined;
+    const given = { coords: { latitude: fix.lat, longitude: fix.lon }, ...(at !== undefined ? { timestamp: at } : {}) };
+    if (following) return took(given, following);
+    // Nothing followed on this page: rounded for this send alone, and nothing here is changed by it.
+    const r = RawFix.from(given);
+    return r ? forSend(r, p) : null;
   },
 
   /** Stops, and forgets. Standing down leaves nothing behind. */
@@ -246,7 +254,9 @@ export const position = {
     }
     watchId = null;
     live = false;
-    last = null;
+    raw = null;
+    sent = null;
+    refused = false;
     // And what the phone said last time: a refusal from before a stand-down is not this patrol's.
     denied = false;
     unavailable = false;

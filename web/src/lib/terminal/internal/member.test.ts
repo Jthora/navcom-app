@@ -35,12 +35,17 @@ vi.mock('../identity', () => ({ loadIdentity: () => ({ secretKey: ME, pubkey: MY
 vi.mock('../config', () => ({ loadConfig: () => config, storedWatch: () => config }));
 vi.mock('../pq.svelte', () => ({ kemKeys: () => ({}) }));
 vi.mock('../position.svelte', async () => {
-  const actual = await vi.importActual<typeof import('../position.svelte')>('../position.svelte');
+  const core = await vi.importActual<typeof import('@navcom/core')>('@navcom/core');
   return {
-    coarsen: actual.coarsen,
     position: {
       get current() {
         return fix;
+      },
+      // A fix read some other way, rounded by core's one path, as the real module does when it follows nothing.
+      offer: (f: { lat: number; lon: number; at?: number }) => {
+        if (chosen !== 'coarse' && chosen !== 'exact') return null;
+        const r = core.RawFix.from({ coords: { latitude: f.lat, longitude: f.lon }, ...(f.at !== undefined ? { timestamp: f.at * 1000 } : {}) });
+        return r ? core.forSend(r, chosen) : null;
       },
       start: () => {},
       stop: () => {

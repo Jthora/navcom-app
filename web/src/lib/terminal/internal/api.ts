@@ -23,7 +23,8 @@
  * [`guard.ts`].
  */
 
-import { coarsen, precision } from '../position.svelte';
+import type { SentFix } from '@navcom/core';
+import { position } from '../position.svelte';
 import { operator } from '../session.svelte';
 import { joinedMission, missionBundles, missionKeyHex, missionPurposeKey, openMission } from './mission';
 
@@ -38,12 +39,13 @@ export function internalTeam(): { mission: string; cadenceMinutes: number; ends:
   return j ? { mission: j.id, cadenceMinutes: j.cadence, ends: j.ends, signedOn: operator.session !== null } : null;
 }
 
-/** Rounds a fix the caller read to what the member chose to share, or null if they share none. */
-function rounded(fix: { lat: number; lon: number; at?: number } | null | undefined) {
-  const p = precision();
-  const ok = fix && Number.isFinite(fix.lat) && Number.isFinite(fix.lon) && Math.abs(fix.lat) <= 90 && Math.abs(fix.lon) <= 180;
-  if (!ok || (p !== 'coarse' && p !== 'exact')) return null;
-  return { ...coarsen(fix.lat, fix.lon, p === 'coarse' ? 500 : 0), at: Math.floor(Number.isFinite(fix.at) ? (fix.at as number) : Date.now() / 1000) };
+/**
+ * A fix the caller read, rounded to what the member chose to share by the path every position that
+ * leaves takes [core `forSend`], or null if they share none. Never a plain snap of its own: the screen-off
+ * path must take the same held state as the page, or send nothing [S3 decision memo §1.3].
+ */
+function rounded(fix: { lat: number; lon: number; at?: number } | null | undefined): SentFix | null {
+  return fix ? position.offer(fix) : null;
 }
 
 /**

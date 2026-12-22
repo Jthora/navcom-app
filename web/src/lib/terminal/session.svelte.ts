@@ -20,8 +20,8 @@ import {
   type DistressClosure,
   type DistressPhase,
   type OnStationPayload,
-  type Position,
   type PublishResult,
+  type SentFix,
   type SecretKey,
   type ResponsePayload,
   type RoutinePayload,
@@ -269,8 +269,8 @@ function stopAsking(): void {
   askedWith = null;
 }
 
-/** Where they are, for the watch, only where they chose to share it; nothing otherwise. */
-function here(): { position?: Position } {
+/** Where they are, for the watch, only where they chose to share it, as it may leave; nothing otherwise. */
+function here(): { position?: SentFix } {
   const fix = position.current;
   return fix ? { position: fix } : {};
 }
@@ -916,7 +916,7 @@ export const operator = {
    * a fix read some other way — the Android shell's hourly wake [`internal/api.ts` `checkInNow`] —
    * already rounded to what they chose to share; `null` sends none.
    */
-  async routine(given?: Position | null) {
+  async routine(given?: SentFix | null) {
     const pressed = Math.floor(Date.now() / 1000);
     const payload: SignalPayload = given === undefined ? here() : given ? { position: given } : {};
     const r = await ask(async () => {
@@ -1041,7 +1041,7 @@ export const operator = {
    * already rounded. A phone in a ditch, or in somebody else's pocket, keeps sending these; only a
    * person's tap checks in, so the watch still sees that person past their time.
    */
-  async shareFix(given: Position): Promise<boolean> {
+  async shareFix(given: SentFix): Promise<boolean> {
     if (!session) return false;
     try {
       const { config, identity } = ctx();

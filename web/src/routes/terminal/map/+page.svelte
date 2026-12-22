@@ -74,7 +74,7 @@
       : watching
         ? watchBlips(board.entriesAt(nowS), [...board.distress, ...board.waiting]).map((b) => ({ ...b, trail: board.trailOf(b.id, nowS) }))
         : // Everybody heard tonight, not only those heard in the last three minutes: a phone that stopped stays where it was, hollow, with its time (map audit LC4).
-          operatorBlips(position.current, nowS, presence.lastHeard, (p) => presence.stateOf(p as PeerPresence, nowS), destination)
+          operatorBlips(position.mine, nowS, presence.lastHeard, (p) => presence.stateOf(p as PeerPresence, nowS), destination)
   );
   /*
    * The mission area this phone holds, if it joined a team that has one [$lib/areas/store]: kept in the
