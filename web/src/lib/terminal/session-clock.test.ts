@@ -1,0 +1,142 @@
+/**
+ * What this phone signs on its measured clock [`measured-clock.ts`]: a `Distress` and an
+ * acknowledgement from somebody on call, both ephemeral, both refused by every relay running strfry
+ * when the phone's clock is a minute slow.
+ *
+ * One stand-in relay that keeps strfry's time rules, with a clock read separately from this phone's.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Event } from 'nostr-tools/core';
+import type { Filter } from 'nostr-tools/filter';
+import { KIND_DISTRESS, KIND_SIGNAL, newSecretKey, publicKeyOf, stampNow } from '@navcom/core';
+
+const WATCH = newSecretKey();
+const W = publicKeyOf(WATCH);
+const ME = newSecretKey();
+const MY = publicKeyOf(ME);
+
+vi.mock('./identity', () => ({ loadIdentity: () => ({ secretKey: ME, pubkey: MY, callsign: 'Wren' }) }));
+vi.mock('./config', () => ({ loadConfig: () => ({ pubkey: W, relays: ['wss://r'], holders: [] }), storedWatch: () => null }));
+vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}) }));
+
+/** This phone's clock against the site's, as the measurement would hand it over. */
+const clock = vi.hoisted(() => ({ offset: null as number | null, reads: 0 }));
+vi.mock('./measured-clock', () => ({
+  measuredClock: {
+    offset: () => clock.offset,
+    now: () => stampNow(clock.offset),
+    read: async () => void clock.reads++
+  }
+}));
+
+/** How far the relay's clock reads ahead of this phone's: a phone that many seconds slow. */
+let relayAhead = 0;
+const published: Event[] = [];
+const taken: Event[] = [];
+
+/** strfry's time rules, as `packages/core/test/distress-clock.test.ts` keeps them. */
+function strfry(e: Event): string | null {
+  const now = Math.floor(Date.now() / 1000) + relayAhead;
+  const ephemeral = e.kind >= 20_000 && e.kind < 30_000;
+  if (ephemeral && e.created_at < now - 60) return 'invalid: ephemeral event expired';
+  if (e.created_at > now + 900) return 'invalid: created_at too late';
+  return null;
+}
+
+type Handlers = { onevent: (e: Event) => void; oneose?: () => void };
+const subscribe = (_f: Filter[], h: Handlers) => {
+  queueMicrotask(() => h.oneose?.());
+  return { close() {} };
+};
+const bus = {
+  subscribeMany: (_urls: string[], filter: Filter, h: Handlers) => subscribe([filter], h),
+  subscribeMap: (requests: { url: string; filter: Filter }[], h: Handlers) => subscribe(requests.map((r) => r.filter), h),
+  publish: (urls: string[], event: Event) => {
+    published.push(event);
+    return urls.map(() => {
+      const why = strfry(event);
+      if (why) return Promise.reject(new Error(why));
+      taken.push(event);
+      return Promise.resolve('');
+    });
+  },
+  close: () => {}
+};
+vi.mock('./pool', () => ({ pool: () => bus }));
+
+let session: typeof import('./session.svelte');
+
+beforeEach(async () => {
+  const store = new Map<string, string>();
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k)
+  };
+  published.length = 0;
+  taken.length = 0;
+  relayAhead = 0;
+  clock.offset = null;
+  clock.reads = 0;
+  vi.resetModules();
+  session = await import('./session.svelte');
+});
+
+afterEach(() => {
+  session.operator.forget();
+});
+
+async function until(check: () => boolean, ms: number, what: string): Promise<void> {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+const A = 'a'.repeat(64);
+
+describe('an acknowledgement from somebody on call, whose phone is 90 s slow', () => {
+  it('is refused on the phone’s own clock: the failure, said as one', async () => {
+    relayAhead = 90;
+    await expect(session.operator.acknowledge(A)).rejects.toThrow(/ephemeral event expired/);
+    expect(taken).toHaveLength(0);
+  });
+
+  it('is taken once the offset is measured, stamped by it and no further', async () => {
+    relayAhead = 90;
+    clock.offset = 89;
+    const before = Math.floor(Date.now() / 1000);
+    await session.operator.acknowledge(A);
+    expect(taken).toHaveLength(1);
+    expect(taken[0]!.kind).toBe(KIND_SIGNAL);
+    expect(taken[0]!.created_at).toBeGreaterThanOrEqual(before + 89);
+    expect(taken[0]!.created_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 89);
+  });
+
+  it('from a phone 20 s slow, is stamped on its own clock', async () => {
+    relayAhead = 20;
+    clock.offset = 20;
+    const before = Math.floor(Date.now() / 1000);
+    await session.operator.acknowledge(A);
+    expect(taken[0]!.created_at).toBeGreaterThanOrEqual(before);
+    expect(taken[0]!.created_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
+  });
+});
+
+describe('a Distress from a phone 90 s slow', () => {
+  it('asks for the time beside the first attempt, and each attempt is stamped on what is measured by then', async () => {
+    relayAhead = 90;
+    void session.operator.raiseDistress('');
+    await until(() => session.operator.distress.some((p) => p.phase === 'unreachable'), 4_000, 'the first attempt refused');
+    expect(clock.reads, 'nothing asked for the time when the Distress was raised').toBe(1);
+    expect(taken).toHaveLength(0);
+
+    // The measurement lands; the next attempt is stamped on it.
+    clock.offset = 89;
+    await until(() => session.operator.distress.some((p) => p.phase === 'sent'), 8_000, 'an attempt taken');
+    expect(taken[0]!.kind).toBe(KIND_DISTRESS);
+    expect(taken[0]!.created_at).toBeGreaterThanOrEqual(Math.floor(Date.now() / 1000) - 10 + 89);
+    session.operator.standDownDistress();
+  });
+});

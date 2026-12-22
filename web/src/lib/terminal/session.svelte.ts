@@ -55,6 +55,7 @@ import { routineTo } from './refusing.svelte';
 import { heard } from './heard.svelte';
 import { heardLine } from './heard-copy';
 import { sending, setDistressSending } from './sending.svelte';
+import { measuredClock } from './measured-clock';
 
 export interface SignOn {
   at: number;
@@ -804,7 +805,9 @@ export const operator = {
    */
   async acknowledge(distressId: string) {
     const { config, identity } = ctx();
-    await signal(targets(), identity.secretKey, watchAddress(config), 'distress-ack', { distress_id: distressId });
+    // Stamped on this phone's measured clock: an acknowledgement is ephemeral, and a phone a minute
+    // slow had it refused by every relay running strfry, while the escalation went on paging.
+    await signal(targets(), identity.secretKey, watchAddress(config), 'distress-ack', { distress_id: distressId }, measuredClock.now());
   },
 
   /**
@@ -1183,6 +1186,9 @@ export const operator = {
        * on nothing.
        */
       reading = heard.read(watchTargets(), config.pubkey);
+      // Measured again if it is not held, beside the first attempt, which waits on nothing: a later
+      // attempt is stamped on it [`measured-clock.ts`].
+      void measuredClock.read();
       /*
        * `distressRelays`, the function: `watchTargets()` and the relays it leaves out, read again
        * before every attempt, so the relays the receipt counted are the relays this goes to, a relay
@@ -1202,6 +1208,8 @@ export const operator = {
         },
         {
           signal: controller.signal,
+          // Each attempt stamped on this phone's clock as measured, so a slow phone is not refused for it.
+          clockOffset: () => measuredClock.offset(),
           // Which relays that took an attempt the watch was heard on in the last five minutes.
           watchStateAgeMs: (url) => heard.stateAgeMs(url),
           onPhase: (p) => {

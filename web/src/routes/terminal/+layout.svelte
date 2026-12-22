@@ -21,6 +21,7 @@
   import { sending } from '$lib/terminal/sending.svelte';
   import { screenOn } from '$lib/terminal/screen-on.svelte';
   import { distressFoot } from '$lib/terminal/distress-foot';
+  import { measuredClock } from '$lib/terminal/measured-clock';
   // Every terminal page hears a wipe or a burn in another tab, or one it slept through in the
   // back-forward cache, and lets go of tonight as the wiping page did [invariant 5].
   import '$lib/terminal/wiped-elsewhere';
@@ -113,11 +114,29 @@
     const ticking = setInterval(() => (nowS = Math.floor(Date.now() / 1000)), 60_000);
     // A burn takes the operator with it: the strip goes with them, on this screen and not the next.
     const unWipe = onWipe(() => (operatorHere = someone()));
+    /*
+     * How far this phone's clock is off, read from the site that served it, before anybody needs it
+     * [`measured-clock.ts`]: a `Distress` from a phone a minute slow is refused by every relay running
+     * strfry. Only on a device with an operator, so somebody reading the directory asks nothing; again
+     * when the screen is shown, since a phone that slept may have had its clock set; and when the
+     * network comes back. The read itself decides how often is too often.
+     */
+    const checkClock = () => {
+      if (someone()) void measuredClock.read();
+    };
+    const onShown = () => {
+      if (document.visibilityState === 'visible') checkClock();
+    };
+    checkClock();
+    document.addEventListener('visibilitychange', onShown);
+    window.addEventListener('online', checkClock);
     document.documentElement.dataset.hydrated = 'true';
     return () => {
       saving.stop();
       clearInterval(ticking);
       unWipe();
+      document.removeEventListener('visibilitychange', onShown);
+      window.removeEventListener('online', checkClock);
     };
   });
 </script>

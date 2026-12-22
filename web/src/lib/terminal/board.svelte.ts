@@ -88,6 +88,7 @@ import { watchKey, watchPubkey } from './watch-key';
 import { night, waited } from './watch-night.svelte';
 import { forgetSpots, internalHeard, shownHolder, teamOnBoard } from './internal/watch-side';
 import { onWipe } from './storage';
+import { measuredClock } from './measured-clock';
 
 /** How often watch state is republished. A stale state reads Dark, which is the point. */
 export const WATCH_BEAT_SECONDS = 120;
@@ -1310,9 +1311,16 @@ function setAnnounced(on: boolean): void {
   }, STALE_AFTER_SECONDS * 1000);
 }
 
-/** When the next watch state this phone signs is stamped: now, and never at or before the last. */
+/**
+ * When the next watch state this phone signs is stamped: now, and never at or before the last.
+ *
+ * Now on this phone's clock as measured [`measured-clock.ts`]. The state is one replaceable event
+ * under a key several holders share, and relays keep the newest by its stamp: a holder whose phone
+ * ran three minutes slow put On station behind a Dark another holder had signed a minute earlier, and
+ * the relay kept the Dark. A phone running fast was read as a clock problem by every operator.
+ */
 function stateTime(): number {
-  lastSignedAt = Math.max(Math.floor(Date.now() / 1000), lastSignedAt + 1);
+  lastSignedAt = Math.max(measuredClock.now(), lastSignedAt + 1);
   return lastSignedAt;
 }
 

@@ -33,6 +33,10 @@
         {
           "key": "cache-control",
           "value": "public, max-age=0, must-revalidate"
+        },
+        {
+          "key": "access-control-expose-headers",
+          "value": "Date"
         }
       ]
     },

@@ -30,6 +30,12 @@ vi.mock('./config', () => ({ loadConfig: () => ({ watchtower: watchPub, relays: 
 vi.mock('./watch-key', () => ({ watchKey: () => watch, watchPubkey: () => watchPub }));
 vi.mock('./relays', () => ({ relays: () => watchList, watchRelays: () => watchList }));
 vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), pq: { known: {} } }));
+/** This phone's clock against the site's, as `measured-clock.ts` hands it over: nothing measured unless a test says. */
+const clock = vi.hoisted(() => ({ offset: null as number | null }));
+vi.mock('./measured-clock', async () => {
+  const { stampNow } = await import('@navcom/core');
+  return { measuredClock: { offset: () => clock.offset, now: () => stampNow(clock.offset), read: async () => {} } };
+});
 
 /** The watch's relays, as Setup last saved them. A holder can change them mid-shift. */
 let watchList = ['wss://r'];
@@ -204,6 +210,7 @@ const distress = (): Event => {
 };
 
 beforeEach(async () => {
+  clock.offset = null;
   watchList = ['wss://r'];
   relaysUp = true;
   refusing = new Set();
@@ -612,6 +619,36 @@ describe('the watch’s own state, from relays that disagree [audit: relay paths
     deliver(advertisedState('Raven', now - 180));
     await board.standDown();
     expect(states().at(-1), 'an older Station from one relay stopped the stand-down').toBe('dark');
+  });
+});
+
+describe('the watch’s own state, stamped on this phone’s measured clock', () => {
+  const signed = () => published.filter((p) => p.event.kind === KIND_WATCH_STATE).map((p) => p.event);
+
+  it('a holder three minutes slow claims the watch at the measured time, and a stand-down after it is later still', async () => {
+    // On its own clock its Station sat three minutes behind a Dark another holder signed a minute
+    // ago, and a relay keeping the newest kept the Dark: every operator read nobody watching.
+    clock.offset = 179;
+    const before = Math.floor(Date.now() / 1000);
+    await board.takeWatch();
+    const station = signed().at(-1)!;
+    expect(JSON.parse(station.content).state).toBe('station');
+    expect(station.created_at).toBeGreaterThanOrEqual(before + 179);
+    // Never further than was measured.
+    expect(station.created_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 179);
+    await board.standDown();
+    const dark = signed().at(-1)!;
+    expect(JSON.parse(dark.content).state).toBe('dark');
+    expect(dark.created_at).toBeGreaterThan(station.created_at);
+  });
+
+  it.each([20, null])('a holder whose offset reads %s claims it on the phone’s own clock', async (offset) => {
+    clock.offset = offset;
+    const before = Math.floor(Date.now() / 1000);
+    await board.takeWatch();
+    const station = signed().at(-1)!;
+    expect(station.created_at).toBeGreaterThanOrEqual(before);
+    expect(station.created_at).toBeLessThanOrEqual(Math.floor(Date.now() / 1000));
   });
 });
 

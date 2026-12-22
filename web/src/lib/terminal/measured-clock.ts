@@ -1,0 +1,195 @@
+/**
+ * How far this phone's clock is off, read from the site that served it.
+ *
+ * ## Why it is needed
+ *
+ * Every relay in the commons runs strfry, which refuses an ephemeral event stamped more than 60 s
+ * behind its own clock. A `Distress` is ephemeral, and so is the acknowledgement a person on call
+ * sends. A phone a minute slow -- automatic time off, a cheap handset that has not synced since it
+ * was last charged -- had every `Distress` it sent refused by every relay, on every attempt, each
+ * re-signed on the same wrong clock, and the screen said only that no relay took it.
+ *
+ * ## Where the time comes from, and why nowhere else
+ *
+ * `clock.ts` explains why a phone cannot see a clock running ahead from what it receives. This asks
+ * nobody new: the site this page came from already answers `/version.json` (`update.svelte.ts`),
+ * and every HTTP answer carries a `Date`. Whoever serves this page's code is already trusted with
+ * everything it does, so its clock is trusted no further than its code is.
+ *
+ * - **Only over HTTPS**, so nothing on the path can set the `Date`: a captive portal answering plain
+ *   HTTP would otherwise put its own clock into every stamp
+ * - **Never from a page this device serves itself.** In the Android shell the page comes from the
+ *   bundle on the phone (`https://localhost`), whose answers carry the phone's own clock if any,
+ *   which would measure nothing and call it measured. There it asks `navcom.app` instead -- which the
+ *   shell already reads tiles from -- and can read the `Date` only because `vercel.json` exposes it
+ *   to other origins (`Access-Control-Expose-Headers: Date`). A local development server or a test
+ *   preview on `http://localhost` measures nothing, so a test that sets the page's clock keeps it
+ * - **The `Date` only, never `Age`**: Vercel stamps `Date` as it answers and sends `Age` for how long
+ *   the file sat in its cache (`age: 1247` beside a current `date`, read 2026-12-22), so adding them
+ *   would be twenty minutes wrong
+ *
+ * ## How exact, and how it is used
+ *
+ * `Date` has whole seconds, cut down. The server read its clock somewhere inside the round trip, so
+ * the offset is `Date + 0.5 s` against the middle of the trip, give or take half the trip and half a
+ * second. A trip over five seconds is not used. What the rest of the app is handed is the bound of
+ * that range nearest zero, so a stamp is never moved further than the measurement proves
+ * ({@link offset}); core leaves a stamp alone under 30 s (`CLOCK_APPLY_FROM_SECONDS`).
+ *
+ * **A measurement holds only while this phone's clock has not moved under it.** Wall time and
+ * monotonic time are kept from the moment of the read; once the two have drifted apart by more than
+ * two seconds, the clock was set -- by a person, or by the network -- or the phone slept, and the
+ * offset is dropped rather than trusted. The likeliest reason for a clock to be set is that the
+ * Distress screen told somebody to turn on automatic time, and an offset kept past that would push
+ * every stamp the same distance into the future.
+ *
+ * Nothing here is stored: a measurement is about this phone now, and a reload measures again.
+ */
+import { stampNow } from '@navcom/core';
+
+/** A read whose round trip took longer than this says too little about when the server answered. */
+export const MAX_TRIP_MS = 5_000;
+/** How far wall time may drift from monotonic time before the clock counts as having moved. */
+export const MOVED_AFTER_MS = 2_000;
+/** While a measurement holds, the least time between two reads. */
+export const READ_AT_MOST_EVERY_MS = 5 * 60_000;
+/** While none holds, the least time between two reads: never a loop against a site that will not answer. */
+export const RETRY_AFTER_MS = 30_000;
+/** Where the shell reads the time: the deployed site, which exposes its `Date` to other origins. */
+export const DEPLOYED_VERSION = 'https://navcom.app/version.json';
+
+/** One read of the site's clock, against this phone's. */
+export interface ClockSample {
+  /** The site's clock minus this phone's, in milliseconds, at the middle of the round trip. */
+  offsetMs: number;
+  /** How far either way the truth may be: half the round trip and half the `Date`'s second. */
+  uncertaintyMs: number;
+  /** This phone's wall time at the middle of the trip. */
+  wall: number;
+  /** Its monotonic time at the same moment. */
+  mono: number;
+}
+
+/** What one read saw: when it went and came back, on both clocks, and the `Date` it carried. */
+export interface ClockRead {
+  sentWall: number;
+  sentMono: number;
+  gotWall: number;
+  gotMono: number;
+  date: string | null;
+}
+
+/** The sample a read gives, or null where it gives none: no `Date`, one that cannot be read, or a slow trip. */
+export function sampleOf(read: ClockRead): ClockSample | null {
+  if (!read.date) return null;
+  const server = Date.parse(read.date);
+  if (!Number.isFinite(server)) return null;
+  // Monotonic, so a clock set during the read cannot shorten or lengthen the trip.
+  const trip = read.gotMono - read.sentMono;
+  if (!Number.isFinite(trip) || trip < 0 || trip > MAX_TRIP_MS) return null;
+  const wall = read.sentWall + trip / 2;
+  return { offsetMs: server + 500 - wall, uncertaintyMs: trip / 2 + 500, wall, mono: read.sentMono + trip / 2 };
+}
+
+/**
+ * The offset a sample gives now, in whole seconds to add to this phone's clock (positive: the phone
+ * is behind): the bound of its range nearest zero. Null where there is no sample, or the clock has
+ * moved since it was taken.
+ */
+export function offsetOf(sample: ClockSample | null, wall: number, mono: number): number | null {
+  if (!sample) return null;
+  if (Math.abs(wall - sample.wall - (mono - sample.mono)) > MOVED_AFTER_MS) return null;
+  const seconds = Math.floor(Math.max(0, Math.abs(sample.offsetMs) - sample.uncertaintyMs) / 1000);
+  return seconds === 0 ? 0 : Math.sign(sample.offsetMs) * seconds;
+}
+
+/** Where this page reads the time, by where it was served from; null where it reads none. */
+export function sourceFor(where: { protocol: string; hostname: string; origin: string }): string | null {
+  if (where.protocol !== 'https:') return null;
+  // The Android shell's own origin: the page is the bundle, served by the phone to itself.
+  if (where.hostname === 'localhost') return DEPLOYED_VERSION;
+  if (/^(127(\.\d{1,3}){3}|\[::1\])$/.test(where.hostname)) return null;
+  return `${where.origin}/version.json`;
+}
+
+const wallNow = () => Date.now();
+const monoNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+const here = (): string | null => (typeof location === 'undefined' ? null : sourceFor(location));
+
+let sample: ClockSample | null = null;
+/** When a read last went, on the monotonic clock, so a clock being set does not decide the next. */
+let lastRead = -Infinity;
+let reading: Promise<void> | null = null;
+
+/** The offset now, in whole seconds, or null. */
+function offset(): number | null {
+  return offsetOf(sample, wallNow(), monoNow());
+}
+
+/** Keeps what a response to `url` says, if `url` is where this page reads the time. */
+function note(url: string, read: Omit<ClockRead, 'date'>, response: Response): void {
+  if (url !== here()) return;
+  const got = sampleOf({ ...read, date: response.headers.get('date') });
+  if (got) sample = got;
+}
+
+export const measuredClock = {
+  /**
+   * How far this phone's clock is off, in whole seconds to add to it (positive: behind), or null
+   * where it has not been measured, or has moved since.
+   */
+  offset,
+
+  /** Now, as a stamp for a signal a relay may refuse for its time: core's `stampNow` on {@link offset}. */
+  now(): number {
+    return stampNow(offset());
+  },
+
+  /**
+   * Reads the site's clock, unless a read is going, one was made less than five minutes ago and
+   * still holds, or one was tried less than thirty seconds ago. Never throws: offline, refused, or a
+   * site that does not expose its `Date`, and nothing is measured.
+   */
+  read(fetcher: typeof fetch = fetch): Promise<void> {
+    if (reading) return reading;
+    const url = here();
+    if (url === null) return Promise.resolve();
+    const since = monoNow() - lastRead;
+    if (since < (offset() === null ? RETRY_AFTER_MS : READ_AT_MOST_EVERY_MS)) return Promise.resolve();
+    lastRead = monoNow();
+    reading = (async () => {
+      const sentWall = wallNow();
+      const sentMono = monoNow();
+      try {
+        const response = await fetcher(url, { cache: 'no-store', credentials: 'omit' });
+        note(url, { sentWall, sentMono, gotWall: wallNow(), gotMono: monoNow() }, response);
+      } catch {
+        // Nothing measured, and nothing guessed.
+      } finally {
+        reading = null;
+      }
+    })();
+    return reading;
+  },
+
+  /**
+   * A response to `/version.json` fetched some other way -- the Watch screen asking what is deployed
+   * -- kept as a read if it came from where this page reads the time, so it costs no second request.
+   */
+  noted(url: string, read: Omit<ClockRead, 'date'>, response: Response): void {
+    note(url, read, response);
+    if (url === here()) lastRead = read.sentMono;
+  },
+
+  /** Forgets the measurement. For tests, and for nothing else. */
+  forget(): void {
+    sample = null;
+    lastRead = -Infinity;
+    reading = null;
+  }
+};
+
+/** Both clocks now, for a caller timing a read of its own. */
+export function clocksNow(): { wall: number; mono: number } {
+  return { wall: wallNow(), mono: monoNow() };
+}

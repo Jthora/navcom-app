@@ -20,6 +20,7 @@ import { checkedText, type DistressPayload, type SignalPayload } from './events/
 import { answerSignedByResponder, answersNothing, type ResponsePayload } from './events/response.js';
 import { CLOCK_TOLERANCE_SECONDS, STALE_AFTER_SECONDS } from './events/watch-state.js';
 import { whyNotListable } from './relays.js';
+import { stampOffset } from './signing-clock.js';
 
 /** A relay address, and something said about it: why it refused, or why nothing was sent there. */
 export interface RelayReason {
@@ -382,16 +383,31 @@ export async function sendSignal(
   return event;
 }
 
-/** A `Distress`, signed and sealed to whoever holds the watch. */
-function sealDistress(secret: SecretKey, watchtower: WatchtowerAddress, payload: DistressPayload): Event {
+/**
+ * A `Distress`, signed and sealed to whoever holds the watch.
+ *
+ * `offset` is the whole seconds to add to this phone's clock, from its measured offset
+ * ({@link stampOffset}); zero signs on the phone's clock as it reads, exactly as before. A fix inside
+ * is moved with the stamp only when the stamp moves earlier, so the fix's age inside the message
+ * never reads younger than the phone's own clock said: on a fast phone the fix's time is on the same
+ * wrong clock and moves with it; on a slow one it is left where it was, which can only overstate its
+ * age, and a fix timed by the satellites rather than the phone is never pulled ahead of the truth.
+ */
+function sealDistress(secret: SecretKey, watchtower: WatchtowerAddress, payload: DistressPayload, offset = 0): Event {
   checkedText(payload);
+  const createdAt = Math.floor(Date.now() / 1000) + offset;
+  const fix = payload.position;
+  const sealed =
+    offset < 0 && fix && typeof fix.at === 'number' && Number.isFinite(fix.at)
+      ? { ...payload, position: { ...fix, at: Math.min(fix.at + offset, createdAt) } }
+      : payload;
   return finalizeEvent(
     {
       kind: KIND_DISTRESS,
       // No `t` tag: identified by kind, so a subscriber filtering signal types cannot miss it.
       tags: [['p', watchtower.pubkey]],
-      content: sealToWatch(secret, watchtower, payload, 'distress'),
-      created_at: Math.floor(Date.now() / 1000)
+      content: sealToWatch(secret, watchtower, sealed, 'distress'),
+      created_at: createdAt
     },
     secret
   );
@@ -830,6 +846,17 @@ export interface DistressOptions {
   /** Injected for tests. Real code has no business reading a clock it cannot control. */
   clock?: () => number;
   /**
+   * How far this phone's clock is off, measured against a clock it trusts, in seconds to add to it
+   * (positive: the phone is behind); null or undefined where nothing has been measured.
+   *
+   * Read again before every attempt is signed, and each attempt is stamped on it
+   * ({@link stampOffset}: nothing moves under `CLOCK_APPLY_FROM_SECONDS`). Without it every
+   * attempt is stamped on the phone's own clock, and a phone a minute slow has every one refused by
+   * every relay running strfry's defaults. Give the measurement's bound nearest zero: a stamp is
+   * never moved further than was measured. Never fatal: a throw reads as nothing measured.
+   */
+  clockOffset?: () => number | null | undefined;
+  /**
    * How long ago this phone last read the watch's state from a relay, in milliseconds, or null when
    * it has read none there.
    *
@@ -958,6 +985,17 @@ export async function sendDistressUntilAcknowledged(
 
   const clock = opts.clock ?? (() => Date.now());
   const localExhaustedAfter = opts.localExhaustedAfterMs ?? 600_000;
+  /** This phone's clock as measured, read now: a throw, or nothing measured, is no correction. */
+  const measured = (): number | null => {
+    try {
+      const said = opts.clockOffset?.();
+      return typeof said === 'number' && Number.isFinite(said) ? said : null;
+    } catch {
+      return null;
+    }
+  };
+  /** What the next attempt is stamped with, in seconds added to this phone's clock. */
+  const offsetNow = (): number => stampOffset(measured());
   const startedAt = clock();
 
   let backoff = opts.backoffMs ?? 2_000;
@@ -1620,7 +1658,7 @@ export async function sendDistressUntilAcknowledged(
       /** The relays that have taken this attempt so far. */
       let took: ReadonlySet<string> = new Set();
       try {
-        const event = sealDistress(secret, watchtower, payload);
+        const event = sealDistress(secret, watchtower, payload, offsetNow());
         // Recorded before it is sent, so an answer that beats a slow relay's OK names an id this
         // loop knows [audit: relay paths, D2 review].
         sent.add(event.id);
