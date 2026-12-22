@@ -442,12 +442,11 @@
       <!-- MapLibre draws into the inner box, whose classes are its own: Svelte set the outer one's, and took MapLibre's away. -->
       <div class="streets" data-streets data-drawn={streets !== null}>
         <div bind:this={streetsEl} style="position: absolute; inset: 0;"></div>
-        {#if !streets}<p class="loading" data-streets-loading>Loading the street map…</p>{/if}
+        {#if !streets}<div class="loading" data-streets-loading><Readout value="Loading" tone="cold" sub="the street map" /></div>{/if}
       </div>
       {#if framed && streets}
-        <p class="framed" data-framed>
-          {framed.shown} of {framed.of} in view: {watching ? 'the Distress and whoever is nearest it' : 'you and whoever is nearest'}. Show everyone for the rest.
-        </p>
+        <!-- A readout, not a sentence: what the opening frame holds, and the control beside it brings in the rest [panel.md]. -->
+        <Slot k="In view"><span data-framed><Readout value="{framed.shown} of {framed.of}" tone="neutral" sub={watching ? 'the Distress first, then nearest' : 'you first, then nearest'} /></span></Slot>
       {/if}
     {:else}
       <Radar {blips} {centre} {selected} heading={compassOn ? compass.heading : null} now={nowS} onselect={(id) => (selected = id)} />
@@ -574,10 +573,9 @@
   .views { display: flex; gap: 0.4rem; }
   .views button { min-height: 2.4rem; font-size: 0.85rem; padding: 0 0.8rem; border-color: var(--t-line); color: var(--t-faint); }
   .views button[aria-pressed='true'] { border-color: var(--t-ink); color: var(--t-ink); }
-  .views .everyone { margin-left: auto; color: var(--t-muted); }
+  .views .everyone { margin-inline-start: auto; color: var(--t-muted); }
   .streets { position: relative; overflow: hidden; width: 100%; height: min(70vh, 36rem); min-height: 20rem; border: 1px solid var(--t-line); }
   .streets .loading { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; font: 0.8rem var(--font-mono); color: var(--t-muted); }
-  .framed { margin: 0; font: 0.72rem var(--font-mono); color: var(--t-muted); }
   /* MapLibre's own controls, in the terminal's colours: white boxes are the brightest thing on a dark street. */
   .streets :global(.maplibregl-ctrl-group) { background: var(--t-raised); border: 1px solid var(--t-line); box-shadow: none; }
   .streets :global(.maplibregl-ctrl-group button + button) { border-top-color: var(--t-line); }
