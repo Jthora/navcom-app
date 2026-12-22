@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Color, expression, latest } from '@maplibre/maplibre-gl-style-spec';
 import type { BoardEntry } from '@navcom/core';
 import { freshness, operatorBlips, watchBlips, BLIP_STALE_SECONDS } from './blips';
 import { bearing, compassPoint, middle, offset, onRadar, ringsFor, turning, unwrapTurn } from './geometry';
 import { directionsTo } from './directions';
 import { blipLayers } from './blip-layers';
-import { headingOf } from './compass.svelte';
+import { compass, headingOf, perFrame, screenAngle, screenHeading } from './compass.svelte';
 
 const NOW = 1_800_000_000;
 const penn = { lat: 40.7506, lon: -73.9935 };
@@ -225,6 +225,73 @@ describe('which way the phone faces', () => {
     expect(headingOf({ absolute: true, alpha: 90 })).toBe(270);
     expect(headingOf({ absolute: false, alpha: 90 })).toBeNull();
     expect(headingOf({})).toBeNull();
+  });
+
+  it('takes the screen’s own turn from the standard angle, else the old one iOS had, else upright', () => {
+    expect(screenAngle({ screen: { orientation: { angle: 270 } }, orientation: -90 })).toBe(270);
+    expect(screenAngle({ screen: {}, orientation: 90 })).toBe(90);
+    expect(screenAngle({ orientation: -90 })).toBe(-90);
+    expect(screenAngle({})).toBe(0);
+  });
+
+  it('turned on its side, faces where the screen’s top points, not the phone’s top edge', () => {
+    // Facing north with the screen upright, a quarter turn anticlockwise or clockwise, or upside down:
+    // the phone's top edge swings round, and the heading the person sees stays north.
+    for (const [device, angle] of [[0, 0], [270, 90], [90, 270], [90, -90], [180, 180]] as const) {
+      expect(screenHeading(device, angle), `${device} at ${angle}`).toBe(0);
+    }
+    for (let device = 0; device < 360; device++) {
+      for (const angle of [0, 90, 180, 270, -90]) {
+        const h = screenHeading(device, angle);
+        expect(h).toBeGreaterThanOrEqual(0);
+        expect(h).toBeLessThan(360);
+        expect(gap(h, device + angle)).toBeLessThan(1e-9);
+      }
+    }
+    // Upright, nothing changes: what the phone read is what is drawn.
+    expect(screenHeading(headingOf({ absolute: true, alpha: 90 })!, screenAngle({}))).toBe(270);
+  });
+
+  it('draws a burst of readings once, the last of them, at the next frame, and none after stopping', () => {
+    const queued: (() => void)[] = [];
+    const drawn: number[] = [];
+    const frames = perFrame<number>(
+      (h) => drawn.push(h),
+      (run) => queued.push(run),
+      (id) => (queued[id - 1] = () => {})
+    );
+    for (const h of [10, 11, 12, 13, 14]) frames.push(h);
+    expect(queued).toHaveLength(1);
+    expect(drawn).toEqual([]);
+    queued.shift()!();
+    expect(drawn).toEqual([14]);
+    frames.push(20);
+    frames.push(21);
+    frames.stop();
+    queued.forEach((run) => run());
+    expect(drawn).toEqual([14]);
+  });
+
+  it('once started, draws a phone on its side by its screen, once a frame, and stops clean', async () => {
+    const frames: (() => void)[] = [];
+    const win = Object.assign(new EventTarget(), { DeviceOrientationEvent: class {}, ondeviceorientationabsolute: null, screen: { orientation: { angle: 90 } } });
+    vi.stubGlobal('window', win);
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    try {
+      expect(await compass.start()).toBe(true);
+      // The top edge faces west (alpha 90 is 270°); a quarter turn anticlockwise, the screen faces north.
+      for (const alpha of [80, 85, 90]) win.dispatchEvent(Object.assign(new Event('deviceorientationabsolute'), { absolute: true, alpha }));
+      expect(compass.heading).toBeNull();
+      expect(frames).toHaveLength(1);
+      frames.shift()!();
+      expect(compass.heading).toBe(0);
+      compass.stop();
+      expect(compass.heading).toBeNull();
+    } finally {
+      compass.stop();
+      vi.unstubAllGlobals();
+    }
   });
 });
 
