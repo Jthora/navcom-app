@@ -21,7 +21,7 @@
   import type {
     ConsoleRecordEntry, ConsoleCentroid, ConsoleRegionFigures
   } from '$lib/console/types';
-  import { locateOnce, nearest, type Fix } from '$lib/console/position-once';
+  import { locateIfAllowed, nearest, type Fix } from '$lib/console/position-once';
   import { get, onWipe, set } from '$lib/terminal/storage';
   import { forgetMission, pendingMission } from '$lib/missions/pending';
   import type { Feed } from '$lib/missions/live';
@@ -440,9 +440,10 @@
      * region's figures Com shows, which region the search starts from — and fetches nothing:
      * a fetch here put the visitor's address and the region they were standing in side by side
      * in the host's request log, before they had asked for anything. Their region's records load
-     * when they search, like any page they choose to read.
+     * when they search, like any page they choose to read. And only where the permission was already
+     * given: asked for here, it was a prompt at launch that nobody had pressed anything for (LC6).
      */
-    void locateOnce().then((f) => (fix = f));
+    void locateIfAllowed().then((f) => (fix = f));
 
     /*
      * An operator on this device gets Distress, in its own layer that nothing covers

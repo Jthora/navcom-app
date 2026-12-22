@@ -38,6 +38,28 @@ export function locateOnce(): Promise<Fix | null> {
   });
 }
 
+/**
+ * A fix only where this site already holds the permission, and otherwise nothing, asked of nobody.
+ *
+ * For a page that places a visitor without their asking: the landing page did this with `locateOnce`
+ * on every mount, and where the permission was not yet given that raised the browser's prompt — and
+ * in the Android app the system's location dialog at launch — before anybody had pressed anything
+ * (audit LC6). A prompt is for a press. Where the Permissions API is missing, or will not say, nothing
+ * is asked either: a visitor never placed loses only a default, and a visitor prompted unasked loses
+ * the reason to trust the next prompt.
+ */
+export async function locateIfAllowed(): Promise<Fix | null> {
+  try {
+    const permissions = typeof navigator === 'undefined' ? undefined : navigator.permissions;
+    if (typeof permissions?.query !== 'function') return null;
+    const status = await permissions.query({ name: 'geolocation' });
+    if (status.state !== 'granted') return null;
+  } catch {
+    return null;
+  }
+  return locateOnce();
+}
+
 /** Equirectangular approximation — ample at city scale, the same reasoning as the seeder's. */
 export function metresApart(a: Fix, b: Fix): number {
   const R = 6_371_000;
