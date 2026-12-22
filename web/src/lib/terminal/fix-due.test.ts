@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fixDue, FIX_MOVED_METRES, FIX_STILL_SECONDS } from './session.svelte';
+import { fixDue, FIX_MOVED_METRES, FIX_STILL_SECONDS, refixFirst } from './session.svelte';
+import { REFIX_MAX_AGE_MS, REFIX_TIMEOUT_MS } from './position.svelte';
 import { BLIP_STALE_SECONDS } from '$lib/map/blips';
 import { NEAR_FRESH_SECONDS } from './floor';
 
@@ -25,6 +26,21 @@ describe('when a phone tells the watch where it is (the owner’s map decisions,
   it('a still phone is never drawn as not heard, nor left out of the nearest, between its fixes', () => {
     expect(FIX_STILL_SECONDS).toBeLessThan(BLIP_STALE_SECONDS);
     expect(FIX_STILL_SECONDS).toBeLessThan(NEAR_FRESH_SECONDS);
+  });
+
+  it('standing still, asks for a fix taken now first, unless the one in hand is that new (map audit I3-10)', () => {
+    const now = 1_000 + FIX_STILL_SECONDS;
+    expect(refixFirst({ ...north(2), at: 1_000 }, sent(1_000), now)).toBe(true);
+    expect(refixFirst({ ...north(2), at: now - 5 }, sent(1_000), now)).toBe(false);
+    // A fix with no time of its own says nothing about how new it is.
+    expect(refixFirst(north(2), sent(1_000), now)).toBe(true);
+    // Moved, or the first: it goes as it is, at once.
+    expect(refixFirst({ ...north(FIX_MOVED_METRES + 5), at: 1_000 }, sent(1_000), now)).toBe(false);
+    expect(refixFirst({ ...north(0), at: 1_000 }, null, now)).toBe(false);
+  });
+
+  it('a still phone’s fix is still inside the five minutes to hollow when its next one lands (map audit F3)', () => {
+    expect(FIX_STILL_SECONDS + (REFIX_TIMEOUT_MS + REFIX_MAX_AGE_MS) / 1000).toBeLessThan(BLIP_STALE_SECONDS);
   });
 
   it('sharing roughly, sends when its 500 m square changes, whatever the distance', () => {

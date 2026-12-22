@@ -32,8 +32,11 @@ vi.mock('./position.svelte', () => ({
     stop: () => {},
     whenFirstFix: (then: () => void) => {
       firstFix = then;
-    }
+    },
+    // The still beat asks for a fix taken now; this phone has none to give, so the one in hand goes.
+    refresh: async () => null
   },
+  REFIX_TIMEOUT_MS: 10_000,
   precision: () => 'exact',
   setPrecision: () => {}
 }));
