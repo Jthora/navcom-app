@@ -76,6 +76,23 @@ export const presence = {
   },
 
   /**
+   * Everybody heard saying they were out, however long ago: for the map, which keeps a peer where they
+   * were last heard (map audit LC4, 2026-12-22).
+   *
+   * `out` lets somebody go at three missed heartbeats, before the map's five minutes to hollow, so a
+   * phone that stopped vanished from the map instead of staying where it was last heard, and that last
+   * place is the one worth having. The map says when, and nothing more [invariant 3]. Only what this
+   * tab holds in memory, as everything here is: nothing is written down, a reload forgets it, and
+   * nobody unpaired since is on it.
+   */
+  get lastHeard(): PeerPresence[] {
+    const paired = new Set(peerPubkeys());
+    return Object.values(seen)
+      .filter((p) => p.payload.status === 'out' && paired.has(p.pubkey))
+      .sort((a, b) => a.callsign.localeCompare(b.callsign));
+  },
+
+  /**
    * Peers we have not heard from lately.
    *
    * Reported as unknown, deliberately and by name. Leaving them off the screen entirely

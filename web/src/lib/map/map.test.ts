@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardEntry } from '@navcom/core';
-import { clockOf, freshness, operatorBlips, ownFix, watchBlips, BLIP_STALE_SECONDS } from './blips';
+import { ageWords, clockOf, freshness, operatorBlips, ownFix, stampOf, watchBlips, BLIP_AGING_SECONDS, BLIP_STALE_SECONDS } from './blips';
 import { bearing, compassPoint, middle, offset, ringsFor } from './geometry';
 import { directionsTo } from './directions';
 import { headingOf } from './compass.svelte';
@@ -50,11 +50,36 @@ describe('an operator’s blips', () => {
     expect(blips.map((b) => [b.kind, b.label])).toEqual([['self', 'You'], ['operator', 'Kite'], ['place', 'Drop-in, W 30th St']]);
   });
 
-  it('fade, and go hollow when nothing has been heard for three minutes', () => {
+  it('fade from a minute, and go hollow when nothing has been heard for five', () => {
+    // The numbers the prose says: map.md §9 and the radar say them in words, and the test below reads them.
+    expect([BLIP_AGING_SECONDS, BLIP_STALE_SECONDS]).toEqual([60, 300]);
     const [b] = operatorBlips(null, NOW, [{ pubkey: 'p', callsign: 'Kite', heard: NOW - 10, payload: { position: { ...herald, precision_m: 0 } } }], () => 'out', null);
     expect(freshness(b!, NOW)).toBe('fresh');
     expect(freshness(b!, NOW + 90)).toBe('aging');
-    expect(freshness(b!, NOW + BLIP_STALE_SECONDS)).toBe('stale');
+    expect(freshness(b!, NOW - 10 + BLIP_STALE_SECONDS - 1)).toBe('aging');
+    expect(freshness(b!, NOW - 10 + BLIP_STALE_SECONDS)).toBe('stale');
+  });
+
+  /*
+   * A peer left the map at three missed heartbeats, before the five minutes to hollow, so a phone that
+   * stopped vanished rather than staying where it was last heard (map audit LC4, 2026-12-22).
+   */
+  it('keep a peer heard long ago where they were last heard, hollow, with the time and nothing more', () => {
+    const heard = Math.floor(new Date(2026, 11, 22, 23, 41).getTime() / 1000);
+    const later = heard + 25 * 60;
+    const [b] = operatorBlips(null, later, [{ pubkey: 'p', callsign: 'Kite', heard, payload: { position: { ...herald, precision_m: 0 } } }], () => 'unheard', null);
+    expect(b).toMatchObject({ label: 'Kite', lat: herald.lat, lon: herald.lon, at: heard, state: 'out' });
+    expect(freshness(b!, later)).toBe('stale');
+    expect(ageWords(b!, later)).toBe('last heard 23:41');
+    expect(stampOf(b!, freshness(b!, later), later)).toBe('23:41');
+    // While current, the age, and no time beside the name.
+    expect(ageWords(b!, heard + 90)).toBe('90s ago');
+    expect(stampOf(b!, freshness(b!, heard + 90), heard + 90)).toBeNull();
+    // A time of day stops saying which night after twelve hours.
+    expect(ageWords(b!, heard + 14 * 3600)).toBe('last heard 14 h ago');
+    for (const t of [heard + 30, heard + 200, later, heard + 14 * 3600]) {
+      expect(`${ageWords(b!, t)} ${stampOf(b!, freshness(b!, t), t)}`).not.toMatch(/missing|lost|late|absent|gone|overdue/i);
+    }
   });
 });
 
@@ -104,6 +129,18 @@ describe('your own blip', () => {
       expect(wordCount(said.value)).toBeLessThanOrEqual(5);
       expect(`${said.value} ${said.sub}`).not.toMatch(/missing|lost|late|absent|overdue|danger/i);
     }
+  });
+});
+
+describe('the prose about a blip’s age', () => {
+  it('says the thresholds the code has', async () => {
+    const { readFileSync } = await import('node:fs');
+    const map = readFileSync(new URL('../../../../docs/design/map.md', import.meta.url), 'utf8');
+    const radar = readFileSync(new URL('../components/map/Radar.svelte', import.meta.url), 'utf8');
+    const words = ['zero', 'a minute', 'two', 'three', 'four', 'five', 'six'];
+    const said = `hollow once nothing has been heard for ${words[BLIP_STALE_SECONDS / 60]}`;
+    expect(map.replace(/\s+/g, ' ')).toContain(`fades from ${words[BLIP_AGING_SECONDS / 60]}, and is ${said}`);
+    expect(radar.replace(/\s*\*\s*/g, ' ').replace(/\s+/g, ' ')).toContain(`fading from ${words[BLIP_AGING_SECONDS / 60]}, then ${said}`);
   });
 });
 

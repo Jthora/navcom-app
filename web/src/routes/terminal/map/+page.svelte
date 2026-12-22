@@ -12,7 +12,7 @@
   import { page } from '$app/state';
   import { Panel, Slot, Readout } from '$lib/components/panel';
   import Radar from '$lib/components/map/Radar.svelte';
-  import { freshness, operatorBlips, ownFix, watchBlips, type Blip, type Destination } from '$lib/map/blips';
+  import { ageWords, freshness, operatorBlips, ownFix, watchBlips, type Blip, type Destination } from '$lib/map/blips';
   import { bearing, compassPoint, metresApart, middle, type LatLon } from '$lib/map/geometry';
   import { directionsTo } from '$lib/map/directions';
   import { compass } from '$lib/map/compass.svelte';
@@ -23,7 +23,6 @@
   import { position } from '$lib/terminal/position.svelte';
   import { operator } from '$lib/terminal/session.svelte';
   import { distance } from '$lib/terminal/lookup';
-  import { ago } from '$lib/terminal/heard-copy';
   import { areaAt, saveArea, savedAreas, STREET_AREAS, STREETS_COVER, type StreetArea } from '$lib/map/tiles';
   import { OPENFREEMAP } from '$lib/outside';
   import type { Streets, PackArchive } from '$lib/grid/layers/streets';
@@ -67,7 +66,8 @@
       ? []
       : watching
         ? watchBlips(board.entriesAt(nowS), [...board.distress, ...board.waiting]).map((b) => ({ ...b, trail: board.trailOf(b.id, nowS) }))
-        : operatorBlips(position.current, nowS, presence.out, (p) => presence.stateOf(p as PeerPresence, nowS), destination)
+        : // Everybody heard tonight, not only those heard in the last three minutes: a phone that stopped stays where it was, hollow, with its time (map audit LC4).
+          operatorBlips(position.current, nowS, presence.lastHeard, (p) => presence.stateOf(p as PeerPresence, nowS), destination)
   );
   /*
    * The mission area this phone holds, if it joined a team that has one [$lib/areas/store]: kept in the
@@ -108,7 +108,7 @@
   async function useCompass() {
     compassOn = await compass.start();
   }
-  const ageOf = (b: Blip) => (b.at === null ? null : `${ago(Math.max(0, nowS - b.at))} ago`);
+  const ageOf = (b: Blip) => ageWords(b, nowS);
   const stateWord = (b: Blip) => (b.asking === 'distress' ? 'Distress' : b.state === 'overdue' ? 'past their time' : b.asking === 'assist' ? 'Assist' : null);
 
   /*

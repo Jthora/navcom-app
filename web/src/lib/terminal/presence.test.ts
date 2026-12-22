@@ -118,3 +118,46 @@ describe('the outgoing heartbeat', () => {
     vi.useRealTimers();
   });
 });
+
+/*
+ * `out` lets a peer go at three missed heartbeats, before the map's five minutes to hollow, so a phone
+ * that stopped vanished from the map rather than staying where it was last heard (map audit LC4).
+ */
+describe('a peer who stops being heard', () => {
+  /** Presence as a page that has just opened has it: nothing heard yet. */
+  async function opened() {
+    vi.resetModules();
+    const { presence: fresh } = await import('./presence.svelte');
+    fresh.start();
+    return fresh;
+  }
+  const at = { lat: 40.7506, lon: -73.9935, precision_m: 500 };
+  const beat = (theirClock: number, status: 'out' | 'stood-down' = 'out'): Event =>
+    buildPresence(raven, [myPubkey], { callsign: 'Raven', status, area: null, until: theirClock + 3600, position: at }, theirClock)[0]!;
+
+  it('leaves the list of who is out at three minutes, and stays where they were last heard for the map', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = await opened();
+      deliver(beat(Math.floor(Date.now() / 1000)));
+      expect(p.lastHeard.map((x) => x.callsign)).toEqual(['Raven']);
+
+      vi.advanceTimersByTime(4 * 60 * 1000);
+      expect(p.out.map((x) => x.callsign)).not.toContain('Raven');
+      expect(p.unknown.map((x) => x.callsign)).toContain('Raven');
+      // Where, and when this phone heard it; what the map draws hollow beside the time.
+      expect(p.lastHeard.map((x) => [x.callsign, x.payload.position])).toEqual([['Raven', at]]);
+      expect(Math.floor(Date.now() / 1000) - p.lastHeard[0]!.heard).toBe(240);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is not kept once they said they were home', async () => {
+    const p = await opened();
+    const now = Math.floor(Date.now() / 1000);
+    deliver(beat(now - 30));
+    deliver(beat(now, 'stood-down'));
+    expect(p.lastHeard).toEqual([]);
+  });
+});

@@ -45,7 +45,9 @@ export function trailLine(b: Blip): { lat: number; lon: number }[] {
 /**
  * Past this, a blip is drawn hollow: nothing heard for five minutes is not the same as there. Five,
  * since a phone standing still says so once in four [session.svelte.ts FIX_STILL_SECONDS]: at three, a
- * still operator read as gone between their fixes.
+ * still operator read as gone between their fixes. Status lists a paired peer as not heard sooner, at
+ * three missed heartbeats (three minutes, presence.svelte.ts); the map keeps them where they were last
+ * heard, aging and then hollow, with the time beside them [presence `lastHeard`].
  */
 export const BLIP_STALE_SECONDS = 300;
 /** Past this, it starts to fade. */
@@ -64,6 +66,26 @@ export const CLOCK_FOR_SECONDS = 12 * 3600;
 export function clockOf(at: number): string {
   const d = new Date(at * 1000);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * How old a blip is, as the list and its panel say it: seconds or minutes while it is current, and once
+ * it is hollow the time it was last heard, *last heard 23:41*, since somebody who has stopped being heard
+ * is somewhere they were, at a time. Nothing more than that: never missing, never late [invariant 3].
+ * Null for a place on record, which does not move.
+ */
+export function ageWords(b: Blip, now: number): string | null {
+  if (b.at === null) return null;
+  const age = Math.max(0, now - b.at);
+  if (age < BLIP_STALE_SECONDS) return `${ago(age)} ago`;
+  const last = b.kind === 'self' ? 'last fix' : 'last heard';
+  return age < CLOCK_FOR_SECONDS ? `${last} ${clockOf(b.at)}` : `${last} ${ago(age)} ago`;
+}
+
+/** The time a hollow blip carries beside its name on the map; nothing while it is current. */
+export function stampOf(b: Blip, f: 'fresh' | 'aging' | 'stale', now: number): string | null {
+  if (f !== 'stale' || b.at === null) return null;
+  return now - b.at < CLOCK_FOR_SECONDS ? clockOf(b.at) : `${ago(now - b.at)} ago`;
 }
 
 /** This phone's own fix, as the position store has it. */

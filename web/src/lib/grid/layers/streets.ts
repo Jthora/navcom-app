@@ -18,7 +18,7 @@ import engineUrl from 'maplibre-gl/dist/maplibre-gl.mjs?url';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { PMTiles, type RangeResponse, type Source } from 'pmtiles';
 import { layers, namedFlavor } from '@protomaps/basemaps';
-import { trailLine, type Blip } from '$lib/map/blips';
+import { stampOf, trailLine, type Blip } from '$lib/map/blips';
 import type { StreetArea } from '$lib/map/tiles';
 import { localFirst } from '$lib/map/labels';
 import { AREA_SOURCE, HATCH, POINTS_SOURCE, areaCollection, areaLayers, hatch, pointsCollection } from '$lib/map/area-layers';
@@ -332,12 +332,18 @@ export async function mountStreets(
   return {
     draw(blips, fresh, selected, from) {
       const teams = (t: string | null) => (t ? ` ${t.split(/\s+/).map((w) => w[0]).join('').slice(0, 3).toUpperCase()}` : '');
+      // A hollow blip carries the time it was last heard beside its name, as on the radar [blips.ts stampOf].
+      const now = Math.floor(Date.now() / 1000);
+      const when = (b: Blip) => {
+        const s = stampOf(b, fresh(b), now);
+        return s ? ` · ${s}` : '';
+      };
       (map.getSource('blips') as GeoJSONSource | undefined)?.setData({
         type: 'FeatureCollection',
         features: blips.map((b) => ({
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [b.lon, b.lat] },
-          properties: { id: b.id, kind: b.kind, state: b.state ?? '', asking: b.asking ?? '', fresh: fresh(b), selected: b.id === selected, text: `${b.label}${teams(b.team)}` }
+          properties: { id: b.id, kind: b.kind, state: b.state ?? '', asking: b.asking ?? '', fresh: fresh(b), selected: b.id === selected, text: `${b.label}${teams(b.team)}${when(b)}` }
         }))
       });
       (map.getSource('trails') as GeoJSONSource | undefined)?.setData({

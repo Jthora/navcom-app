@@ -4,10 +4,11 @@
    * tiles and no network (2026-11-03). The map's fallback when there are no streets to draw, and on
    * its own the view that answers *which way, how far* in a crowd where the streets are shut.
    *
-   * North up, or heading up where the phone has a compass. Every blip says how old it is: fading, then
-   * hollow once nothing has been heard for three minutes [invariant 7].
+   * North up, or heading up where the phone has a compass. Every blip says how old it is: fading from a
+   * minute, then hollow once nothing has been heard for five, with the time it was last heard beside its
+   * name [invariant 7; blips.ts BLIP_STALE_SECONDS].
    */
-  import { freshness, trailLine, type Blip } from '$lib/map/blips';
+  import { freshness, stampOf, trailLine, type Blip } from '$lib/map/blips';
   import { metresApart, offset, ringsFor, type LatLon } from '$lib/map/geometry';
   import { distance } from '$lib/terminal/lookup';
 
@@ -68,6 +69,7 @@
   {#each blips as b (b.id)}
     {@const p = place(b)}
     {@const f = freshness(b, now)}
+    {@const stamp = stampOf(b, f, now)}
     <g
       class="blip"
       transform="translate({p.x} {p.y})"
@@ -89,7 +91,7 @@
         <circle class="mark" r={b.kind === 'self' ? 2.6 : 3.4} />
       {/if}
       {#if b.asking === 'distress'}<circle class="alarm" r="6" />{/if}
-      <text class="label" x="5.5" y="1.8">{b.label}{#if b.team}<tspan class="team" dx="1.6">{initials(b.team)}</tspan>{/if}</text>
+      <text class="label" x="5.5" y="1.8">{b.label}{#if b.team}<tspan class="team" dx="1.6">{initials(b.team)}</tspan>{/if}{#if stamp}<tspan class="when" dx="1.6" data-stamp>{stamp}</tspan>{/if}</text>
     </g>
   {/each}
 </svg>
@@ -115,5 +117,5 @@
   .blip[data-fresh='stale'] { opacity: 0.6; }
   .blip[data-selected='true'] .mark, .blip:focus-visible .mark { stroke: var(--t-ink); stroke-width: 1.4; }
   .label { fill: var(--t-ink); font: 4.4px var(--font-mono); }
-  .label .team { fill: var(--t-muted); }
+  .label .team, .label .when { fill: var(--t-muted); }
 </style>

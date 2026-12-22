@@ -1057,8 +1057,15 @@ peers they paired with who share, and their destination, which is a place on rec
 from (never a confidential record, and never one whose location is withheld, as with the hand-off, §5)
 or a peer they chose. **Never anybody being served** [invariant 1], and never the operator whose Assist
 was passed on: they shared their position with the watch and their own peers, and sign-on tells them so.
-Each blip says how old its fix is and how precise: it fades, and is hollow once nothing has been heard
-for three minutes [invariant 7].
+Each blip says how old its fix is and how precise: it fades from a minute, and is hollow once nothing
+has been heard for five, with the time it was last heard beside its name (*last heard 23:41*) [invariant
+7]. Five, since a phone standing still says so once in four. Status lists a paired peer as not heard
+sooner, at three missed heartbeats (three minutes); the map keeps them where they were last heard,
+because a phone that stops is somewhere it was, at a time, and that last place is the one worth having.
+It says when and nothing more, never missing or late [invariant 3], and keeps nothing: what this phone
+heard is held in memory only, and a reload forgets it (map audit LC4, 2026-12-22). Your own blip is
+dated by your fix the same way, and the map says so in words when the phone refuses, has no fix, or has
+given none since a time (LC3).
 
 **Two views of the same blips.**
 
