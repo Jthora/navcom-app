@@ -41,7 +41,9 @@
  * two seconds, the clock was set -- by a person, or by the network -- or the phone slept, and the
  * offset is dropped rather than trusted. The likeliest reason for a clock to be set is that the
  * Distress screen told somebody to turn on automatic time, and an offset kept past that would push
- * every stamp the same distance into the future.
+ * every stamp the same distance into the future. Dropped, it is read again as soon as something is
+ * about to be signed ({@link measuredClock.current}): a phone that slept in a pocket mid-`Distress`
+ * wakes with no measurement, and the attempt after the next is stamped on a new one.
  *
  * Nothing here is stored: a measurement is about this phone now, and a reload measures again.
  */
@@ -55,6 +57,13 @@ export const MOVED_AFTER_MS = 2_000;
 export const READ_AT_MOST_EVERY_MS = 5 * 60_000;
 /** While none holds, the least time between two reads: never a loop against a site that will not answer. */
 export const RETRY_AFTER_MS = 30_000;
+/**
+ * How long a read may go unanswered before it is given up. A captive portal or a dead route can hold
+ * a request open for minutes, and a read still going is the answer every later read was given: none
+ * went while it hung, so nothing was ever measured again. Past {@link MAX_TRIP_MS} the answer would
+ * not be used anyway.
+ */
+export const READ_TIMEOUT_MS = MAX_TRIP_MS;
 /** Where the shell reads the time: the deployed site, which exposes its `Date` to other origins. */
 export const DEPLOYED_VERSION = 'https://navcom.app/version.json';
 
@@ -121,15 +130,26 @@ let sample: ClockSample | null = null;
 let lastRead = -Infinity;
 let reading: Promise<void> | null = null;
 
-/** The offset now, in whole seconds, or null. */
+/**
+ * The offset now, in whole seconds, or null. A measurement the clock has moved under -- set, or the
+ * phone slept -- is dropped here, never taken up again if the two clocks happen to drift back.
+ */
 function offset(): number | null {
-  return offsetOf(sample, wallNow(), monoNow());
+  const o = offsetOf(sample, wallNow(), monoNow());
+  if (o === null) sample = null;
+  return o;
 }
 
-/** Keeps what a response to `url` says, if `url` is where this page reads the time. */
+/** Keeps what a response to `url` says, if `url` is where this page reads the time. Never throws. */
 function note(url: string, read: Omit<ClockRead, 'date'>, response: Response): void {
   if (url !== here()) return;
-  const got = sampleOf({ ...read, date: response.headers.get('date') });
+  let date: string | null;
+  try {
+    date = response.headers.get('date');
+  } catch {
+    return;
+  }
+  const got = sampleOf({ ...read, date });
   if (got) sample = got;
 }
 
@@ -140,9 +160,22 @@ export const measuredClock = {
    */
   offset,
 
-  /** Now, as a stamp for a signal a relay may refuse for its time: core's `stampNow` on {@link offset}. */
+  /**
+   * The offset, for something about to be signed: {@link offset}, and where none holds -- never
+   * measured, or dropped because the clock moved under it, as it does when the phone sleeps -- a read
+   * started, so the next stamp has one. Not waited on: what is signed now goes on what is known now.
+   * The read decides how often is too often, so a caller asking before every attempt of a `Distress`
+   * cannot make it spin: one at a time, and no more than every thirty seconds while none holds.
+   */
+  current(): number | null {
+    const o = offset();
+    if (o === null) void measuredClock.read();
+    return o;
+  },
+
+  /** Now, as a stamp for a signal a relay may refuse for its time: core's `stampNow` on {@link current}. */
   now(): number {
-    return stampNow(offset());
+    return stampNow(measuredClock.current());
   },
 
   /**
@@ -151,13 +184,15 @@ export const measuredClock = {
    * dated as first said -- so the screen beside it still reads it against this phone's clock.
    */
   stamp(at: number): number {
-    return at + stampOffset(offset());
+    return at + stampOffset(measuredClock.current());
   },
 
   /**
    * Reads the site's clock, unless a read is going, one was made less than five minutes ago and
    * still holds, or one was tried less than thirty seconds ago. Never throws: offline, refused, or a
-   * site that does not expose its `Date`, and nothing is measured.
+   * site that does not expose its `Date`, and nothing is measured. A read unanswered after
+   * {@link READ_TIMEOUT_MS} is given up -- aborted, and raced, so a request that ignores the abort
+   * holds nothing either -- and the next read is free to go once the wait above allows it.
    */
   read(fetcher: typeof fetch = fetch): Promise<void> {
     if (reading) return reading;
@@ -169,12 +204,23 @@ export const measuredClock = {
     reading = (async () => {
       const sentWall = wallNow();
       const sentMono = monoNow();
+      const stop = typeof AbortController === 'undefined' ? null : new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const response = await fetcher(url, { cache: 'no-store', credentials: 'omit' });
+        const response = await Promise.race([
+          fetcher(url, { cache: 'no-store', credentials: 'omit', ...(stop ? { signal: stop.signal } : {}) }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              stop?.abort();
+              reject(new Error('the site did not answer in time'));
+            }, READ_TIMEOUT_MS);
+          })
+        ]);
         note(url, { sentWall, sentMono, gotWall: wallNow(), gotMono: monoNow() }, response);
       } catch {
         // Nothing measured, and nothing guessed.
       } finally {
+        clearTimeout(timer);
         reading = null;
       }
     })();

@@ -1215,8 +1215,9 @@ export const operator = {
         },
         {
           signal: controller.signal,
-          // Each attempt stamped on this phone's clock as measured, so a slow phone is not refused for it.
-          clockOffset: () => measuredClock.offset(),
+          // Each attempt stamped on this phone's clock as measured, so a slow phone is not refused for it;
+          // read again where none holds, as after the phone slept, before a later attempt needs it.
+          clockOffset: () => measuredClock.current(),
           // Which relays that took an attempt the watch was heard on in the last five minutes.
           watchStateAgeMs: (url) => heard.stateAgeMs(url),
           onPhase: (p) => {

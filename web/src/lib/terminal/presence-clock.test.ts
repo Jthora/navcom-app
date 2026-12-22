@@ -44,6 +44,7 @@ const clock = vi.hoisted(() => ({ offset: null as number | null }));
 vi.mock('./measured-clock', () => ({
   measuredClock: {
     offset: () => clock.offset,
+    current: () => clock.offset,
     now: () => stampNow(clock.offset),
     stamp: (at: number) => at + stampOffset(clock.offset),
     read: async () => {}

@@ -37,6 +37,7 @@ vi.mock('./measured-clock', async () => {
   return {
     measuredClock: {
       offset: () => clock.offset,
+      current: () => clock.offset,
       now: () => stampNow(clock.offset),
       stamp: (at: number) => at + stampOffset(clock.offset),
       read: async () => {}

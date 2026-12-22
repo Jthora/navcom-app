@@ -10,6 +10,7 @@ import {
   DEPLOYED_VERSION,
   MAX_TRIP_MS,
   READ_AT_MOST_EVERY_MS,
+  READ_TIMEOUT_MS,
   RETRY_AFTER_MS,
   measuredClock,
   offsetOf,
@@ -110,6 +111,8 @@ describe('reading it', () => {
     vi.spyOn(Date, 'now').mockImplementation(() => wall);
     vi.spyOn(performance, 'now').mockImplementation(() => mono);
     vi.stubGlobal('location', { protocol: 'https:', hostname: 'navcom.app', origin: 'https://navcom.app' });
+    // Anything that reads by itself reads here, and never off this machine.
+    vi.stubGlobal('fetch', site(0));
     measuredClock.forget();
   });
 
@@ -121,11 +124,15 @@ describe('reading it', () => {
 
   it('measures a phone 3 minutes slow, and stamps on it', async () => {
     expect(measuredClock.offset()).toBeNull();
-    expect(measuredClock.now()).toBe(Math.floor(wall / 1000));
     await measuredClock.read(site(180_000) as typeof fetch);
     expect(asked).toEqual(['https://navcom.app/version.json']);
     expect(measuredClock.offset()).toBe(179);
     expect(measuredClock.now()).toBe(Math.floor(wall / 1000) + 179);
+  });
+
+  it('stamps on the phone’s own clock while nothing is measured, and asks for the time then, without waiting on it', () => {
+    expect(measuredClock.now()).toBe(Math.floor(wall / 1000));
+    expect(asked).toEqual(['https://navcom.app/version.json']);
   });
 
   it('leaves a phone 20 s slow on its own clock', async () => {
@@ -187,5 +194,82 @@ describe('reading it', () => {
     expect(measuredClock.offset(), 'kept a Date from somewhere else').toBeNull();
     measuredClock.noted('https://navcom.app/version.json', { sentWall: T, sentMono: 10_000, gotWall: T + 200, gotMono: 10_200 }, response);
     expect(measuredClock.offset()).toBe(179);
+  });
+  it('gives up a read nobody answers after five seconds, and the next one goes once its wait is over', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let aborted = false;
+      // A captive network: the request is taken and never answered, and the abort is ignored.
+      const hangs = (async (url: RequestInfo | URL, init?: RequestInit) => {
+        asked.push(String(url));
+        init?.signal?.addEventListener('abort', () => (aborted = true));
+        return new Promise<Response>(() => {});
+      }) as typeof fetch;
+      let done = false;
+      void measuredClock.read(hangs).then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(READ_TIMEOUT_MS - 1);
+      expect(done, 'gave up before its time').toBe(false);
+      // Asked again while it hangs: the same read, not a second request.
+      void measuredClock.read(hangs);
+      expect(asked).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(done, 'a read that never answers held every read after it').toBe(true);
+      expect(aborted, 'the request was left open').toBe(true);
+      expect(measuredClock.offset()).toBeNull();
+
+      // Not straight away: no more than every thirty seconds against a site that does not answer.
+      await measuredClock.read(site(180_000) as typeof fetch);
+      expect(asked).toHaveLength(1);
+      mono += RETRY_AFTER_MS;
+      wall += RETRY_AFTER_MS;
+      await measuredClock.read(site(180_000) as typeof fetch);
+      expect(asked).toHaveLength(2);
+      expect(measuredClock.offset()).toBe(179);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('measures again when the phone sleeps and its clocks move apart, and asking before every stamp cannot make it spin', async () => {
+    await measuredClock.read(site(180_000) as typeof fetch);
+    expect(measuredClock.offset()).toBe(179);
+    // Ten minutes awake, the measurement holding.
+    mono += 600_000;
+    wall += 600_000;
+    expect(measuredClock.current()).toBe(179);
+    expect(asked).toHaveLength(1);
+
+    // Asleep for an hour: the wall clock ran on, the monotonic one stopped.
+    wall += 3_600_000;
+    const fetcher = site(180_000);
+    vi.stubGlobal('fetch', fetcher);
+    // Every attempt of a Distress asks before it is signed: the first finds nothing holding and starts a
+    // read; the rest find it going, and then a measurement.
+    const asks = Array.from({ length: 10 }, () => measuredClock.current());
+    expect(asks.every((o) => o === null), 'kept a measurement the clock moved under').toBe(true);
+    expect(asked, 'did not measure again after the phone slept').toHaveLength(2);
+    await vi.waitFor(() => expect(measuredClock.offset()).toBe(179));
+    for (let i = 0; i < 10; i++) measuredClock.current();
+    expect(asked).toHaveLength(2);
+  });
+
+  it('a site that never gives its Date is asked at most every thirty seconds, however often a stamp asks', async () => {
+    vi.stubGlobal('fetch', site(180_000, 200, false));
+    for (let i = 0; i < 5; i++) {
+      measuredClock.now();
+      await Promise.resolve();
+    }
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    for (let i = 0; i < 5; i++) {
+      measuredClock.now();
+      mono += 1_000;
+      wall += 1_000;
+    }
+    expect(asked).toHaveLength(1);
+    mono += RETRY_AFTER_MS;
+    wall += RETRY_AFTER_MS;
+    measuredClock.now();
+    expect(asked).toHaveLength(2);
+    expect(measuredClock.offset()).toBeNull();
   });
 });
