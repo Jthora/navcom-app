@@ -13,7 +13,7 @@
   import { Panel, Slot, Readout } from '$lib/components/panel';
   import Radar from '$lib/components/map/Radar.svelte';
   import { freshness, operatorBlips, watchBlips, type Blip, type Destination } from '$lib/map/blips';
-  import { bearing, compassPoint, metresApart, middle, type LatLon } from '$lib/map/geometry';
+  import { bearing, compassPoint, metresApart, middle, turning, type LatLon } from '$lib/map/geometry';
   import { directionsTo } from '$lib/map/directions';
   import { compass } from '$lib/map/compass.svelte';
   import { placeById } from '$lib/map/places';
@@ -96,6 +96,9 @@
   /** Nearest the middle first: on a phone, whoever is closest to you. */
   const listed = $derived(centre ? [...blips].sort((a, b) => metresApart(centre!, a) - metresApart(centre!, b)) : blips);
   const way = $derived(me && chosen && chosen.id !== me.id ? bearing(me, chosen) : null);
+  /** Go's arrow, carried on from its last turn so it never spins the long way round past north [turning]. */
+  const turnArrow = turning();
+  const arrow = $derived(turnArrow(way === null ? null : way - (compassOn && compass.heading !== null ? compass.heading : 0)) ?? 0);
 
   async function useCompass() {
     compassOn = await compass.start();
@@ -428,7 +431,7 @@
         {#if me && way !== null}
           <Slot k="Distance"><span data-go-distance><Readout value={distance(metresApart(me, chosen))} tone="neutral" sub={compassPoint(way)} /></span></Slot>
           <Slot k="Way">
-            <span class="arrow" data-go-arrow style="transform: rotate({way - (compassOn && compass.heading !== null ? compass.heading : 0)}deg)">↑</span>
+            <span class="arrow" data-go-arrow style="transform: rotate({arrow}deg)">↑</span>
             {#if compass.supported && !compassOn}<button onclick={useCompass} data-use-compass>Use compass</button>{/if}
           </Slot>
         {/if}

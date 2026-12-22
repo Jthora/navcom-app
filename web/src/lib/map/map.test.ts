@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Color, expression, latest } from '@maplibre/maplibre-gl-style-spec';
 import type { BoardEntry } from '@navcom/core';
 import { freshness, operatorBlips, watchBlips, BLIP_STALE_SECONDS } from './blips';
-import { bearing, compassPoint, middle, offset, onRadar, ringsFor } from './geometry';
+import { bearing, compassPoint, middle, offset, onRadar, ringsFor, turning, unwrapTurn } from './geometry';
 import { directionsTo } from './directions';
 import { blipLayers } from './blip-layers';
 import { headingOf } from './compass.svelte';
@@ -10,6 +10,8 @@ import { headingOf } from './compass.svelte';
 const NOW = 1_800_000_000;
 const penn = { lat: 40.7506, lon: -73.9935 };
 const herald = { lat: 40.7497, lon: -73.9877 };
+/** How far apart two angles are, either way round, in degrees. */
+const gap = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
 const entry = (over: Partial<BoardEntry>): BoardEntry => ({
   operator: 'pk', callsign: 'Raven', area: 'Midtown', signed_on: NOW - 600, expected_until: NOW + 3600,
   routine_interval: null, routine_due: null, last_contact: NOW - 60, position: null, position_at: null, status: 'active', ...over
@@ -135,7 +137,6 @@ describe('the radar, north up and heading up', () => {
   };
   /** Where on the screen a point is, in degrees clockwise from the top, with SVG's y pointing down. */
   const onScreen = (p: { x: number; y: number }) => ((Math.atan2(p.x, -p.y) * 180) / Math.PI + 360) % 360;
-  const gap = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 
   it('puts dead ahead at the top and a quarter turn clockwise on the right, at every heading', () => {
     for (let heading = 0; heading < 360; heading++) {
@@ -171,6 +172,39 @@ describe('the radar, north up and heading up', () => {
     const far = onRadar(penn, toward(penn, 135, 5_000), 45, 0.1, 92);
     expect(Math.hypot(far.x, far.y)).toBeCloseTo(92, 6);
     expect(gap(onScreen(far), 90)).toBeLessThan(0.01);
+  });
+});
+
+describe('Go’s arrow, turning past north', () => {
+
+  it('turns the short way: 359° to 1° is 2°, and back', () => {
+    expect(unwrapTurn(359, 1)).toBe(361);
+    expect(unwrapTurn(1, 359)).toBe(-1);
+    expect(unwrapTurn(725, 10)).toBe(730);
+    expect(unwrapTurn(null, 270)).toBe(270);
+  });
+
+  it('always lands on the angle asked for, never more than half a turn from the last', () => {
+    for (const from of [-725, -181, -1, 0, 0.5, 179, 180, 181, 359, 360, 1_081]) {
+      for (let to = -360; to <= 720; to += 3) {
+        const got = unwrapTurn(from, to);
+        expect(gap(got, to), `${from} → ${to}`).toBeLessThan(1e-9);
+        expect(Math.abs(got - from), `${from} → ${to}`).toBeLessThanOrEqual(180);
+      }
+    }
+  });
+
+  it('follows a phone turned slowly through north without a full spin, and starts over with nothing to point at', () => {
+    const turn = turning();
+    const way = 0;
+    let last = turn(way - 350)!;
+    for (const heading of [352, 355, 358, 359, 0, 1, 3, 6, 10, 6, 1, 359, 354]) {
+      const next = turn(way - heading)!;
+      expect(Math.abs(next - last), `heading ${heading}`).toBeLessThan(10);
+      last = next;
+    }
+    expect(turn(null)).toBeNull();
+    expect(turn(90)).toBe(90);
   });
 });
 

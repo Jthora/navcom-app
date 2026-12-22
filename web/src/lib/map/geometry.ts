@@ -49,6 +49,22 @@ export function onRadar(from: LatLon, to: LatLon, heading: number | null, scale:
   return { x: right * scale * s, y: -ahead * scale * s };
 }
 
+/**
+ * The angle to turn something to next, given the one it was turned to last: `to`, plus or minus whole
+ * turns, whichever is nearest `from`. A CSS transition between the two then goes the short way: a
+ * heading from 359° to 1° moves an arrow 2°, not a full turn back round. With nothing before, `to`.
+ */
+export function unwrapTurn(from: number | null, to: number): number {
+  if (from === null || !Number.isFinite(from)) return to;
+  return from + (((((to - from) % 360) + 540) % 360) - 180);
+}
+
+/** One thing turned again and again, each turn carried on from the last [unwrapTurn]; nothing to turn to starts it over. */
+export function turning(): (to: number | null) => number | null {
+  let last: number | null = null;
+  return (to) => (last = to === null ? null : unwrapTurn(last, to));
+}
+
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 /** A bearing as a person says it. */
 export function compassPoint(degrees: number): string {
