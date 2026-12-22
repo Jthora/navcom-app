@@ -237,7 +237,7 @@ describe('a Distress a relay refuses for its time', () => {
     expect(taken).toHaveLength(0);
     expect(run.said('sent'), 'claimed an attempt left that every relay refused').toHaveLength(0);
     for (const u of run.said('unreachable')) {
-      expect(u.clock).toEqual({ refused: 'behind', measured: null, stamped: 0, next: 0, again: false });
+      expect(u.clock).toEqual({ refused: 'behind', relays: 1, others: [], measured: null, stamped: 0, next: 0, again: false });
       // The relay's own words are still there for whoever reads the detail.
       expect(u.error).toMatch(/ephemeral event expired/);
     }
@@ -271,7 +271,7 @@ describe('a Distress a relay refuses for its time', () => {
     await eventually(() => expect(run.said('sent').length).toBeGreaterThanOrEqual(1), 5_000);
     const first = run.said('unreachable')[0]!;
     expect(first.attempt).toBe(1);
-    expect(first.clock).toEqual({ refused: 'behind', measured: 89, stamped: 0, next: 89, again: true });
+    expect(first.clock).toEqual({ refused: 'behind', relays: 1, others: [], measured: 89, stamped: 0, next: 89, again: true });
     expect(run.said('sent')[0]!.attempt).toBe(2);
     expect(slept.filter((ms) => ms === 30_000), 'waited out the backoff before signing again').toHaveLength(0);
     expect(taken).toHaveLength(1);
@@ -285,7 +285,7 @@ describe('a Distress a relay refuses for its time', () => {
     const taken = strfryClock(r, 0);
     const run = distress(guardedPool().pool, [r.url], { backoffMs: 30_000, maxBackoffMs: 30_000, clockOffset: () => -1_200 });
     await eventually(() => expect(run.said('sent').length).toBeGreaterThanOrEqual(1), 5_000);
-    expect(run.said('unreachable')[0]!.clock).toEqual({ refused: 'behind', measured: -1_200, stamped: -1_200, next: 0, again: true });
+    expect(run.said('unreachable')[0]!.clock).toEqual({ refused: 'behind', relays: 1, others: [], measured: -1_200, stamped: -1_200, next: 0, again: true });
     expect(run.said('sent')[0]!.attempt).toBe(2);
     expect(Math.abs(taken[0]!.created_at - nowS())).toBeLessThanOrEqual(2);
   });
@@ -298,7 +298,7 @@ describe('a Distress a relay refuses for its time', () => {
     await eventually(() => expect(run.said('unreachable').length).toBeGreaterThanOrEqual(2), 10_000);
     expect(run.said('sent')).toHaveLength(0);
     for (const u of run.said('unreachable')) {
-      expect(u.clock).toEqual({ refused: 'behind', measured: 89, stamped: 89, next: 89, again: false });
+      expect(u.clock).toEqual({ refused: 'behind', relays: 1, others: [], measured: 89, stamped: 89, next: 89, again: false });
     }
   });
 
@@ -357,6 +357,63 @@ describe('a Distress a relay refuses for its time', () => {
     strfryClock(r, -1_200);
     const run = distress(guardedPool().pool, [r.url]);
     await eventually(() => expect(run.said('unreachable').length).toBeGreaterThanOrEqual(1));
-    expect(run.said('unreachable')[0]!.clock).toEqual({ refused: 'ahead', measured: null, stamped: 0, next: 0, again: false });
+    expect(run.said('unreachable')[0]!.clock).toEqual({ refused: 'ahead', relays: 1, others: [], measured: null, stamped: 0, next: 0, again: false });
   });
 });
+
+describe('one relay’s word about the time', () => {
+  const unreachable = 'wss://relay.unreachable.example';
+
+  it('a phone that is right, one relay ten minutes ahead, a second not reached: one relay counted, and the other’s words kept', async () => {
+    for (const clockOffset of [() => 0, () => null] as DistressOptions['clockOffset'][]) {
+      const wrong = await relay();
+      strfryClock(wrong, 600);
+      const run = distress(guardedPool().pool, [wrong.url, unreachable], { backoffMs: 300, maxBackoffMs: 300, clockOffset });
+      await eventually(() => expect(run.said('unreachable').length).toBeGreaterThanOrEqual(1), 10_000);
+      const u = run.said('unreachable')[0]!;
+      expect(u.clock).toMatchObject({ refused: 'behind', relays: 1, stamped: 0, next: 0, again: false });
+      expect(u.clock!.others).toEqual([{ url: unreachable, reason: expect.stringMatching(/^connection failure/) }]);
+      // Every relay's own words are still in the account of the attempt.
+      expect(u.error).toMatch(/ephemeral event expired/);
+      expect(u.error).toContain(unreachable);
+      run.controller.abort();
+    }
+  });
+
+  it('two relays refusing it for its time are two, and a third refusing for anything else is kept in its own words', async () => {
+    const a = await relay();
+    strfryClock(a, 90);
+    const b = await relay();
+    strfryClock(b, 90);
+    const c = await relay();
+    c.refuseEvent = () => 'rate-limited: slow down';
+    const run = distress(guardedPool().pool, [a.url, b.url, c.url], { backoffMs: 300, maxBackoffMs: 300 });
+    await eventually(() => expect(run.said('unreachable').length).toBeGreaterThanOrEqual(1), 10_000);
+    expect(run.said('unreachable')[0]!.clock).toEqual({
+      refused: 'behind',
+      relays: 2,
+      others: [{ url: c.url, reason: 'rate-limited: slow down' }],
+      measured: null,
+      stamped: 0,
+      next: 0,
+      again: false
+    });
+  });
+
+  it('relays that disagree about which way are the most relays’ word, and the one the other way is kept in its words', async () => {
+    const a = await relay();
+    strfryClock(a, 600);
+    const b = await relay();
+    strfryClock(b, -1_200);
+    const c = await relay();
+    strfryClock(c, 600);
+    const run = distress(guardedPool().pool, [a.url, b.url, c.url], { backoffMs: 300, maxBackoffMs: 300 });
+    await eventually(() => expect(run.said('unreachable').length).toBeGreaterThanOrEqual(1), 10_000);
+    expect(run.said('unreachable')[0]!.clock).toMatchObject({
+      refused: 'behind',
+      relays: 2,
+      others: [{ url: b.url, reason: 'invalid: created_at too late' }]
+    });
+  });
+});
+

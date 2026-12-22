@@ -9,8 +9,24 @@
  *
  * Never warmer than the truth. A refused attempt is said as refused; that the next one goes at once
  * on another stamp is said as that, and never as delivery.
+ *
+ * **And never on one relay's word.** A relay that says the stamp is too old is saying something about
+ * its own clock as much as this phone's, and one relay with a wrong clock beside another that could
+ * not be reached would have sent a person whose phone was right into its settings, with the second
+ * relay's words gone from the screen. The phone's clock is said to be wrong only where the site's
+ * time says so, or more than one relay does; otherwise the line is each relay's own words. Other
+ * relays' words are never dropped from it.
  */
 import { CLOCK_APPLY_FROM_SECONDS, type ClockCause } from '@navcom/core';
+
+/** A relay by its host, which is what a person can recognise. */
+function host(url: string): string {
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
+}
 
 /** A span of seconds, said the way a person would: about 3 minutes, about 2 hours. */
 export function span(seconds: number): string {
@@ -31,6 +47,22 @@ function reads(m: number): string {
 const agrees = (c: ClockCause): boolean =>
   c.measured !== null && (c.refused === 'behind' ? c.measured : -c.measured) >= CLOCK_APPLY_FROM_SECONDS;
 
+/**
+ * Whether this phone's clock may be said to be wrong: the site's time says so, or, with nothing
+ * measured, more than one relay does.
+ */
+const phoneWrong = (c: ClockCause): boolean => agrees(c) || (c.measured === null && (c.relays ?? 0) >= 2);
+
+/** The relays that refused it for anything else, in their own words, or nothing. */
+function also(c: ClockCause): string {
+  const others = c.others ?? [];
+  return others.length === 0 ? '' : ` Other relays: ${others.map((o) => `${host(o.url)}: ${o.reason}`).join('; ')}.`;
+}
+
+/** What goes next, where it goes at once: on which clock, and never as delivery. */
+const againLine = (c: ClockCause): string =>
+  ` Sending again now, on ${c.next === 0 ? 'this phone’s own clock' : 'the site’s time'}.`;
+
 /** What is wrong with this phone's clock, as far as it is known. */
 function what(c: ClockCause): string {
   const way = c.refused === 'behind' ? 'behind' : 'ahead';
@@ -38,22 +70,37 @@ function what(c: ClockCause): string {
   if (m === null) return `this phone’s clock is ${way}, by more than the relays allow`;
   // Measured off the way the relays say: by how much, and whether they refused even the site's time.
   if (agrees(c)) {
-    return `this phone’s clock is about ${span(m)} ${way}${c.stamped !== 0 ? ', and the relays refused even the site’s time' : ''}`;
+    const they = (c.relays ?? 0) === 1 ? 'the relay' : 'the relays';
+    return `this phone’s clock is about ${span(m)} ${way}${c.stamped !== 0 ? `, and ${they} refused even the site’s time` : ''}`;
   }
   // Measured, and it does not read that way: the relays' clock, or the measurement, is what is off.
   return `the relays say this phone’s clock is ${way}, though by the site’s it reads ${reads(m)}`;
 }
 
-/** The line for an attempt no relay took because of its time. */
-export function clockLine(attempt: number, c: ClockCause): string {
-  const head = `Attempt ${attempt} — refused: ${what(c)}.`;
-  if (c.again) {
-    return `${head} Sending again now, on ${c.next === 0 ? 'this phone’s own clock' : 'the site’s time'}.`;
-  }
+/**
+ * The line for an attempt no relay took because of its time, where it may be said as that: the
+ * phone's clock is wrong ({@link phoneWrong}), or more than one relay says so against the site's time.
+ * Null where it is one relay's word: say each relay's own, as {@link unreachableLine} does.
+ */
+export function clockLine(attempt: number, c: ClockCause): string | null {
+  if (!phoneWrong(c) && (c.relays ?? 0) < 2) return null;
+  const head = `Attempt ${attempt} — refused: ${what(c)}.${also(c)}`;
+  if (c.again) return `${head}${againLine(c)}`;
   // Already signed on the site's time, or the site does not read the phone that way: changing its
   // setting is not what helps, and saying so would send somebody into their settings for nothing.
   const settingHelps = c.measured === null || (agrees(c) && c.stamped === 0);
   return settingHelps
     ? `${head} Set the time to automatic — it keeps trying by itself — or reach somebody another way.`
     : `${head} It keeps trying by itself — reach somebody another way.`;
+}
+
+/**
+ * What the Distress screen says of an attempt no relay took: the cause in plain words where its time
+ * was the cause and that may be said ({@link clockLine}), and otherwise every relay's own words --
+ * with that the next goes at once, where it does.
+ */
+export function unreachableLine(p: { attempt: number; error: string; clock?: ClockCause }): string {
+  const plain = `Attempt ${p.attempt} — no relay took it: ${p.error}`;
+  if (!p.clock) return plain;
+  return clockLine(p.attempt, p.clock) ?? (p.clock.again ? `${plain}.${againLine(p.clock)}` : plain);
 }

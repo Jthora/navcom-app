@@ -72,8 +72,20 @@ export function clockRefusalOf(reason: unknown): ClockRefusal | null {
 
 /** Why no relay took an attempt, where the reason was its time. */
 export interface ClockCause {
-  /** Which way the relays said its time is wrong. */
+  /** Which way the relays said its time is wrong: the most relays' word. */
   refused: ClockRefusal;
+  /**
+   * How many relays refused it for its time, that way. One relay's word is about that relay's clock as
+   * much as this phone's: a reader says the phone's clock is wrong only where the measurement says so,
+   * or where more than one relay does.
+   */
+  relays: number;
+  /**
+   * Every other relay that did not take it, in its own words: refused for anything else, not reached,
+   * not confirmed, or never sent. Never dropped for being beside a clock: `rate-limited:` is what
+   * somebody needs to read next to `ephemeral event expired`.
+   */
+  others: { url: string; reason: string }[];
   /**
    * This phone's clock as measured when they said it, in whole seconds to add to it (positive:
    * behind), as the caller measured it; null where it has never been measured.

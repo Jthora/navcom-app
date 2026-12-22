@@ -1024,17 +1024,24 @@ export async function sendDistressUntilAcknowledged(
    * (the most relays' word), and what the next attempt is stamped with. It goes at once only when
    * that stamp moves the way the relays asked, and has not gone at once before.
    */
-  const clockCause = (result: PublishResult, stamped: number): ClockCause | undefined => {
+  const clockCause = (result: PublishResult, stamped: number, away: readonly RelayReason[]): ClockCause | undefined => {
     let behind = 0;
     let ahead = 0;
+    const wayOf = (a: RelayAnswer): ClockRefusal | null => (a.ok || a.failure !== 'refused' ? null : clockRefusalOf(a.reason));
     for (const a of result.answers) {
-      if (a.ok || a.failure !== 'refused') continue;
-      const way = clockRefusalOf(a.reason);
+      const way = wayOf(a);
       if (way === 'behind') behind++;
       else if (way === 'ahead') ahead++;
     }
     if (behind + ahead === 0) return undefined;
     const refused: ClockRefusal = behind >= ahead ? 'behind' : 'ahead';
+    // Every relay that did not take it but for its time this way, in its own words [`ClockCause.others`].
+    const others = [
+      ...result.answers
+        .filter((a) => !a.ok && wayOf(a) !== refused)
+        .map((a) => ({ url: a.url, reason: a.reason || UNSAID[a.failure ?? 'unconfirmed'] })),
+      ...away.map((w) => ({ url: w.url, reason: `not sent, ${w.reason}` }))
+    ];
     const towards = (offset: number) => (refused === 'behind' ? offset > stamped : offset < stamped);
     // Refused in the direction the measurement moved it: the measurement is what is wrong for them.
     if ((refused === 'behind' && stamped < 0) || (refused === 'ahead' && stamped > 0)) refusedOffset = stamped;
@@ -1045,7 +1052,15 @@ export async function sendDistressUntilAcknowledged(
     const again = towards(next) && !resignedOn.has(next);
     if (again) resignedOn.add(next);
     const m = measured();
-    return { refused, measured: m === null ? null : Math.trunc(m), stamped, next, again };
+    return {
+      refused,
+      relays: refused === 'behind' ? behind : ahead,
+      others,
+      measured: m === null ? null : Math.trunc(m),
+      stamped,
+      next,
+      again
+    };
   };
   const startedAt = clock();
 
@@ -1735,7 +1750,7 @@ export async function sendDistressUntilAcknowledged(
           say({ phase: 'sent', attempt });
         } else if (outcome === false) {
           const result = await going.settled;
-          const cause = clockCause(result, stamped);
+          const cause = clockCause(result, stamped, away);
           resign = cause?.again === true;
           say({
             phase: 'unreachable',

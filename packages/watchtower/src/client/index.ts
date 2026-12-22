@@ -221,12 +221,13 @@ program
                 // No relay took it: refused, never reached, or not confirmed in time. The account says which.
                 case "unreachable":
                   console.log(`   attempt ${p.attempt} NO RELAY TOOK IT: ${p.error}`);
-                  // Refused for its time: every attempt on the same clock would be [strfry's 60 s].
+                  // Refused for its time: every attempt on the same clock would be [strfry's 60 s]. Said
+                  // as how many relays said so, never as this client's clock on one relay's word.
                   if (p.clock) {
                     console.log(
-                      `   -- refused for this client's clock (${p.clock.refused}` +
-                        (p.clock.measured !== null ? `; measured ${p.clock.measured} s off` : "; not measured") +
-                        (p.clock.again ? "); sending again now on another stamp" : "); set the system time to automatic"),
+                      `   -- ${p.clock.relays} relay(s) refused it for its time (${p.clock.refused}` +
+                        (p.clock.measured !== null ? `; this client measured ${p.clock.measured} s off` : "; not measured") +
+                        (p.clock.again ? "); sending again now on another stamp" : "); if the system time is not automatic, set it so"),
                     );
                   }
                   break;
