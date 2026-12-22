@@ -24,7 +24,7 @@ vi.mock('./config', () => {
   const config = { pubkey: WATCH_PUB, relays: ['wss://r'], holders: [HOLDER_PUB] };
   return { loadConfig: () => config, storedWatch: () => config };
 });
-vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}) }));
+vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {} }));
 
 type Handlers = { onevent: (e: Event) => void; oneose?: () => void; onclose?: (r: unknown) => void };
 const published: Event[] = [];

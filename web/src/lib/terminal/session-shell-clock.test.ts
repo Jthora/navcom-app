@@ -21,7 +21,7 @@ const MY = publicKeyOf(ME);
 
 vi.mock('./identity', () => ({ loadIdentity: () => ({ secretKey: ME, pubkey: MY, callsign: 'Wren' }) }));
 vi.mock('./config', () => ({ loadConfig: () => ({ pubkey: W, relays: ['wss://r'], holders: [] }), storedWatch: () => null }));
-vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}) }));
+vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {} }));
 
 const taken: Event[] = [];
 type Handlers = { onevent: (e: Event) => void; oneose?: () => void };

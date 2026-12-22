@@ -28,7 +28,7 @@ vi.mock('./config', () => ({
   loadConfig: () => ({ pubkey: W, relays: ['wss://r'], holders: [], executor: X }),
   storedWatch: () => ({ pubkey: W, relays: ['wss://r'], holders: [], executor: X })
 }));
-vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}) }));
+vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {} }));
 
 type Handlers = { onevent: (e: Event) => void; oneose?: () => void; onclose?: (r: unknown) => void };
 const subs: { filters: Filter[]; h: Handlers; open: boolean }[] = [];

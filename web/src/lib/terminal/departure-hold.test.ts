@@ -15,6 +15,7 @@ import type { Event } from 'nostr-tools/core';
 import type { Filter } from 'nostr-tools/filter';
 import {
   KIND_DISTRESS,
+  KIND_KEY_BUNDLE,
   KIND_SIGNAL,
   METRES_PER_DEGREE,
   newSecretKey,
@@ -35,7 +36,7 @@ vi.mock('./config', () => ({
   loadConfig: () => ({ pubkey: WATCH_PUB, relays: ['wss://r'], holders: [HOLDER_PUB] }),
   storedWatch: () => null
 }));
-vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}) }));
+// The real key module, as Status starts it when a sign-on lands: its bundle is signed with this key too.
 
 /** What peers were told, and the heartbeat that would go on telling them. */
 const peersTold: Record<string, unknown>[] = [];
@@ -89,6 +90,7 @@ let gps: ((fix: Fix) => void) | null = null;
 const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 let session: typeof import('./session.svelte');
 let pos: typeof import('./position.svelte');
+let keys: typeof import('./pq.svelte');
 
 /** The phone reports itself `metres` north of the door, now. */
 async function at(metres: number): Promise<void> {
@@ -130,6 +132,7 @@ beforeEach(async () => {
   pos = await import('./position.svelte');
   pos.setPrecision('coarse');
   session = await import('./session.svelte');
+  keys = await import('./pq.svelte');
 });
 
 afterEach(() => {
@@ -142,6 +145,8 @@ afterEach(() => {
 describe('signed on at the door, sharing roughly', () => {
   it('sends nothing of any kind while the phone is within 100 m of where it started', async () => {
     await session.operator.signOn('Downtown', 2, 30);
+    // Status opens as the sign-on lands, and starts the key module: its bundle is held too.
+    keys.pq.start();
     expect(session.operator.holding).toBe(true);
     expect(pos.position.holding).toBe(true);
     await at(0);
@@ -171,6 +176,28 @@ describe('signed on at the door, sharing roughly', () => {
     expect(heartbeat).not.toBeNull();
     expect(listed).toBe(1);
     expect(opened(signals('position')[0]!).position).toEqual(fix);
+  });
+
+  /*
+   * The bundle is a key and nothing else, but it is signed with this key and stamped when it is made, and
+   * Status made it as the sign-on landed: the press's own time, on the relays the watch reads. Caught by
+   * `e2e/departure-hold.spec.ts`, which counted a `10912` within 100 m of the door.
+   */
+  it('publishes its key bundle only once the hold ends, after the sign-on, and never again from Status in the hold', async () => {
+    await session.operator.signOn('Downtown', 2, 30);
+    keys.pq.start();
+    await at(0);
+    await walk(0, 90);
+    keys.pq.start();
+    expect(published.filter((e) => e.kind === KIND_KEY_BUNDLE)).toEqual([]);
+    await walk(90, 425);
+    const bundle = published.findIndex((e) => e.kind === KIND_KEY_BUNDLE);
+    const signOn = published.findIndex((e) => e.kind === KIND_SIGNAL && typeOf(e) === 'on-station');
+    expect(signOn).toBeGreaterThanOrEqual(0);
+    expect(bundle, 'the bundle never went once the hold ended').toBeGreaterThan(signOn);
+    // Out now: Status publishes it as it always did.
+    keys.pq.start();
+    expect(published.filter((e) => e.kind === KIND_KEY_BUNDLE)).toHaveLength(2);
   });
 
   it('released somewhere between 100 and 400 m, as H is drawn', async () => {
@@ -248,6 +275,7 @@ describe('signed on at the door, sharing roughly', () => {
 
   it('a wipe in the hold: nothing goes, then or after', async () => {
     await session.operator.signOn('Downtown', 2, 30);
+    keys.pq.start();
     await at(0);
     session.operator.forget();
     await vi.advanceTimersByTimeAsync(20 * 60_000);
@@ -299,8 +327,9 @@ describe('the press’s own time leaves in nothing', () => {
 });
 
 describe('their own act ends the hold at once', () => {
-  it('a Distress at the door goes first, carrying the held cell, never raw; the sign-on follows it', async () => {
+  it('a Distress at the door goes first, carrying the held cell, never raw; the sign-on and the key bundle follow it', async () => {
     await session.operator.signOn('Downtown', 2, 30);
+    keys.pq.start();
     await at(0);
     await at(3);
     void session.operator.raiseDistress('');
@@ -309,6 +338,7 @@ describe('their own act ends the hold at once', () => {
     const signOn = published.findIndex((e) => e.kind === KIND_SIGNAL && typeOf(e) === 'on-station');
     expect(distress, 'no Distress within a second of the press').toBe(0);
     expect(signOn).toBeGreaterThan(distress);
+    expect(published.findIndex((e) => e.kind === KIND_KEY_BUNDLE)).toBeGreaterThan(signOn);
     const fix = opened(published[distress]!).position as Position;
     expect(fix.precision_m).toBe(500);
     expect(onLattice(fix.lat, fix.lon, 500)).toBe(true);
@@ -336,8 +366,12 @@ describe('their own act ends the hold at once', () => {
 
   it('a check-in at the door carries the held cell, and the watch hears they are out', async () => {
     await session.operator.signOn('Downtown', 2, 30);
+    keys.pq.start();
     await at(0);
     await session.operator.routine();
+    await vi.advanceTimersByTimeAsync(20);
+    // The bundle the hold kept goes once the watch has been told they are out.
+    expect(published.findIndex((e) => e.kind === KIND_KEY_BUNDLE)).toBeGreaterThan(published.indexOf(signals('on-station')[0]!));
     const [checkIn] = signals('routine').map(opened);
     expect((checkIn!.position as Position).precision_m).toBe(500);
     expect(signals('on-station')).toHaveLength(1);

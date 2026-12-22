@@ -18,7 +18,7 @@ vi.mock('./hidden', () => ({
   hiddenOn: (k: string) => (hiddenKeys.has(k) ? '2026-09-12' : null)
 }));
 vi.mock('./terminal/relays', () => ({ relays: () => ['wss://fake.relay'] }));
-vi.mock('./terminal/pq.svelte', () => ({ kemKeys: () => ({}) }));
+vi.mock('./terminal/pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {} }));
 vi.mock('./terminal/pool', () => ({
   pool: () => ({
     subscribeMany: (_urls: string[], _filter: unknown, handlers: { onevent: (e: unknown) => void }) => {

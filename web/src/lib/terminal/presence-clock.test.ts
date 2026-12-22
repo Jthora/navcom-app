@@ -20,7 +20,7 @@ vi.mock('./identity', () => ({ loadIdentity: () => ({ secretKey: ME, pubkey: MY,
 vi.mock('./peers', () => ({ peers: () => [], buddies: () => [], peerPubkeys: () => [PEER] }));
 vi.mock('./relays', () => ({ relays: () => ['wss://r'] }));
 vi.mock('./subscribe', () => ({ subscribeLive: () => ({ close() {} }) }));
-vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}) }));
+vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {} }));
 vi.mock('./card', () => ({
   contactKey: () => CONTACT,
   ensureContactKey: () => CONTACT,

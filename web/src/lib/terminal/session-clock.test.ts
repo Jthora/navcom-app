@@ -19,7 +19,7 @@ vi.mock('./identity', () => ({ loadIdentity: () => ({ secretKey: ME, pubkey: MY,
 /** The watch: held on phones where a test says, so what it is told goes without waiting on a box's answer. */
 const watchCfg = vi.hoisted(() => ({ holders: [] as string[] }));
 vi.mock('./config', () => ({ loadConfig: () => ({ pubkey: W, relays: ['wss://r'], holders: watchCfg.holders }), storedWatch: () => null }));
-vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}) }));
+vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {} }));
 
 /** This phone's clock against the site's, as the measurement would hand it over. */
 const clock = vi.hoisted(() => ({ offset: null as number | null, reads: 0 }));

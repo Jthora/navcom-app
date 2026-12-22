@@ -21,7 +21,7 @@ let fix: Position | null = null;
 
 vi.mock('./identity', () => ({ loadIdentity: () => ({ secretKey: ME, pubkey: MY, callsign: 'Wren' }) }));
 vi.mock('./config', () => ({ loadConfig: () => config, storedWatch: () => config }));
-vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}) }));
+vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {} }));
 let firstFix: (() => void) | null = null;
 vi.mock('./position.svelte', () => ({
   position: {

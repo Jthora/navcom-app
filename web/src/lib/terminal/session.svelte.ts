@@ -42,7 +42,7 @@ import { seenRoots } from './roots';
 import { recordPatrol } from './patrol';
 import { coverOf, watchtowerAt, type Cover, type WatchtowerAddress } from '@navcom/core';
 import { presence } from './presence.svelte';
-import { kemKeys } from './pq.svelte';
+import { kemKeys, publishOwnKey } from './pq.svelte';
 import { beatListed, stopListed } from './public.svelte';
 import { position, precision, REFIX_TIMEOUT_MS, setPrecision } from './position.svelte';
 import { joinedMission } from './internal/mission';
@@ -733,6 +733,8 @@ async function announce(why: 'press' | 'out' | 'act' | 'unplaced' | 'stopped-sha
     set('wipeable', 'signon', current);
   }
   clearHold();
+  /** The sign-on, told: settled either way, and never rejected. */
+  let told: Promise<unknown> = Promise.resolve();
   if (operator.hasWatch) {
     const payload = signOnPayload(current);
     if (why === 'press' || why === 'stopped-sharing') {
@@ -744,7 +746,7 @@ async function announce(why: 'press' | 'out' | 'act' | 'unplaced' | 'stopped-sha
     } else {
       // Nobody is waiting on this screen. After an act, the act's own answer is what the screen shows.
       const quiet = why === 'act';
-      void tell('on-station', payload).then(
+      told = tell('on-station', payload).then(
         (r) => {
           if (!quiet && r !== 'posted') lastResponse = r;
         },
@@ -757,6 +759,14 @@ async function announce(why: 'press' | 'out' | 'act' | 'unplaced' | 'stopped-sha
   goOut();
   // The first fix that may leave, at once, as it always went: the sign-on and presence carry the same one.
   if (why !== 'press' && operator.hasWatch && position.current) void sendFix();
+  /*
+   * The key bundle the hold kept [`pq.svelte.ts` `publishOwnKey`]: Status opened as the sign-on landed and
+   * sent nothing. It goes once the sign-on is told, so after the act that ended the hold too, and never
+   * after a wipe this page heard.
+   */
+  if (why !== 'press') void told.then(() => {
+    if (session && !forgetWhenDistressEnds) publishOwnKey();
+  });
 }
 
 /** Everything that runs while out, started once a sign-on is in place. */

@@ -20,7 +20,7 @@ vi.mock('./identity', () => ({
   loadIdentity: () => ({ secretKey: me, pubkey: publicKeyOf(me), callsign: 'Wren' })
 }));
 vi.mock('./relays', () => ({ relays: () => ['wss://fake.relay'] }));
-vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}) }));
+vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {} }));
 vi.mock('./pool', () => ({
   pool: () => ({
     subscribeMany: () => ({ close: () => {} }),

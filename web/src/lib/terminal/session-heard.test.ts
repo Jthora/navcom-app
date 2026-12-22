@@ -40,7 +40,7 @@ let config: { pubkey: string; relays: string[]; holders: string[]; executor?: st
 
 vi.mock('./identity', () => ({ loadIdentity: () => ({ secretKey: ME, pubkey: MY, callsign: 'Wren' }) }));
 vi.mock('./config', () => ({ loadConfig: () => config, storedWatch: () => config }));
-vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}) }));
+vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {} }));
 
 type Handlers = { onevent: (e: Event) => void; oneose?: () => void; onclose?: (r: unknown) => void };
 interface Sub {

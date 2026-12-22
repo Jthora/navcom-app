@@ -22,7 +22,7 @@ vi.mock('./identity', () => ({
 }));
 vi.mock('./card', () => ({ contactKey: () => null, contactPubkey: () => null, myCard: () => null }));
 vi.mock('./relays', () => ({ relays: () => ['wss://fake.relay'] }));
-vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}) }));
+vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {} }));
 /** Whether the relays accept anything. A field terminal is offline more often than not. */
 let relaysUp = true;
 

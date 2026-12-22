@@ -27,7 +27,7 @@ vi.mock('./identity', () => ({ loadIdentity: () => ({ secretKey: ME, pubkey: MY,
 vi.mock('./config', () => ({ loadConfig: () => ({ watchtower: MY, relays: ['wss://r'] }) }));
 vi.mock('./watch-key', () => ({ watchKey: () => ME, watchPubkey: () => MY }));
 vi.mock('./relays', () => ({ relays: () => ['wss://r'], watchRelays: () => ['wss://r'] }));
-vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), pq: { known: {} } }));
+vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {}, pq: { known: {} } }));
 vi.mock('./peers', () => ({
   peers: () => [{ pubkey: ravenPub, callsign: 'Raven', since: 0 }],
   peerPubkeys: () => [ravenPub],

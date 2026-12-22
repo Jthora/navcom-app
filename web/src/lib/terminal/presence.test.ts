@@ -28,7 +28,7 @@ vi.mock('./peers', () => ({
   buddies: () => []
 }));
 vi.mock('./relays', () => ({ relays: () => ['wss://fake.relay'] }));
-vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}) }));
+vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {} }));
 vi.mock('./pool', () => ({
   pool: () => ({
     subscribeMany: (_u: string[], _f: unknown, p: { onevent: (e: Event) => void; oneose?: () => void }) => {

@@ -70,7 +70,10 @@ are the only routine things signed by your **operational** key that are also pub
 unencrypted. Neither says anything about a night — a bundle is a public key and nothing else,
 a withdrawal names only a credential id — but both put that key on a relay under its own
 name, where a card or a correction never does. A bundle is published only once somebody
-exists to talk to, which is the difference between advertising and answering.
+exists to talk to, which is the difference between advertising and answering. It carries the
+moment it was made, and Status makes one as it opens, which is where a sign-on lands: so while
+a sign-on is held near where it was made, none goes, and it follows the sign-on once the hold
+ends (2026-12-22, S3's departure rule).
 
 **Credentials are not on this list, and that is not an omission.** A credential
 (`30912`) and its claim (`30913`) are **never published**. They are handed over however the

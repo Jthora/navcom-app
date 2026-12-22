@@ -6,7 +6,8 @@
  * Your ML-KEM public key is derived from your identity secret, so there is nothing to
  * generate or back up — but nobody can send you covered messages until they have it, and
  * they get it from a relay. Publishing is therefore something this device does quietly
- * whenever it is running, not something an operator has to know about.
+ * whenever it is running, not something an operator has to know about: except while a
+ * sign-on is held near where it was made, when nothing leaves [`publishOwnKey`].
  *
  * ## Collecting
  *
@@ -34,6 +35,58 @@ const FIELD = 'kem_keys';
 
 let known = $state<Record<string, string>>({});
 let closer: { close(): void } | null = null;
+
+/** Everybody this device might send to: peers, and the watch with its holders and executor. */
+function sendsTo(): { peerKeys: string[]; watchKeys: string[]; wanted: string[] } {
+  const config = loadConfig();
+  const once = (k: string, i: number, all: string[]) => all.indexOf(k) === i;
+  const peerKeys = peerPubkeys().filter(once);
+  // The executor's own key where the watch names one [G3]: an acknowledgement and a request to
+  // wake the others are sealed to it too, and its wrap stays classical until its key is here.
+  const watchKeys = (config ? [config.pubkey, ...config.holders, ...(config.executor ? [config.executor] : [])] : [])
+    .filter(once);
+  return { peerKeys, watchKeys, wanted: [...peerKeys, ...watchKeys].filter(once) };
+}
+
+/**
+ * Whether tonight's sign-on is still held by the departure rule [S3 decision memo §1.5]: read from the
+ * sign-on as the session keeps it, so that no caller has to remember to ask.
+ */
+function signOnHeld(): boolean {
+  return get<{ held?: unknown }>('wipeable', 'signon')?.held === true;
+}
+
+/**
+ * Ours, so anybody who can reach us can cover their messages from the first one.
+ *
+ * **Not while a sign-on is held.** A bundle is a key and nothing else, but it is signed with the
+ * operator's key and carries the moment it was made, and Status opens, and so published it, as a
+ * sign-on lands. Under the departure rule nothing leaves near the door, the sign-on included,
+ * because the press's own time is the anchor (memo §1.5); a bundle stamped that second, on the
+ * relays the watch reads, gave the anchor back (caught by `e2e/departure-hold.spec.ts`, which counts
+ * every event the operator's key signs). So it waits like everything else, and goes once the hold
+ * ends [`session.svelte.ts` `announce`]: after a Distress that ended it, never before.
+ *
+ * The key is usually on the relays already, from any earlier night: holding the republish costs a
+ * fresh copy of something already there, and nobody's messages to this operator in the meantime.
+ *
+ * **Nobody to talk to means nothing is published.** An earlier version published the bundle
+ * unconditionally, so an operator who had paired with nobody and configured no watch still put a
+ * signed event carrying their pubkey onto two strangers' relays every time they opened the app.
+ * **That operator is the common case**, and the design's whole position is that they generate
+ * nothing. A key bundle is only ever useful to somebody who might send to us, so it goes up when
+ * such a person exists: a peer, a watch, or a published card that lets a stranger ask. Caught by a
+ * browser test counting sockets, which is the only way this would ever have been noticed.
+ */
+export function publishOwnKey(): void {
+  const identity = loadIdentity();
+  const urls = relays();
+  if (!identity || urls.length === 0 || signOnHeld()) return;
+  if (sendsTo().wanted.length === 0 && !contactPubkey()) return;
+  void Promise.allSettled(
+    pool().publish(urls, buildKeyBundle(identity.secretKey, Math.floor(Date.now() / 1000)))
+  );
+}
 
 /** Published keys this device has collected, by pubkey. */
 export function kemKeys(): Record<string, string> {
@@ -70,7 +123,13 @@ export const pq = {
     return all.filter((k) => typeof known[k] !== 'string');
   },
 
-  /** Publishes ours and fetches theirs. Safe to call repeatedly. */
+  /**
+   * Publishes ours, unless a sign-on is held, and fetches theirs. Safe to call repeatedly.
+   *
+   * Status calls this as it opens, and Status is where a sign-on lands. Its bundle went at that
+   * moment, the departure rule's hold or not, and its `created_at` put the press's own time on the
+   * relays: the anchor the hold exists to keep [`publishOwnKey`].
+   */
   start(): void {
     known = get<Record<string, string>>('accruing', FIELD) ?? {};
 
@@ -78,14 +137,7 @@ export const pq = {
     const urls = relays();
     if (!identity || urls.length === 0) return;
 
-    const config = loadConfig();
-    const once = (k: string, i: number, all: string[]) => all.indexOf(k) === i;
-    const peerKeys = peerPubkeys().filter(once);
-    // The executor's own key where the watch names one [G3]: an acknowledgement and a request to
-    // wake the others are sealed to it too, and its wrap stays classical until its key is here.
-    const watchKeys = (config ? [config.pubkey, ...config.holders, ...(config.executor ? [config.executor] : [])] : [])
-      .filter(once);
-    const wanted = [...peerKeys, ...watchKeys].filter(once);
+    const { peerKeys, watchKeys, wanted } = sendsTo();
 
     /*
      * Keys for people this device no longer sends to are dropped.
@@ -106,25 +158,7 @@ export const pq = {
       set('accruing', FIELD, known);
     }
 
-    /**
-     * Nobody to talk to means nothing is published.
-     *
-     * An earlier version published the bundle unconditionally, so an operator who had paired
-     * with nobody and configured no watch still put a signed event carrying their pubkey onto
-     * two strangers' relays every time they opened the app. **That operator is the common
-     * case**, and the design's whole position is that they generate nothing.
-     *
-     * A key bundle is only ever useful to somebody who might send to us, so it goes up when
-     * such a person exists: a peer, a watch, or a published card that lets a stranger ask.
-     * Caught by a browser test counting sockets, which is the only way this would ever have
-     * been noticed.
-     */
-    if (wanted.length === 0 && !contactPubkey()) return;
-
-    // Ours, so anybody who can reach us can cover their messages from the first one.
-    void Promise.allSettled(
-      pool().publish(urls, buildKeyBundle(identity.secretKey, Math.floor(Date.now() / 1000)))
-    );
+    publishOwnKey();
 
     if (wanted.length === 0) return;
 

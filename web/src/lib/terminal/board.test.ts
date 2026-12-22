@@ -34,7 +34,7 @@ vi.mock('./identity', () => ({
 vi.mock('./config', () => ({ loadConfig: () => ({ watchtower: watchPub, relays: watchList }) }));
 vi.mock('./watch-key', () => ({ watchKey: () => watch, watchPubkey: () => watchPub }));
 vi.mock('./relays', () => ({ relays: () => watchList, watchRelays: () => watchList }));
-vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), pq: { known: {} } }));
+vi.mock('./pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {}, pq: { known: {} } }));
 /** This phone's clock against the site's, as `measured-clock.ts` hands it over: nothing measured unless a test says. */
 const clock = vi.hoisted(() => ({ offset: null as number | null }));
 vi.mock('./measured-clock', async () => {

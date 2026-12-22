@@ -33,7 +33,7 @@ let chosen: 'off' | 'coarse' | 'exact' = 'coarse';
 
 vi.mock('../identity', () => ({ loadIdentity: () => ({ secretKey: ME, pubkey: MY, callsign: 'Kite' }) }));
 vi.mock('../config', () => ({ loadConfig: () => config, storedWatch: () => config }));
-vi.mock('../pq.svelte', () => ({ kemKeys: () => ({}) }));
+vi.mock('../pq.svelte', () => ({ kemKeys: () => ({}), publishOwnKey: () => {} }));
 vi.mock('../position.svelte', async () => {
   const core = await vi.importActual<typeof import('@navcom/core')>('@navcom/core');
   return {
