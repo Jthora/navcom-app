@@ -175,6 +175,65 @@ describe('a peer who stops being heard', () => {
     }
   });
 
+  /*
+   * Kept for the tab, a peer's last place had no end on a watch held all night. The owner's ruling C2
+   * (2026-12-22): kept until the time they gave in their own heartbeat, and then gone -- the end is
+   * their own act, and never a judgement about them [invariant 3].
+   */
+  it('is kept where they were last heard until the time they gave, and then let go', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = await opened();
+      const t0 = Math.floor(Date.now() / 1000);
+      // Back in ten minutes, they said.
+      deliver(buildPresence(raven, [myPubkey], { callsign: 'Raven', status: 'out', area: null, until: t0 + 600, position: at }, t0)[0]!);
+      vi.advanceTimersByTime(4 * 60 * 1000);
+      expect(p.out.map((x) => x.callsign), 'three heartbeats missed').not.toContain('Raven');
+      expect(p.lastHeard.map((x) => x.callsign), 'their last place, kept').toEqual(['Raven']);
+      vi.advanceTimersByTime(6 * 60 * 1000 - 1000);
+      expect(p.lastHeard.map((x) => x.callsign)).toEqual(['Raven']);
+      vi.advanceTimersByTime(1000);
+      expect(p.lastHeard, 'past the time they gave').toEqual([]);
+      // Not a judgement: Status names them as nothing heard, as it does anybody quiet.
+      expect(p.unknown.map((x) => x.callsign)).toContain('Raven');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads the time they gave on this phone’s clock, whatever theirs says', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = await opened();
+      const t0 = Math.floor(Date.now() / 1000);
+      // Their phone runs ten minutes fast; "back in ten minutes" is ten of ours, not twenty.
+      deliver(buildPresence(raven, [myPubkey], { callsign: 'Raven', status: 'out', area: null, until: t0 + 600 + 600, position: at }, t0 + 600)[0]!);
+      vi.advanceTimersByTime(10 * 60 * 1000 - 1000);
+      expect(p.lastHeard.map((x) => x.callsign)).toEqual(['Raven']);
+      vi.advanceTimersByTime(1000);
+      expect(p.lastHeard).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stays while they are still heard, past the time they gave', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = await opened();
+      const t0 = Math.floor(Date.now() / 1000);
+      deliver(buildPresence(raven, [myPubkey], { callsign: 'Raven', status: 'out', area: null, until: t0 + 60, position: at }, t0)[0]!);
+      vi.advanceTimersByTime(120_000);
+      const t1 = Math.floor(Date.now() / 1000);
+      deliver(buildPresence(raven, [myPubkey], { callsign: 'Raven', status: 'out', area: null, until: t0 + 60, position: at }, t1)[0]!);
+      expect(p.lastHeard.map((x) => x.callsign), 'heard now, though past their time').toEqual(['Raven']);
+      vi.advanceTimersByTime(181_000);
+      expect(p.lastHeard, 'quiet, and past their time').toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('is not kept once they said they were home', async () => {
     const p = await opened();
     const now = Math.floor(Date.now() / 1000);

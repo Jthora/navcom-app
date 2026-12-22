@@ -393,6 +393,12 @@ exists — so the separation is about who *receives* it, not about tidiness.
   what a flat battery looks like
 - `position` is present only where the operator chose to share it, at the precision they
   chose. **Live only, never a track** — a peer keeps the latest and nothing before it
+- **A peer's last place is kept until the time they gave, and no longer** (2026-12-22, the owner's
+  ruling C2). Once nothing has been heard for three heartbeats a client MAY keep where they were last
+  heard, said with when, and MUST let it go at the `until` in their own latest heartbeat, read as what
+  was left when they said it (*Dating, as a reader*). The end is their own word, never a judgement
+  about them; somebody still heard is current whatever their time. In memory only, and a wipe or a
+  burn ends it
 
 ### Dating, as a reader
 

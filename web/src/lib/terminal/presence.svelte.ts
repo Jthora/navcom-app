@@ -92,6 +92,15 @@ let seen = $state<Record<string, PeerPresence>>({});
  */
 const samples = new Map<string, { at: number; d: number }>();
 
+/**
+ * Whether this phone still holds where a peer was, at `now`: while they are heard (three missed
+ * heartbeats, as `out`), and once they are not, until the time they gave to be back (C2).
+ */
+function kept(p: PeerPresence, now: number): boolean {
+  if (p.heard >= now - HEARTBEAT_SECONDS * MISSES_BEFORE_UNKNOWN) return true;
+  return p.untilAt !== null && now < p.untilAt;
+}
+
 /** This phone's clocks now, read together, in seconds. */
 function localNow(): LocalInstant {
   const wall = Date.now();
@@ -111,19 +120,24 @@ export const presence = {
   },
 
   /**
-   * Everybody heard saying they were out, however long ago: for the map, which keeps a peer where they
-   * were last heard (map audit LC4, 2026-12-22).
+   * Everybody heard saying they were out, for the map, which keeps a peer where they were last heard
+   * (map audit LC4, 2026-12-22) **until the time they gave to be back, and then lets them go** (the
+   * owner's ruling C2, 2026-12-22).
    *
    * `out` lets somebody go at three missed heartbeats, before the map's five minutes to hollow, so a
    * phone that stopped vanished from the map instead of staying where it was last heard, and that last
-   * place is the one worth having. The map says when, and nothing more [invariant 3]. Only what this
-   * tab holds in memory, as everything here is: nothing is written down, a reload forgets it, and
-   * nobody unpaired since is on it.
+   * place is the one worth having. The map says when, and nothing more [invariant 3]. Kept for the rest
+   * of the tab, it had no end at all on a watch: a second bend of *never where you were*. Its end is
+   * now their own word, the `until` in their own heartbeat, read on this phone's clock as what was left
+   * when they said it [core `dateEvent`]. Somebody still being heard is current, not last known, and
+   * stays whatever their time. Only what this tab holds in memory, as everything here is: nothing is
+   * written down, a reload forgets it, a wipe or a burn ends it, and nobody unpaired since is on it.
    */
   get lastHeard(): PeerPresence[] {
     const paired = new Set(peerPubkeys());
+    const now = Math.floor(Date.now() / 1000);
     return Object.values(seen)
-      .filter((p) => p.payload.status === 'out' && paired.has(p.pubkey))
+      .filter((p) => p.payload.status === 'out' && paired.has(p.pubkey) && kept(p, now))
       .sort((a, b) => a.callsign.localeCompare(b.callsign));
   },
 
@@ -196,8 +210,11 @@ export const presence = {
             return;
           }
 
+          // And whoever is neither heard nor inside the time they gave is let go from memory too (C2).
+          const now = Math.floor(Date.now() / 1000);
+          const still = Object.fromEntries(Object.entries(seen).filter(([, p]) => p.payload.status !== 'out' || kept(p, now)));
           seen = {
-            ...seen,
+            ...still,
             [read.from]: {
               pubkey: read.from,
               callsign: known.callsign,

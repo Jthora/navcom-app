@@ -102,3 +102,32 @@ test.describe('a peer whose clock is off reads by what this phone heard (F4)', (
     await expect(mark).toHaveAttribute('data-fresh', 'stale');
   });
 });
+
+/*
+ * A peer who stops being heard goes hollow on the map and stays where they were last heard (F2), until
+ * the time they gave in their own heartbeat, and then is gone: the owner's ruling C2 (2026-12-22). Kept
+ * for the tab, as it was, the mark had no end on a phone holding the watch all night.
+ */
+test.describe('a peer who stops being heard (F2, with C2)', () => {
+  test('stays where they were last heard, no longer current, until the time they gave, then is gone', async ({ page }) => {
+    const { generateSecretKey, getPublicKey } = await import('nostr-tools/pure');
+    const raven = generateSecretKey();
+    const start = Date.now();
+    await page.clock.install({ time: start });
+    await withPeer(page, [], getPublicKey(raven));
+    await open(page, '/terminal/map/');
+    await page.locator('[data-view="radar"]').click();
+    const now = Math.floor(start / 1000);
+    // Back in ten minutes, they said; heard once, then nothing.
+    await live(page, await heartbeat(raven, now, 0, now + 600));
+    const mark = page.locator(`[data-radar] [data-blip="${getPublicKey(raven)}"]`);
+    await expect(mark).toHaveAttribute('data-fresh', 'fresh', { timeout: 15_000 });
+
+    await page.clock.fastForward('05:30');
+    await expect(mark).toHaveCount(1);
+    await expect(mark).toHaveAttribute('data-fresh', 'stale');
+
+    await page.clock.fastForward('05:00');
+    await expect(mark).toHaveCount(0);
+  });
+});
