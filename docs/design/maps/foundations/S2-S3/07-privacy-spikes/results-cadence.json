@@ -1,0 +1,44 @@
+{
+  "coarse, as built (cell changed or 240 s, checked every 60 s)": {
+    "per_hour": 19.29,
+    "accuracy": 0.3788135593220339,
+    "detects_moving": 0.138173018753781,
+    "false_moving": 0.058557284299858556,
+    "sends_per_still_hour": 17.329545454545453
+  },
+  "coarse, constant 60 s": {
+    "per_hour": 61,
+    "accuracy": 0.7004237288135593,
+    "detects_moving": 1,
+    "false_moving": 1,
+    "sends_per_still_hour": 60
+  },
+  "exact, as built, GPS sigma 5 m (open sky)": {
+    "per_hour": 149.27,
+    "accuracy": 0.9043220338983051,
+    "detects_moving": 0.9998790078644888,
+    "false_moving": 0.3190947666195191,
+    "sends_per_still_hour": 24.772727272727273
+  },
+  "exact, as built, GPS sigma 15 m (street canyon)": {
+    "per_hour": 181.435,
+    "accuracy": 0.7060169491525424,
+    "detects_moving": 1,
+    "false_moving": 0.9813295615275813,
+    "sends_per_still_hour": 152.59469696969697
+  },
+  "exact, moved >= max(15, 2.45 sigma) (LF14 proposal), sigma 15": {
+    "per_hour": 81.415,
+    "accuracy": 0.8477966101694915,
+    "detects_moving": 0.981125226860254,
+    "false_moving": 0.4639321074964639,
+    "sends_per_still_hour": 36.66666666666667
+  },
+  "exact, constant 15 s": {
+    "per_hour": 241,
+    "accuracy": 0.7004237288135593,
+    "detects_moving": 1,
+    "false_moving": 1,
+    "sends_per_still_hour": 240
+  }
+}

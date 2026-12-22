@@ -1,0 +1,18 @@
+New York   rough grid  2000 m:  43% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 47%
+New York   rough grid  5000 m:  19% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 38%
+New York   rough grid 10000 m:   9% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 38%
+New York   rough grid  1500 m:  22% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 15%
+New York   rough grid  2500 m:  16% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 22%
+New York   rough grid  7500 m:   6% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 21%
+London     rough grid  2000 m:  42% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 53%
+London     rough grid  5000 m:  17% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 51%
+London     rough grid 10000 m:  10% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 51%
+London     rough grid  1500 m:   0% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 0%
+London     rough grid  2500 m:   0% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 0%
+London     rough grid  7500 m:   0% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 5%
+Melbourne  rough grid  2000 m:  43% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 37%
+Melbourne  rough grid  5000 m:  19% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 37%
+Melbourne  rough grid 10000 m:  12% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 39%
+Melbourne  rough grid  1500 m:  22% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 45%
+Melbourne  rough grid  2500 m:  15% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 26%
+Melbourne  rough grid  7500 m:   6% of 500 m cells are cut by its edges; mean share of a cut cell on its smaller side(s) 25%

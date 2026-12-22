@@ -1,0 +1,66 @@
+## (a) metresApart / bearing (equirectangular, R = 6,371 km) against WGS84 Vincenty
+lat | distance | worst |distance error| | worst |bearing error| deg
+0 | 100 m | 0.56% | 0.19
+0 | 1 km | 0.56% | 0.19
+0 | 10 km | 0.56% | 0.19
+0 | 100 km | 0.56% | 0.19
+0 | 1000 km | 0.55% | 0.06
+40.75 | 100 m | 0.25% | 0.11
+40.75 | 1 km | 0.25% | 0.11
+40.75 | 10 km | 0.25% | 0.14
+40.75 | 100 km | 0.25% | 0.43
+40.75 | 1000 km | 0.21% | 3.89
+60 | 100 m | 0.36% | 0.05
+60 | 1 km | 0.36% | 0.05
+60 | 10 km | 0.36% | 0.11
+60 | 100 km | 0.36% | 0.78
+60 | 1000 km | 0.26% | 7.87
+70 | 100 m | 0.41% | 0.02
+70 | 1 km | 0.41% | 0.03
+70 | 10 km | 0.41% | 0.13
+70 | 100 km | 0.40% | 1.23
+70 | 1000 km | 0.83% | 12.66
+
+## (b) Distance and compass point to an exact place, from the 500 m cell centre (today) vs from your own fix (acc 15 m)
+true distance | compass point wrong: cell / own fix | readout error p95: cell / own fix | readout says "0 m" (cell)
+150 m | 73% / 7% | 249 m / 19 m | 0.8%
+300 m | 53% / 4% | 250 m / 19 m | 0.2%
+500 m | 32% / 2% | 252 m / 19 m | 0.0%
+800 m | 20% / 1% | 253 m / 19 m | 0.0%
+1300 m | 12% / 1% | 255 m / 19 m | 0.0%
+2000 m | 8% / 1% | 257 m / 20 m | 0.0%
+5000 m | 3% / 0% | 255 m / 19 m | 0.0%
+
+## (c) The gate: an 8-point compass needs asin(u/d) <= 22.5 deg, i.e. d >= 2.61 u
+u = 25 m -> compass point only past 65 m
+u = 50 m -> compass point only past 131 m
+u = 100 m -> compass point only past 261 m
+u = 354 m -> compass point only past 925 m
+u = 500 m -> compass point only past 1307 m
+u = 1000 m -> compass point only past 2613 m
+
+## (d) coarsen() outputs that isValidPosition() refuses, scanning 1 m steps
+500 m grid: 0 of 20,001 points in the last 20 km before 180°E come out past 180 (lon step 0.00469°, 0.090 of a cell left over); 51 points within 20 km of the North Pole come out past 90°
+   with coarsenSafe (wrap + clamp): 0 refused
+2000 m grid: 0 of 20,001 points in the last 20 km before 180°E come out past 180 (lon step 0.01877°, 0.272 of a cell left over); 0 points within 20 km of the North Pole come out past 90°
+   with coarsenSafe (wrap + clamp): 0 refused
+5000 m grid: 47 of 20,001 points in the last 20 km before 180°E come out past 180 (lon step 0.04692°, 0.509 of a cell left over); 1301 points within 20 km of the North Pole come out past 90°
+   with coarsenSafe (wrap + clamp): 0 refused
+10000 m grid: 0 of 20,001 points in the last 20 km before 180°E come out past 180 (lon step 0.09384°, 0.254 of a cell left over); 3801 points within 20 km of the North Pole come out past 90°
+   with coarsenSafe (wrap + clamp): 0 refused
+Taveuni, two points 200 m apart across 180°: {"lat":-16.798418972332016,"lon":179.99957804143415,"precision_m":500} vs {"lat":-16.798418972332016,"lon":-179.99957804143415,"precision_m":500}; distance between reported centres 90 m
+
+## (e) The "500 m" cell measured on WGS84, by latitude (N-S height x E-W width)
+0° | 497 x 500 m | area 99% of 500x500
+30° | 498 x 500 m | area 100% of 500x500
+45° | 499 x 501 m | area 100% of 500x500
+60° | 500 x 501 m | area 100% of 500x500
+70° | 501 x 501 m | area 101% of 500x500
+80° | 502 x 502 m | area 101% of 500x500
+85° | 502 x 502 m | area 101% of 500x500
+89.5° | 502 x 439 m | area 88% of 500x500
+
+## (f) What the 500 m ring (streets.ts:120-129 radius = precision_m; Radar.svelte:85) covers
+cell 500x500 = 0.250 km²; farthest corner from centre = 354 m; ring area = 0.785 km² (3.14x the cell)
+with 100 m hysteresis: farthest raw fix from the shown centre = 495 m (inside the 500 m ring)
+share of a 500 m cell within w of an edge (where a standing phone flaps today): w=10: 8%, w=20: 15%, w=40: 29%, w=60: 42%

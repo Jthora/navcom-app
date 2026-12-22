@@ -1,0 +1,42 @@
+## (a) Per-sign-on random grid offset: the observer intersects the nightly cells (stationary at home)
+nights | median box (m x m) | p10 box | area vs one cell
+1 | 500 x 500 | 500 x 500 | 100.0%
+3 | 235 x 235 | 125 x 125 | 22.1%
+5 | 149 x 149 | 74 x 74 | 8.9%
+10 | 77 x 77 | 37 x 37 | 2.4%
+20 | 39 x 39 | 18 x 18 | 0.6%
+30 | 26 x 26 | 12 x 12 | 0.3%
+fixed grid (today, and with hysteresis): 500 x 500 every night, 100%
+
+## (b) Fresh noise per report (planar Laplace, mean displacement 500 m): error of the average of N reports
+reports | median error m | p90 m
+1 | 417 | 1002
+4 | 240 | 468
+15 | 134 | 248
+60 | 68 | 120
+240 | 33 | 60
+(60 reports = one hour of 60 s heartbeats; 240 = four hours)
+
+## (c) gridFor switching with accuracy near 500 m, coarse sharer, one hour, sampled at 60 s beats
+median acc | spread | grid changes/h today | step-down at 70% | worst accuracy of last 300 s | share of beats labelled finer than the fix (today / worst-300 s)
+300 m | x1.5 | 7.5 | 10.6 | 6.2 | 0.0% / 0.0%
+450 m | x1.3 | 15.7 | 12.0 | 3.4 | 0.0% / 0.0%
+500 m | x1.3 | 17.2 | 9.6 | 1.8 | 0.0% / 0.0%
+600 m | x1.5 | 15.4 | 10.3 | 1.3 | 0.0% / 0.0%
+1800 m | x1.2 | 14.3 | 8.2 | 4.4 | 0.0% / 0.0%
+
+## (d) gridFor("exact", accuracy): what precision_m the wire carries
+accuracy 5 m (68%) -> precision_m 0; 95% radius 8 m
+accuracy 25 m (68%) -> precision_m 0; 95% radius 41 m
+accuracy 65 m (68%) -> precision_m 0; 95% radius 105 m
+accuracy 150 m (68%) -> precision_m 0; 95% radius 243 m
+accuracy 300 m (68%) -> precision_m 0; 95% radius 486 m
+accuracy 499 m (68%) -> precision_m 0; 95% radius 809 m
+accuracy 500 m (68%) -> precision_m 0; 95% radius 811 m
+accuracy 501 m (68%) -> precision_m 2000; 95% radius 812 m
+accuracy 1999 m (68%) -> precision_m 2000; 95% radius 3241 m
+accuracy 2000 m (68%) -> precision_m 2000; 95% radius 3243 m
+accuracy 2001 m (68%) -> precision_m 5000; 95% radius 3244 m
+
+## (e) Double snapping: Android approximate (2 km grid + offset) then NavCom 2 km grid
+|NavCom output - truth|: median 1169 m, p95 2274 m, worst 4007 m; labelled precision_m 2000

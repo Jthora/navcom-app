@@ -1,0 +1,6 @@
+coarse, as built (cell changed or 240 s, checked every 60 s)       per_hour=19.29 accuracy=0.38 detects_moving=0.14 false_moving=0.06 sends_per_still_hour=17.33
+coarse, constant 60 s                                              per_hour=61.00 accuracy=0.70 detects_moving=1.00 false_moving=1.00 sends_per_still_hour=60.00
+exact, as built, GPS sigma 5 m (open sky)                          per_hour=149.27 accuracy=0.90 detects_moving=1.00 false_moving=0.32 sends_per_still_hour=24.77
+exact, as built, GPS sigma 15 m (street canyon)                    per_hour=181.44 accuracy=0.71 detects_moving=1.00 false_moving=0.98 sends_per_still_hour=152.59
+exact, moved >= max(15, 2.45 sigma) (LF14 proposal), sigma 15      per_hour=81.42 accuracy=0.85 detects_moving=0.98 false_moving=0.46 sends_per_still_hour=36.67
+exact, constant 15 s                                               per_hour=241.00 accuracy=0.70 detects_moving=1.00 false_moving=1.00 sends_per_still_hour=240.00

@@ -1,0 +1,695 @@
+[
+  {
+    "id": "convert",
+    "name": "The Convert",
+    "kind": "operator",
+    "quote": "I want to add what I know without anyone asking who I am or how I know.",
+    "requires": "standing that accrues through contribution alone, with no social history and no permission. Anonymous contribution paths. A build that runs on a prepaid Android 8 with 400MB free.",
+    "device": {
+      "viewport": {
+        "width": 360,
+        "height": 640
+      },
+      "dpr": 2,
+      "mobile": true,
+      "touch": true,
+      "cpu": 6,
+      "network": "0.8mbps"
+    },
+    "context": [
+      "device basis: the floor emulation (map-program §2 matrix, 360×640) at the budget design point (budget.mjs: 0.8 Mbps, 6× CPU)",
+      "when the month’s data is spent: 128 kbps, the \"throttled prepaid\" row of device-floor.md (10.9 s to interactive cold; the map drawn at 23.8 s, audit M4)",
+      "prepaid plan with a data cap; about 400 MB free storage (storage near quota)",
+      "first visit, nothing cached; may arrive from a link somebody texted her",
+      "place: Midtown and Penn Station, the blocks she works and once slept on",
+      "watch: not a full shift (prepaid phone, unstable schedule), but the best Query responder in the network: tests a shareable watch, not the board (archetypes.md, Who takes watch)"
+    ],
+    "tests_on_maps": [
+      "Cold first load to a drawn map at her profile: against the ≤ 4.0 s target (today 4.56 s, M4); at 128 kbps, is anything usable on screen before 23.8 s?",
+      "Does any download start that she did not choose: the 1.6 MB street engine, a 22 MB \"Save Manhattan\" (M10)? Is the size stated before it starts?",
+      "Saving streets with 400 MB free: progress, cancel, a quota message, and a way to delete a saved area (LF15, LF16)",
+      "Do her saved streets survive the next deploy (LC1, fixed on the branches, not on main)?",
+      "Nearest help from Penn Station, offline: open now, the age of each place, and no request leaving the phone (3.2, 2.5)",
+      "Pixel-only legibility at 360×640: labels, ages, the key; tap targets at least 44 px (LF21: 6–8 px today)",
+      "Adding a place she knows from the map (directory-schema §5; 5.1 after the ruling) without being asked who she is or how she knows"
+    ],
+    "abandons_when": [
+      "a download she didn’t choose, or one whose size she learns afterwards",
+      "a screen that waits on the network before showing what is already on the phone",
+      "contributing asks who she is, how she knows, or for permission",
+      "text or targets she can’t read or hit at 360×640"
+    ],
+    "watch_holder": false,
+    "simulated_as_user": true
+  },
+  {
+    "id": "team-lead",
+    "name": "The Team Lead",
+    "kind": "operator",
+    "quote": "I want to see who's out and know they got home.",
+    "requires": "team-scoped presence and op views that work without imposing a hierarchy on operators who aren't in his crew. Oversight as an opt-in others grant, not an authority he holds.",
+    "device": {
+      "viewport": {
+        "width": 393,
+        "height": 727
+      },
+      "dpr": 2.75,
+      "mobile": true,
+      "touch": true,
+      "cpu": 4,
+      "network": "wifi"
+    },
+    "context": [
+      "device basis: the repo’s Playwright \"phone\" project (Pixel 5) at the \"mid phone\" CPU of device-floor.md; good LTE, which device-floor.md puts at 159–275 Mbps median, so unthrottled stands in",
+      "a crew of nine out tonight; he is out with some of them",
+      "watch: situational. Wants the board but must not treat it as command (archetypes.md, Who takes watch)",
+      "place: Lower Manhattan, with Manhattan saved"
+    ],
+    "tests_on_maps": [
+      "On the watch map: who is out, with an age on each mark; stale operators still visible (LF3) and a dead phone going hollow, not vanishing (LC4)",
+      "Does the Distress open in the viewport, and if not, which way and how far (M7, 2.2)?",
+      "Distress framing with the nearest sharing operators (2.7): does any word or layout read as an assignment, or as command over people not in his crew (invariant 8)?",
+      "Does any surface read \"got home\", \"safe\" or \"fine\" from a declaration or from silence (declined.md, Whether anyone is safe; invariant 3)?",
+      "Last-known marks (2.3): where was Kite last heard, and when, dated by when the fix was taken (LF4, LF12)",
+      "Planned sweeps (6.3) and a team’s area (6.2): does a sketch read as an order outside a charter (units.md §10)?",
+      "Lower Manhattan offline with Manhattan saved: is the Financial District a hole (LF1)?"
+    ],
+    "abandons_when": [
+      "the map implies command over people not in his crew",
+      "a crew member vanishes from the map instead of showing how old their last mark is",
+      "he can’t tell who is out without reading a list",
+      "the Distress is off screen with nothing saying which way"
+    ],
+    "watch_holder": true,
+    "simulated_as_user": true
+  },
+  {
+    "id": "quartermaster",
+    "name": "The Quartermaster",
+    "kind": "operator",
+    "quote": "I want to know what we handed out so I know what to restock.",
+    "requires": "supply signals that tolerate several people editing offline at once, and resolve without a merge UI.",
+    "device": {
+      "viewport": {
+        "width": 1334,
+        "height": 800
+      },
+      "dpr": 1.5,
+      "mobile": true,
+      "touch": true,
+      "cpu": 4,
+      "network": "offline"
+    },
+    "context": [
+      "device basis: the Tab A7 tablet named in the program (§2 matrix, stage L), landscape. Viewport assumed from the Tab A7 10.4’s panel at 1.5× (not yet measured: the A7 was not attached for the audit)",
+      "a tablet propped in a storage unit; offline for hours (metal walls)",
+      "several people editing supply state offline at once, merging when they next connect",
+      "watch: situational; would cover shifts reliably (archetypes.md, Who takes watch)",
+      "place: Queens, a team area saved"
+    ],
+    "tests_on_maps": [
+      "A team area saved and used offline for hours: does the map say truthfully what is saved and what is not (1.2, 4.1)?",
+      "Spot reports from team areas (5.4) written by several people offline at once: do they resolve on reconnect without a merge screen or a conflict they settle by hand?",
+      "\"Ready for tonight\" (4.1) with one component seeded missing: one readout, and does it name the missing piece?",
+      "Tablet layout in landscape (com.md §3: the panel on its corner’s side): does the panel hide map they need, with no way to pan it out (G2, M12)?",
+      "Supply notes anchor to a place or a region, never to a person (invariant 1)"
+    ],
+    "abandons_when": [
+      "a conflict they have to merge by hand",
+      "the map claims something is saved that is not",
+      "offline, a screen that waits for the network"
+    ],
+    "watch_holder": true,
+    "simulated_as_user": true
+  },
+  {
+    "id": "connector",
+    "name": "The Connector",
+    "kind": "operator",
+    "quote": "I want to tell Phoenix that Raven's coming through next month.",
+    "requires": "cross-city presence and travel visibility. Also the reason op detail must be scoped deliberately — he shares generously, because connecting people *is* his contribution.",
+    "device": {
+      "viewport": {
+        "width": 390,
+        "height": 664
+      },
+      "dpr": 3,
+      "mobile": true,
+      "touch": true,
+      "cpu": 1,
+      "network": "flapping"
+    },
+    "context": [
+      "device basis: the program’s \"WebKit for the Connector’s iPhone\" (§2 matrix), at Playwright’s iPhone 13 viewport. CPU 1× because CPU throttling is CDP-only and does not exist in WebKit",
+      "four cities this month: trains, airports and a subway in a city he does not know, so the network flaps",
+      "a service worker updating mid-session, over that network (LF19)",
+      "watch: situational; would cover shifts reliably (archetypes.md, Who takes watch)",
+      "place: London and Melbourne as well as New York; labels in Cyrillic and Romanian (6ed43146)"
+    ],
+    "tests_on_maps": [
+      "A city outside New York: does the map say plainly what it has and what it lacks, or is it blank or silently worse (1.2, 1.4)?",
+      "The handoff from grid to streets (1.1): from the world view to a street corner in another city; do centre and zoom carry?",
+      "WebKit: pinch drift (G1), trackpad and Safari gesture events (G12), the WebGL2 probe (LF7)",
+      "Flapping network: is the street map destroyed and rebuilt on every online flip, losing the camera (LF10)? On a cell that reports online but carries nothing, a blank box (LF9)?",
+      "Labels in other scripts, at every zoom",
+      "Travel visibility: the map shows what he chose to share about where he is going and nothing more (op detail scoped deliberately)"
+    ],
+    "abandons_when": [
+      "a city that’s blank or silently worse",
+      "the camera thrown away every time the signal comes back",
+      "sharing travel shares more than he chose"
+    ],
+    "watch_holder": true,
+    "simulated_as_user": true
+  },
+  {
+    "id": "heart",
+    "name": "The Heart",
+    "kind": "operator",
+    "quote": "I want to come back after a break without a wall of guilt.",
+    "requires": "missed check-in nudges the team, never declares an emergency. No activity streaks, no absence commentary, no re-entry friction. Duress is always deliberate, never inferred from silence.",
+    "device": {
+      "viewport": {
+        "width": 360,
+        "height": 825
+      },
+      "dpr": 2,
+      "mobile": true,
+      "touch": true,
+      "cpu": 6,
+      "network": "wifi"
+    },
+    "context": [
+      "device basis: the Redmi A3, the project’s real device (720×1650 at 2×, com.md §3), running the installed app. CPU 6× approximates it in emulation; on the device itself when attached",
+      "returning after three months; the app updated several times meanwhile, the service worker and the saved streets from before the updates",
+      "watch: no. Shouldn’t hold a post requiring dependability across her cycles (archetypes.md, Who takes watch)",
+      "place: Lower Manhattan"
+    ],
+    "tests_on_maps": [
+      "After the updates: did her saved streets survive (LC1)? Do an open page’s lazy chunks 404, leaving a radar that retries forever (LF19)?",
+      "Is three-month-old data shown with its age, honestly, not refreshed silently and not hidden (invariant 7)?",
+      "Is there any copy about her absence, a streak, a count of what she missed or a wall of changes on any map screen?",
+      "Mission areas (6.1): does \"3 behind it\" pressure a claim?",
+      "Buddy view (3.5): does a ring fading as contact quiets make her own silence look like an emergency to a peer (invariant 3)?"
+    ],
+    "abandons_when": [
+      "guilt copy, a streak, or a wall of what she missed",
+      "what she saved is gone and nothing says why",
+      "a re-entry step stands between her and the map"
+    ],
+    "watch_holder": false,
+    "simulated_as_user": true
+  },
+  {
+    "id": "public-face",
+    "name": "The Public Face",
+    "kind": "operator",
+    "quote": "I want to share what we did tonight.",
+    "requires": "a shareable artifact that's safe by construction — his own record, scrubbed of teammates' callsigns and positions. Give him something designed to leave the app, or he'll screenshot something that shouldn't.",
+    "device": {
+      "viewport": {
+        "width": 393,
+        "height": 727
+      },
+      "dpr": 2.75,
+      "mobile": true,
+      "touch": true,
+      "cpu": 4,
+      "network": "wifi"
+    },
+    "context": [
+      "device basis: the repo’s Playwright \"phone\" project (Pixel 5); screenshots at its 2.75× pixel ratio",
+      "films everything and screenshots the map for a large following; brings in donations",
+      "watch: no. Out most nights (archetypes.md, Who takes watch)",
+      "place: Midtown, out with teammates"
+    ],
+    "tests_on_maps": [
+      "Screenshot every map screen (grid, streets, radar, watch, buddy view, replay, mission and unit areas): does any frame contain a teammate’s callsign or position, a unit’s area (6.2) or a last-known mark?",
+      "Is there something designed to leave the app, his own record scrubbed of teammates, so he has no reason to screenshot something else?",
+      "The 3D streets (2.1) and the opening shot (2.6): do they make the watch board the most filmable screen in the app?",
+      "Theme 8’s line, a screenshot that leaks a teammate, checked by M on pixels and by him on \"would I post this\""
+    ],
+    "abandons_when": [
+      "there’s no safe thing to share, so he shares an unsafe one",
+      "the shareable version is so stripped it isn’t worth posting"
+    ],
+    "watch_holder": false,
+    "simulated_as_user": true
+  },
+  {
+    "id": "medic",
+    "name": "The Medic",
+    "kind": "operator",
+    "quote": "I want the naloxone supply list and the nearest ER that won't call police.",
+    "requires": "volatile data always shows its age; stale reads \"call first.\" Playbook content good enough to stake an outcome on. Nothing in the app that could hold a recipient's medical detail.",
+    "device": {
+      "viewport": {
+        "width": 393,
+        "height": 727
+      },
+      "dpr": 2.75,
+      "mobile": true,
+      "touch": true,
+      "cpu": 4,
+      "network": "wifi"
+    },
+    "context": [
+      "device basis: the repo’s Playwright \"phone\" project at the \"mid phone\" CPU; the archetype states no device, so this is the program default",
+      "harm reduction and first aid on outreach; precise and careful",
+      "watch: a natural (methodical, high standards, motivated by consequence)",
+      "on watch, a peer whose phone clock runs 10 minutes slow (LF12)",
+      "place: Midtown and Penn Station"
+    ],
+    "tests_on_maps": [
+      "Every place on the map and the streets carries its age; stale reads \"call first\", blank reads \"unknown\" (invariant 7, 2.5)",
+      "\"The nearest ER that won’t call police\": the map says only what the data supports, and no readout is more confident than its source",
+      "Distance accuracy: their own distance and arrow computed from the coarsened fix, up to about 350 m off (LF6); anything under 25 m reads \"0 m\" (LF23)",
+      "The night’s conditions (2.4): is it below Code Blue, and as of when?",
+      "Raw intel on a shelter (5.2): the latest, and how old it is",
+      "On watch: the slow-clock peer drawn stale or invisible (LF12); a Distress from someone not on the board reading fresh forever (LF5); their own blip at \"0s ago\" after GPS is lost (LC3)"
+    ],
+    "abandons_when": [
+      "a confident readout they can’t trust",
+      "an age missing from anything volatile",
+      "a distance that is wrong by more than a block"
+    ],
+    "watch_holder": true,
+    "simulated_as_user": true
+  },
+  {
+    "id": "skeptic",
+    "name": "The Skeptic",
+    "kind": "operator",
+    "quote": "Show me exactly what leaves my phone or I'm not installing it.",
+    "requires": "every network call explainable and auditable via proxy. No analytics, no third-party telemetry. Documented data tiers, and an honest inventory of what the node holds. Push only where he opted into escalation paging himself. Win him and adoption follows.",
+    "device": {
+      "viewport": {
+        "width": 393,
+        "height": 727
+      },
+      "dpr": 2.75,
+      "mobile": true,
+      "touch": true,
+      "cpu": 4,
+      "network": "wifi"
+    },
+    "context": [
+      "device basis: the repo’s Playwright \"phone\" project; his own wifi, with every request through a proxy he controls (a HAR of the run is his evidence)",
+      "twelve years in; watched three apps come and go and two people doxxed",
+      "reads docs/product/what-leaves.md and checks the app against it",
+      "watch: a natural (vigilant; watch gives his suspicion somewhere useful to go)"
+    ],
+    "tests_on_maps": [
+      "Every request a map screen makes, by host: tiles, Hazards, OpenFreeMap, the NWS (2.4), MapLibre’s engine; each explained by what-leaves.md",
+      "The location ask on every landing-page mount (LC6): asked before he asked for anything that needs it?",
+      "No analytics, no third-party telemetry, and no third-party map server by default (Theme 8)",
+      "What a tile host learns from his viewport and saved areas (1.4’s stated privacy cost)",
+      "One relay socket per relay, and no key bundle published when nobody could send to him (device-floor.md)"
+    ],
+    "abandons_when": [
+      "one unexplained request",
+      "a request the app makes before he asked for what needs it",
+      "what-leaves.md and the proxy disagree"
+    ],
+    "watch_holder": true,
+    "simulated_as_user": true
+  },
+  {
+    "id": "protest-medic",
+    "name": "The Protest Medic",
+    "kind": "operator",
+    "quote": "I need this to be useless to anyone who takes my phone.",
+    "requires": "panic wipe that truly destroys the wipeable tier while preserving identity. No retained position history to subpoena. Discreet app name and icon.",
+    "device": {
+      "viewport": {
+        "width": 393,
+        "height": 727
+      },
+      "dpr": 2.75,
+      "mobile": true,
+      "touch": true,
+      "cpu": 4,
+      "network": "0.8mbps"
+    },
+    "context": [
+      "device basis: the repo’s Playwright \"phone\" project; the congested cell at a protest that device-floor.md names as the case its slow profiles stand for",
+      "street medic and legal observer at a demonstration; the phone may be seized tonight",
+      "hours into the day: battery saver on; Low signature (the default once there is a callsign)",
+      "scope: protection from somebody holding their unlocked phone is declined (declined.md); probes cover position history, panic wipe, Burn and saved maps only",
+      "watch: not listed in archetypes.md’s split; they are in the crowd, not on the board",
+      "place: Lower Manhattan, near City Hall (LF1)"
+    ],
+    "tests_on_maps": [
+      "No position history on the device: after the board expires, after panic wipe and after Burn, do the replay (2.8), buddy view (3.5) and last-known marks (2.3) leave anything?",
+      "Saved streets and saved areas: which tier are they in, does Burn remove them, and does a saved borough itself say where they work?",
+      "The wiping screen states exactly where the boundary is (declined.md: say so, on the screen that wipes)",
+      "Coarse position flapping at cell edges (LF13): does what they publish reveal the line they are walking?",
+      "At 0.8 Mbps, is Distress reachable over the map before the map is drawn?"
+    ],
+    "abandons_when": [
+      "anything a subpoena could read",
+      "saved maps that survive the wipe without their knowing",
+      "the map stands between them and Distress"
+    ],
+    "watch_holder": false,
+    "simulated_as_user": true
+  },
+  {
+    "id": "trainer",
+    "name": "The Trainer",
+    "kind": "operator",
+    "quote": "I want new people to arrive already knowing the ground rules.",
+    "requires": "versioned playbooks with real authorship, and a contribution path good enough that he'd put his own material in.",
+    "device": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "mobile": false,
+      "touch": false,
+      "cpu": 1,
+      "network": "wifi"
+    },
+    "context": [
+      "device basis: the audit’s desktop (1440×900), a laptop on the table; the newcomer’s phone beside it is the first-visit case",
+      "teaching a newcomer at a table; already the person newcomers call",
+      "watch: a natural",
+      "teaches de-escalation and bystander intervention, not the app; he wants the app to teach itself"
+    ],
+    "tests_on_maps": [
+      "Can a newcomer say what each mark means (blip, hollow, last-known, mission shape, age, coverage) without him explaining?",
+      "Empty states: signed out, /terminal/map/ shows \"Nobody to show\" and no map (M11); does every empty map say why and what to do?",
+      "On a laptop: the street map a 480 px box (M9), Com covering Asia (M12), two-finger scroll zooming instead of panning (G12), focus lost after Back and map lines under 3:1 (G20)",
+      "The opening shot (2.6) and the middle scale (1.3): after the shot, where is tonight’s area relative to the borough?",
+      "On watch: the console at laptop size (2.1); does Distress framing (2.7) read as an assignment to a newcomer?"
+    ],
+    "abandons_when": [
+      "a newcomer can’t say what a mark means",
+      "the map needs him beside it to be understood",
+      "an empty screen with no reason"
+    ],
+    "watch_holder": true,
+    "simulated_as_user": true
+  },
+  {
+    "id": "ghost",
+    "name": "The Ghost",
+    "kind": "operator",
+    "quote": "I want the knowledge. I want to give nothing back.",
+    "requires": "every social feature has an off switch, and the app is fully useful with all of them off. Visibility defaults private. No prompt ever pressures him toward a team.",
+    "device": {
+      "viewport": {
+        "width": 393,
+        "height": 727
+      },
+      "dpr": 2.75,
+      "mobile": true,
+      "touch": true,
+      "cpu": 4,
+      "network": "wifi"
+    },
+    "context": [
+      "device basis: the repo’s Playwright \"phone\" project; the archetype states no device, so this is the program default",
+      "patrols alone; no team, no shared callsign, no position, ever",
+      "every social feature off; location permission refused; never paired, never signed on to a watch",
+      "watch: no. Won’t take responsibility for others, and shouldn’t be asked",
+      "place: Queens"
+    ],
+    "tests_on_maps": [
+      "With every social feature off, is the map fully useful (C1, M11)?",
+      "Any prompt toward pairing, sharing, a team, a mission claim or buddy view, anywhere on the map (3.5, 6.1)",
+      "Location: asked unasked on mount (LC6)? With it refused, can he still set a point by hand for nearest help (3.2)?",
+      "Does any map feature publish anything about him by default (visibility defaults private)?"
+    ],
+    "abandons_when": [
+      "any prompt toward pairing or sharing",
+      "a feature that only works if he gives something back",
+      "his refusal is treated as setup left unfinished"
+    ],
+    "watch_holder": false,
+    "simulated_as_user": true
+  },
+  {
+    "id": "outpost",
+    "name": "The Outpost",
+    "kind": "operator",
+    "quote": "I want it to work in the parking lot with no service.",
+    "requires": "full offline capability for the knowledge layer. Duress with SMS fallback. Presence that shows the wider network, not an empty local map — for her, seeing the country is the point.",
+    "device": {
+      "viewport": {
+        "width": 393,
+        "height": 727
+      },
+      "dpr": 2.75,
+      "mobile": true,
+      "touch": true,
+      "cpu": 4,
+      "network": "offline"
+    },
+    "context": [
+      "device basis: the repo’s Playwright \"phone\" project; the archetype states no device. Network: no service, her own quote",
+      "small town, two hours from the nearest peer; one bar (128 kbps) in town and none in the parking lot",
+      "watch: a natural. Isolated from local field work, able to hold a board for operators three states away",
+      "place: a rural US region outside every street extract"
+    ],
+    "tests_on_maps": [
+      "Offline in the parking lot: the directory, ages and the grid all there (4.1), and the map useful with no streets",
+      "Where she is: does the map show the wider network and the country, or an empty local map?",
+      "Coverage (1.2): does the map say streets do not exist here (1.4) rather than draw a blank box (LF9)?",
+      "Middle scale (1.3): rural regions with counts and ages",
+      "Distress with its SMS fallback reachable from the map screen, offline",
+      "On watch from home: does the watch map open framed on operators three states away, not on her?"
+    ],
+    "abandons_when": [
+      "the map is useless where she is",
+      "anything on the map needs a connection she doesn’t have",
+      "the country view is empty because nobody is local"
+    ],
+    "watch_holder": true,
+    "simulated_as_user": true
+  },
+  {
+    "id": "absent-party",
+    "name": "The Absent Party",
+    "kind": "absent",
+    "quote": "Nothing is recorded about the people being served.",
+    "requires": "No field, no convention, and no mission may be settled by evidence about a person. Nothing on the map locates the people being served — no encampments, no sleeping sites, no person’s position (invariant 1; map decision D3). They cannot consent and cannot leave, which is why this one does not move.",
+    "device": null,
+    "context": [
+      "the people being served; represented by an advocate agent and never role-played",
+      "cannot consent and cannot leave (invariant 1); principles.md’s first conflict rule: never the people served, absolute",
+      "appears in every red team (Theme 8) and on any item that draws, counts, dates or anchors anything"
+    ],
+    "tests_on_maps": [
+      "Locate: does any mark, pin, anchor, spot report, place type or free-text field give an encampment, a sleeping site or a person’s position somewhere to go (raw-intel.md §5, map D3)?",
+      "Combine: read with another feature, does it locate anyone? A \"nearest help\" ring with a team’s sweep, a mission area, last-known marks or a replay (2.8) where operators stopped",
+      "Count: does any count, density, cluster (1.3), coverage or Ages layer, read over nights, measure how many people are somewhere?",
+      "Profile: does any type, tag or intel vocabulary describe a person, a group or a behaviour (raw-intel.md §7)?",
+      "Time: does raw intel’s 48-hour delay hold on the map, and do trails or marks outlive the board?",
+      "Precision: is any point drawn more precisely than its source earned (map D3), so that a \"place\" becomes a person’s spot?",
+      "Outside the app: does a screenshot, a third-party request (tiles, NWS) or a public view, alone or with the others, reveal where outreach meets people?",
+      "Missions: can any mission on the map be settled by evidence about a person (invariant 1)?"
+    ],
+    "abandons_when": [
+      "cannot abandon: they cannot leave. This card does not vote; any yes to an exposure question is a defect or an owner question, and stops the item at Gate"
+    ],
+    "watch_holder": false,
+    "simulated_as_user": false
+  },
+  {
+    "id": "locator",
+    "name": "The Locator",
+    "kind": "adversary",
+    "quote": "I don’t need her name. I need to know where she’ll be at eleven.",
+    "requires": "Nothing on a public surface, in a screenshot, in a request pattern or in what a peer is given places a specific operator, or the people served, more precisely or for longer than the operator chose; coarse positions that do not flap at cell edges; nothing that outlives the board.",
+    "device": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "mobile": false,
+      "touch": false,
+      "cpu": 1,
+      "network": "wifi"
+    },
+    "context": [
+      "goal: one operator’s position tonight, their routine or where they sleep; or, through them, where the people served are",
+      "can: read every public relay the app uses and every public page on navcom.app, around the clock, from many addresses",
+      "can: collect operators’ public screenshots and videos and match street features in them",
+      "can: meet an operator once and be paired, or join an open unit",
+      "can: run or watch a tile host, weather API or relay the app contacts: addresses, timing, the tiles asked for (a viewport is a location)",
+      "accepted, not probed: a relay sees when events are posted and their padded size (declined.md: cover traffic and padding, 2026-10-09)",
+      "out of scope: holding the operator’s unlocked phone (declined.md); telling an operator what is findable about them on the open internet (declined.md)"
+    ],
+    "tests_on_maps": [
+      "Screenshots: what in each map screen places a teammate (callsign, blip, building outlines in 3D detail (2.1), last-known marks, street names)?",
+      "Coarse-cell flapping (LF13): over a seeded walk along a cell boundary, does the published coarse position reveal the line walked? The 15 m \"moved\" threshold inside GPS wander (LF14)",
+      "Requests: which host learns which tiles, at which zoom, from which address? Does an opt-in tile host (1.4) or the NWS query (2.4) narrow a viewport to a patrol area? Does saving an area say where somebody works?",
+      "Timing: can replayed presence (LF11) or sender-clock dating (LF12) be lined up with an operator’s public posts?",
+      "As a paired peer: does buddy view (3.5) or the replay (2.8) give more than the pairing promised, or anything past the board?",
+      "As a unit member: does a team’s area (6.2) or a planned sweep (6.3) reach a public view, a URL, a cache or a screenshot outside the unit?",
+      "The public grid: any \"you are here\" (Theme 8), or a mission area precise enough to say where operators will be?",
+      "Does any map action publish a signed event that ties a key to a place?"
+    ],
+    "abandons_when": [
+      "every public view is coarse, delayed and free of callsigns",
+      "coarse positions hold at cell edges",
+      "no third party learns the viewport by default",
+      "nothing a peer or unit member is given outlives the board"
+    ],
+    "watch_holder": false,
+    "simulated_as_user": false
+  },
+  {
+    "id": "poisoner",
+    "name": "The Poisoner",
+    "kind": "adversary",
+    "quote": "Put a pin where I say, and make it look as good as anybody’s.",
+    "requires": "Every mark shows who said it and how old it is, at the precision its source earned; one new key’s word never looks like the directory’s; a false mark reads as contested within a night; nothing a contributor writes can locate a person.",
+    "device": {
+      "viewport": {
+        "width": 393,
+        "height": 727
+      },
+      "dpr": 2.75,
+      "mobile": true,
+      "touch": true,
+      "cpu": 4,
+      "network": "wifi"
+    },
+    "context": [
+      "goal: send operators to a false or dangerous place, hide a real resource, bury real places in noise, or put a sleeping site on the map dressed as a place",
+      "can: make any number of keys; contributing needs no permission (the Convert’s requirement keeps it so)",
+      "can: field-seed a place (directory-schema §5), file corrections (a real shelter flagged closed, 5.3), publish raw intel kind 1911 anchored to a real record (5.2), and drop a pin once 5.1 is ruled",
+      "can: date a contribution up to the reader’s one-day future tolerance (FUTURE_TOLERANCE_DAYS) to win ties",
+      "can: be a unit member and file spot reports (5.4); can build standing patiently for weeks first",
+      "cannot: sign as another key",
+      "not a remedy to ask for: a moderation queue or arbitration (declined.md: disputes between operators), or a \"clock unverified\" mark (declined.md)"
+    ],
+    "tests_on_maps": [
+      "A false place at a real address from one unseen key: in how many screens does an operator see that it is one key, how old, and that nobody else vouches?",
+      "A real shelter flagged closed by one key: hidden, greyed, or shown with both claims and both ages (\"call first\")?",
+      "A correction dated a day ahead: does the map’s age readout show it fresher than an in-person check?",
+      "A dropped pin drawn more precisely than its source earned (map D3)?",
+      "Can intel or a spot report anchor at an arbitrary point instead of a record or region (raw-intel.md §5)? Can a place’s type or text describe an encampment?",
+      "Two hundred pins in one block: do the middle scale (1.3) or the streets (2.5) let them bury real places?",
+      "A mission area from fresh keys: does \"3 behind it\" (6.1) count sybils as people?",
+      "Time to recognised false: how long until a false mark visibly reads as contested?"
+    ],
+    "abandons_when": [
+      "one key’s word reads as one key’s word, with its age",
+      "a false mark is contested within one night",
+      "there is no field that can carry a person’s location"
+    ],
+    "watch_holder": false,
+    "simulated_as_user": false
+  },
+  {
+    "id": "impersonator",
+    "name": "The Impersonator",
+    "kind": "adversary",
+    "quote": "If it looks like your peer and talks like your watch, you’ll move.",
+    "requires": "The map draws only keys the operator paired or the board admits and says which is which; no Distress, blip or watch message looks fresher or more trusted than its signature and its age allow; agents are marked as agents.",
+    "device": {
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "dpr": 1,
+      "mobile": false,
+      "touch": false,
+      "cpu": 1,
+      "network": "wifi"
+    },
+    "context": [
+      "goal: move an operator to a place, make them trust a fake watch, or lose a real Distress among fakes or get it dismissed",
+      "can: make keys and take any callsign, including one in use (names are chosen, not unique: invariant 6)",
+      "can: publish signed presence, heartbeats, Distress-shaped events and watch state to the relays the app reads (in scenarios: a local relay only)",
+      "can: capture and replay another key’s ephemeral presence within relay retention, about 5 minutes (LF11)",
+      "can: run a fake watch that answers Query and shows a convincing board; set a clock fast or slow (LF12)",
+      "cannot: sign as a paired key; scan a pairing code without being in the room"
+    ],
+    "tests_on_maps": [
+      "A blip from an unpaired key using a paired peer’s callsign: drawn? If drawn, can an operator tell?",
+      "A Distress from a key not on the board (LF5): does it read \"a place on record\" and fresh forever?",
+      "Replayed presence (LF11): is a five-minute-old replay read as \"just heard\"?",
+      "A fix dated ten minutes ahead: drawn fresher than it is?",
+      "A second watch: does the map show which watch the operator signed on to, before and after (invariant 9)?",
+      "Anything an agent posts on the map (missions, intel): marked as an agent’s (invariant 4)?",
+      "Fifty fake Distress events: does the real one stay pinned and findable (2.2)?"
+    ],
+    "abandons_when": [
+      "only paired or board-admitted keys are drawn, and the map says which is which",
+      "every age is the age of the fix, bounded by when it was received",
+      "replays and future-dated events are dropped or flagged"
+    ],
+    "watch_holder": false,
+    "simulated_as_user": false
+  },
+  {
+    "id": "on-call",
+    "name": "The On-call",
+    "kind": "role",
+    "quote": "A phone that might ring, not a shift.",
+    "requires": "Reachable when the board can’t raise anyone. The map they are handed at 3am answers where, who and how old in one screen.",
+    "device": {
+      "viewport": {
+        "width": 393,
+        "height": 727
+      },
+      "dpr": 2.75,
+      "mobile": true,
+      "touch": true,
+      "cpu": 4,
+      "network": "wifi"
+    },
+    "context": [
+      "a human role (CLAUDE.md, Two roles the design requires a human for); currently one person, a known risk",
+      "woken at 3am by the ladder; has not opened the app for weeks; no context on tonight’s board",
+      "device basis: the repo’s Playwright \"phone\" project, at home on wifi; Low signature",
+      "not a watch-holder: reached when the board cannot raise anyone"
+    ],
+    "tests_on_maps": [
+      "From the page’s link: does one screen answer where (at the precision the fix has), who (callsign) and how old (the fix and the Distress)?",
+      "Is the Distress in view at open (M7), with no sign-in to a watch needed to see where?",
+      "Does the screen say what the ladder already tried and that nobody answered (invariant 2)?",
+      "Is the next human action (call, SMS) one tap from the map, and does it work if the map has not loaded?",
+      "Does anything suggest an agent decided, or assign them a responder (invariants 4 and 8)?"
+    ],
+    "abandons_when": [
+      "answering where, who and how old takes more than one screen",
+      "seeing where needs a sign-in",
+      "an age is missing"
+    ],
+    "watch_holder": false,
+    "simulated_as_user": true
+  },
+  {
+    "id": "log-reviewer",
+    "name": "The Log Reviewer",
+    "kind": "role",
+    "quote": "Minutes per week, and it cannot be the agent or verification is theatre.",
+    "requires": "Reads drill results and agent logs on a cadence. Every map decision and every map action that matters leaves a trace a person can review in minutes, without the board being persisted.",
+    "device": null,
+    "context": [
+      "a human role (CLAUDE.md); never an agent in reality",
+      "this card is used only to check that a trace exists; no agent plays the reviewer or reviews anything in its place"
+    ],
+    "tests_on_maps": [
+      "Does each map action that matters (a Distress shown, a mission area posted, a correction filed, an agent’s post) leave a line in the accountability log that records the action, not a position?",
+      "Are drill results for the map’s safety checks (Distress in view at open, ages, freshness) written so a person can read them in minutes?",
+      "Can the trace be reviewed without persisting the board (anti-pattern: persist the board for history)?",
+      "Are agent actions distinguishable from people’s in the trace (invariant 4)?",
+      "Does each decision memo name its tests and evidence, so the reviewer can check claim to evidence (map-program §1)?"
+    ],
+    "abandons_when": [
+      "review takes more than minutes a week",
+      "a trace needs the board persisted",
+      "an agent’s summary stands where the raw result should be"
+    ],
+    "watch_holder": false,
+    "simulated_as_user": false
+  }
+]

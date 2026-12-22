@@ -1,0 +1,22 @@
+
+== one night, an hour still (600 spots, sigma 15 m)
+S0-today                     est=F median=156m p10=44m <25m=6% <50m=11% flapped=23% within30mOfEdge: median=103m (n=119) its line to 2m; any spot on a line to <10m: 33%
+S1-hyst100                   est=C median=191m p10=83m <25m=1% <50m=4% flapped=0% within30mOfEdge: median=263m (n=119) its line to 110m; any spot on a line to <10m: 12%
+S2-offset/signon             est=F median=199m p10=79m <25m=2% <50m=5% flapped=26% within30mOfEdge: median=269m (n=119) its line to 94m; any spot on a line to <10m: 14%
+S2d-offset/device            est=F median=199m p10=79m <25m=2% <50m=5% flapped=26% within30mOfEdge: median=269m (n=119) its line to 94m; any spot on a line to <10m: 14%
+S3-randhyst                  est=C median=191m p10=83m <25m=1% <50m=4% flapped=0% within30mOfEdge: median=263m (n=119) its line to 110m; any spot on a line to <10m: 12%
+S4-keyed125                  est=F median=153m p10=62m <25m=2% <50m=7% flapped=27% within30mOfEdge: median=250m (n=119) its line to 60m; any spot on a line to <10m: 14%
+S5-keyed125+randhyst         est=C median=202m p10=83m <25m=1% <50m=4% flapped=1% within30mOfEdge: median=276m (n=119) its line to 107m; any spot on a line to <10m: 12%
+S5n-keyed/signon+randhyst    est=C median=202m p10=83m <25m=1% <50m=4% flapped=1% within30mOfEdge: median=276m (n=119) its line to 107m; any spot on a line to <10m: 12%
+S6-keyed100+randhyst150      est=F median=195m p10=83m <25m=1% <50m=4% flapped=1% within30mOfEdge: median=274m (n=119) its line to 105m; any spot on a line to <10m: 12%
+
+== 30 nights, 10 min each at one spot (600 spots, sigma 15 m)
+S0-today                     est=F median=145m p10=33m <25m=8% <50m=13% flapped=28% within30mOfEdge: median=93m (n=119) its line to 1m; any spot on a line to <10m: 38%
+S1-hyst100                   est=F median=163m p10=58m <25m=4% <50m=9% flapped=20% within30mOfEdge: median=106m (n=119) its line to 4m; any spot on a line to <10m: 30%
+S2-offset/signon             est=C median=56m p10=22m <25m=13% <50m=42% flapped=100% within30mOfEdge: median=53m (n=119) its line to 16m; any spot on a line to <10m: 33%
+S2d-offset/device            est=F median=190m p10=77m <25m=2% <50m=6% flapped=31% within30mOfEdge: median=264m (n=119) its line to 91m; any spot on a line to <10m: 14%
+S3-randhyst                  est=F median=163m p10=58m <25m=4% <50m=9% flapped=20% within30mOfEdge: median=106m (n=119) its line to 4m; any spot on a line to <10m: 30%
+S4-keyed125                  est=F median=141m p10=59m <25m=2% <50m=8% flapped=33% within30mOfEdge: median=233m (n=119) its line to 48m; any spot on a line to <10m: 15%
+S5-keyed125+randhyst         est=F median=163m p10=64m <25m=2% <50m=6% flapped=23% within30mOfEdge: median=250m (n=119) its line to 58m; any spot on a line to <10m: 14%
+S5n-keyed/signon+randhyst    est=F median=92m p10=37m <25m=4% <50m=14% flapped=74% within30mOfEdge: median=66m (n=119) its line to 12m; any spot on a line to <10m: 19%
+S6-keyed100+randhyst150      est=F median=157m p10=62m <25m=2% <50m=7% flapped=24% within30mOfEdge: median=238m (n=119) its line to 44m; any spot on a line to <10m: 14%

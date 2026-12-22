@@ -1,0 +1,11 @@
+{
+  // The map program's instruments, type-checked on their own: `npx tsc -p program/tsconfig.json`.
+  // Not part of `npm run check`, as the instruments are not part of the build or the suite.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "include": ["./*.ts"]
+}

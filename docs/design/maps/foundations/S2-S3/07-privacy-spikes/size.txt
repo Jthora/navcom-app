@@ -1,0 +1,8 @@
+position signal, 1 holder(s), classical: 866 bytes
+position signal, 1 holder(s), hybrid PQ: 3043 bytes
+position signal, 3 holder(s), classical: 1232 bytes
+position signal, 3 holder(s), hybrid PQ: 7763 bytes
+position signal, 5 holder(s), classical: 1598 bytes
+position signal, 5 holder(s), hybrid PQ: 12483 bytes
+peer presence wrap, one peer, classical: 1364 bytes
+peer presence wrap, one peer, hybrid PQ: 3541 bytes

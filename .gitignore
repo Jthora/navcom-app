@@ -18,3 +18,6 @@ build/
 # Seeder working files: the CSV is the artefact, these are not.
 data/regions/*/.cache/
 data/regions/*/.seed-report.json
+
+# Material about other people's projects (screenshots, posts): kept on this machine, never published.
+docs/external/

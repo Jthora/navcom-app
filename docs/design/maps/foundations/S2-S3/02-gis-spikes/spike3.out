@@ -1,0 +1,65 @@
+## Standing still one hour (phone on a bench): "moved" sends per hour, and phantom trail metres per 10 min on the watch
+rule | profile | moved sends/h | phantom trail m/10 min
+today: d >= 15 m | open | 1.3 | 17
+today: d >= 15 m | urban | 34.8 | 109
+today: d >= 15 m | canyon | 77.4 | 261
+today: d >= 15 m | indoor | 97.7 | 347
+audit: d >= max(15, acc_now) | open | 1.3 | 17
+audit: d >= max(15, acc_now) | urban | 34.8 | 109
+audit: d >= max(15, acc_now) | canyon | 28.3 | 158
+audit: d >= max(15, acc_now) | indoor | 11.3 | 137
+proposed: d >= max(15, hypot(acc_now, acc_sent)) | open | 1.3 | 17
+proposed: d >= max(15, hypot(acc_now, acc_sent)) | urban | 22.5 | 87
+proposed: d >= max(15, hypot(acc_now, acc_sent)) | canyon | 11.6 | 110
+proposed: d >= max(15, hypot(acc_now, acc_sent)) | indoor | 3.6 | 113
+strict: d >= max(15, 2*acc_now) | open | 1.3 | 17
+strict: d >= max(15, 2*acc_now) | urban | 6.9 | 55
+strict: d >= max(15, 2*acc_now) | canyon | 3.1 | 83
+strict: d >= max(15, 2*acc_now) | indoor | 0.3 | 100
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | open | 1.3 | 17
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | urban | 7.0 | 55
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | canyon | 3.6 | 83
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | indoor | 1.1 | 103
+
+## Walking 1.4 m/s for 20 min: sends/h, and how far the watch's last fix is behind the truth
+rule | profile | moved sends/h | lag mean m | lag p95 m
+today: d >= 15 m | open | 232 | 11 | 22
+today: d >= 15 m | urban | 212 | 16 | 32
+today: d >= 15 m | canyon | 201 | 25 | 48
+today: d >= 15 m | indoor | 198 | 43 | 76
+audit: d >= max(15, acc_now) | open | 232 | 11 | 22
+audit: d >= max(15, acc_now) | urban | 212 | 16 | 32
+audit: d >= max(15, acc_now) | canyon | 134 | 29 | 55
+audit: d >= max(15, acc_now) | indoor | 84 | 50 | 90
+proposed: d >= max(15, hypot(acc_now, acc_sent)) | open | 232 | 11 | 22
+proposed: d >= max(15, hypot(acc_now, acc_sent)) | urban | 186 | 17 | 36
+proposed: d >= max(15, hypot(acc_now, acc_sent)) | canyon | 102 | 33 | 62
+proposed: d >= max(15, hypot(acc_now, acc_sent)) | indoor | 62 | 57 | 102
+strict: d >= max(15, 2*acc_now) | open | 232 | 11 | 22
+strict: d >= max(15, 2*acc_now) | urban | 133 | 22 | 42
+strict: d >= max(15, 2*acc_now) | canyon | 77 | 39 | 74
+strict: d >= max(15, 2*acc_now) | indoor | 45 | 68 | 124
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | open | 232 | 11 | 22
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | urban | 203 | 17 | 34
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | canyon | 189 | 26 | 50
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | indoor | 186 | 43 | 78
+
+## Sensitivity: a phone that reports accuracy 0.6x its real error (optimistic), standing still
+rule | profile | moved sends/h | phantom m/10 min
+today: d >= 15 m | urban | 35.2 | 109
+today: d >= 15 m | canyon | 78.1 | 264
+proposed: d >= max(15, hypot(acc_now, acc_sent)) | urban | 35.2 | 109
+proposed: d >= max(15, hypot(acc_now, acc_sent)) | canyon | 38.6 | 181
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | urban | 32.9 | 105
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | canyon | 18.6 | 129
+
+## With still re-sends repeating the point already sent (PROPOSED), standing still and walking
+rule | profile | moved sends/h still | phantom m/10 min | walking lag p95 m
+today: d >= 15 m | open | 1.6 | 4 | 22
+today: d >= 15 m | urban | 35.3 | 107 | 32
+today: d >= 15 m | canyon | 77.4 | 261 | 48
+today: d >= 15 m | indoor | 97.7 | 347 | 76
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | open | 1.6 | 4 | 22
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | urban | 8.4 | 40 | 34
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | canyon | 5.2 | 47 | 50
+speed-gated: d >= max(15, 2*acc) or (d >= 15 and speed >= 1.0) | indoor | 2.7 | 39 | 78

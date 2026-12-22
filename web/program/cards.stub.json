@@ -1,0 +1,42 @@
+[
+  {
+    "id": "convert",
+    "name": "The Convert",
+    "kind": "operator",
+    "quote": "STUB: replaced by cards.json once it exists. Read the archetype in docs/research/archetypes.md.",
+    "requires": "a map that works on the phone she has",
+    "device": {
+      "viewport": { "width": 360, "height": 640 },
+      "dpr": 2,
+      "mobile": true,
+      "touch": true,
+      "cpu": 6,
+      "network": "0.8mbps"
+    },
+    "context": ["prepaid Android 8", "400 MB free", "data-capped"],
+    "tests_on_maps": ["cold load", "nearest help", "legibility at the floor"],
+    "abandons_when": ["a download she didn't choose", "a screen that waits on the network"],
+    "watch_holder": false,
+    "simulated_as_user": true
+  },
+  {
+    "id": "trainer",
+    "name": "The Trainer",
+    "kind": "operator",
+    "quote": "STUB: replaced by cards.json once it exists. Read the archetype in docs/research/archetypes.md.",
+    "requires": "a map that explains itself to a newcomer",
+    "device": {
+      "viewport": { "width": 1440, "height": 900 },
+      "dpr": 1,
+      "mobile": false,
+      "touch": false,
+      "cpu": 1,
+      "network": "wifi"
+    },
+    "context": ["holds the watch at a table", "teaching a newcomer"],
+    "tests_on_maps": ["whether the map explains itself", "first-run clarity"],
+    "abandons_when": ["a newcomer can't say what a mark means"],
+    "watch_holder": true,
+    "simulated_as_user": true
+  }
+]

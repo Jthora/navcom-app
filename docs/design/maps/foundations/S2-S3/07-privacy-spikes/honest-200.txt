@@ -1,0 +1,7 @@
+S0-today naive_med=201 naive_p90=282 naive_max=364 (1s) cell_changes_per_h=8 position_signals_per_h=19
+S1-hyst100 naive_med=213 naive_p90=345 naive_max=765 (2s) cell_changes_per_h=5 position_signals_per_h=17
+S2-offset/signon naive_med=234 naive_p90=396 naive_max=599 (4s) cell_changes_per_h=8 position_signals_per_h=19
+S3-randhyst naive_med=225 naive_p90=383 naive_max=784 (5s) cell_changes_per_h=5 position_signals_per_h=17
+S4-keyed125 naive_med=211 naive_p90=331 naive_max=490 (6s) cell_changes_per_h=9 position_signals_per_h=20
+S5-keyed125+randhyst naive_med=232 naive_p90=411 naive_max=798 (7s) cell_changes_per_h=5 position_signals_per_h=17
+S6-keyed100+randhyst150 naive_med=219 naive_p90=372 naive_max=791 (8s) cell_changes_per_h=5 position_signals_per_h=18

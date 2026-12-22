@@ -1,0 +1,153 @@
+## A. Standing still for one hour, d metres inside the north edge of a 500 m cell (Herald Square)
+margin | profile | d m | raw flips/h | cell-change sends/h | P(observer sees >1 cell in the hour)
+none(today) | open | 0 | 291.9 | 27.3 | 100%
+none(today) | open | 5 | 103.8 | 7.6 | 100%
+none(today) | open | 10 | 4.9 | 0.2 | 10%
+none(today) | open | 20 | 0.0 | 0.0 | 0%
+none(today) | open | 40 | 0.0 | 0.0 | 0%
+none(today) | open | 80 | 0.0 | 0.0 | 0%
+none(today) | urban | 0 | 206.9 | 22.5 | 100%
+none(today) | urban | 5 | 173.7 | 18.2 | 100%
+none(today) | urban | 10 | 105.2 | 10.6 | 100%
+none(today) | urban | 20 | 11.5 | 0.9 | 38%
+none(today) | urban | 40 | 0.0 | 0.0 | 0%
+none(today) | urban | 80 | 0.0 | 0.0 | 0%
+none(today) | canyon | 0 | 146.2 | 17.4 | 100%
+none(today) | canyon | 5 | 143.8 | 16.4 | 100%
+none(today) | canyon | 10 | 128.2 | 14.4 | 100%
+none(today) | canyon | 20 | 79.3 | 8.5 | 99%
+none(today) | canyon | 40 | 9.5 | 1.0 | 40%
+none(today) | canyon | 80 | 0.0 | 0.0 | 0%
+none(today) | indoor | 0 | 93.5 | 11.5 | 100%
+none(today) | indoor | 5 | 90.2 | 11.4 | 100%
+none(today) | indoor | 10 | 89.4 | 11.0 | 100%
+none(today) | indoor | 20 | 78.4 | 9.5 | 98%
+none(today) | indoor | 40 | 44.0 | 5.3 | 90%
+none(today) | indoor | 80 | 3.9 | 0.4 | 16%
+25 m | open | 0 | 0.0 | 0.0 | 0%
+25 m | open | 5 | 0.0 | 0.0 | 0%
+25 m | open | 10 | 0.0 | 0.0 | 0%
+25 m | open | 20 | 0.0 | 0.0 | 0%
+25 m | open | 40 | 0.0 | 0.0 | 0%
+25 m | open | 80 | 0.0 | 0.0 | 0%
+25 m | urban | 0 | 0.5 | 0.5 | 36%
+25 m | urban | 5 | 0.3 | 0.3 | 30%
+25 m | urban | 10 | 0.1 | 0.1 | 14%
+25 m | urban | 20 | 0.0 | 0.0 | 1%
+25 m | urban | 40 | 0.0 | 0.0 | 0%
+25 m | urban | 80 | 0.0 | 0.0 | 0%
+25 m | canyon | 0 | 5.1 | 5.0 | 100%
+25 m | canyon | 5 | 4.6 | 4.6 | 98%
+25 m | canyon | 10 | 3.8 | 3.7 | 95%
+25 m | canyon | 20 | 1.3 | 1.3 | 53%
+25 m | canyon | 40 | 0.1 | 0.1 | 4%
+25 m | canyon | 80 | 0.0 | 0.0 | 0%
+25 m | indoor | 0 | 5.0 | 4.9 | 100%
+25 m | indoor | 5 | 4.9 | 4.8 | 100%
+25 m | indoor | 10 | 4.7 | 4.7 | 98%
+25 m | indoor | 20 | 3.8 | 3.7 | 92%
+25 m | indoor | 40 | 1.7 | 1.7 | 60%
+25 m | indoor | 80 | 0.1 | 0.1 | 3%
+50 m | open | 0 | 0.0 | 0.0 | 0%
+50 m | open | 5 | 0.0 | 0.0 | 0%
+50 m | open | 10 | 0.0 | 0.0 | 0%
+50 m | open | 20 | 0.0 | 0.0 | 0%
+50 m | open | 40 | 0.0 | 0.0 | 0%
+50 m | open | 80 | 0.0 | 0.0 | 0%
+50 m | urban | 0 | 0.0 | 0.0 | 0%
+50 m | urban | 5 | 0.0 | 0.0 | 0%
+50 m | urban | 10 | 0.0 | 0.0 | 0%
+50 m | urban | 20 | 0.0 | 0.0 | 0%
+50 m | urban | 40 | 0.0 | 0.0 | 0%
+50 m | urban | 80 | 0.0 | 0.0 | 0%
+50 m | canyon | 0 | 0.4 | 0.4 | 29%
+50 m | canyon | 5 | 0.4 | 0.4 | 34%
+50 m | canyon | 10 | 0.3 | 0.3 | 28%
+50 m | canyon | 20 | 0.1 | 0.1 | 13%
+50 m | canyon | 40 | 0.0 | 0.0 | 1%
+50 m | canyon | 80 | 0.0 | 0.0 | 0%
+50 m | indoor | 0 | 1.6 | 1.6 | 86%
+50 m | indoor | 5 | 1.7 | 1.7 | 85%
+50 m | indoor | 10 | 1.6 | 1.6 | 82%
+50 m | indoor | 20 | 1.0 | 1.0 | 58%
+50 m | indoor | 40 | 0.3 | 0.3 | 21%
+50 m | indoor | 80 | 0.0 | 0.0 | 0%
+100 m | open | 0 | 0.0 | 0.0 | 0%
+100 m | open | 5 | 0.0 | 0.0 | 0%
+100 m | open | 10 | 0.0 | 0.0 | 0%
+100 m | open | 20 | 0.0 | 0.0 | 0%
+100 m | open | 40 | 0.0 | 0.0 | 0%
+100 m | open | 80 | 0.0 | 0.0 | 0%
+100 m | urban | 0 | 0.0 | 0.0 | 0%
+100 m | urban | 5 | 0.0 | 0.0 | 0%
+100 m | urban | 10 | 0.0 | 0.0 | 0%
+100 m | urban | 20 | 0.0 | 0.0 | 0%
+100 m | urban | 40 | 0.0 | 0.0 | 0%
+100 m | urban | 80 | 0.0 | 0.0 | 0%
+100 m | canyon | 0 | 0.0 | 0.0 | 0%
+100 m | canyon | 5 | 0.0 | 0.0 | 0%
+100 m | canyon | 10 | 0.0 | 0.0 | 0%
+100 m | canyon | 20 | 0.0 | 0.0 | 0%
+100 m | canyon | 40 | 0.0 | 0.0 | 0%
+100 m | canyon | 80 | 0.0 | 0.0 | 0%
+100 m | indoor | 0 | 0.1 | 0.1 | 7%
+100 m | indoor | 5 | 0.1 | 0.1 | 11%
+100 m | indoor | 10 | 0.1 | 0.1 | 8%
+100 m | indoor | 20 | 0.1 | 0.1 | 7%
+100 m | indoor | 40 | 0.1 | 0.1 | 5%
+100 m | indoor | 80 | 0.0 | 0.0 | 0%
+
+## B. Standing still for one hour, d m from a cell CORNER on both axes: distinct cells an observer sees
+margin | profile | d m | mean distinct cells seen | P(>=3 cells)
+none(today) | urban | 5 | 3.00 | 100%
+none(today) | urban | 20 | 1.87 | 19%
+none(today) | urban | 40 | 1.00 | 0%
+none(today) | canyon | 5 | 3.00 | 100%
+none(today) | canyon | 20 | 2.97 | 97%
+none(today) | canyon | 40 | 1.84 | 15%
+100 m | urban | 5 | 1.00 | 0%
+100 m | urban | 20 | 1.00 | 0%
+100 m | urban | 40 | 1.00 | 0%
+100 m | canyon | 5 | 1.00 | 0%
+100 m | canyon | 20 | 1.00 | 0%
+100 m | canyon | 40 | 1.00 | 0%
+
+## C. Walking 2 km east at 1.4 m/s along a street d m inside a cell edge (grid-plan city), urban/canyon
+ideal sends = true cells crossed east-west (4 over 2 km)
+margin | profile | d m | cell-change sends per 2 km (mean, p95)
+none(today) | urban | 0 | 11.2, 15
+none(today) | urban | 10 | 7.5, 11
+none(today) | urban | 25 | 4.0, 4
+none(today) | canyon | 0 | 9.6, 13
+none(today) | canyon | 10 | 8.6, 12
+none(today) | canyon | 25 | 5.8, 9
+50 m | urban | 0 | 5.2, 6
+50 m | urban | 10 | 4.5, 5
+50 m | urban | 25 | 4.0, 4
+50 m | canyon | 0 | 5.1, 6
+50 m | canyon | 10 | 4.8, 6
+50 m | canyon | 25 | 4.3, 5
+100 m | urban | 0 | 3.8, 4
+100 m | urban | 10 | 4.0, 4
+100 m | urban | 25 | 4.0, 4
+100 m | canyon | 0 | 3.8, 4
+100 m | canyon | 10 | 3.9, 4
+100 m | canyon | 25 | 4.0, 4
+
+## D. Observer estimate of distance-to-line from one hour of 60 s samples (today, no hysteresis)
+profile | true d m | runs with a flip | median |d_hat - d| m among them | p90
+urban | 5 | 100% | 1.7 | 4.7
+urban | 10 | 100% | 2.2 | 6.4
+urban | 20 | 35% | 1.3 | 1.7
+urban | 40 | 0% | - | -
+canyon | 5 | 100% | 2.5 | 6.3
+canyon | 10 | 100% | 4.3 | 8.3
+canyon | 20 | 100% | 8.9 | 13.3
+canyon | 40 | 41% | 18.7 | 23.6
+
+## E. Largest |reported centre - raw fix| seen over all walks (the ring radius is 500 m)
+none(today): worst 353 m; theoretical sqrt2*(250+m) = 354 m
+50 m: worst 423 m; theoretical sqrt2*(250+m) = 424 m
+100 m: worst 494 m; theoretical sqrt2*(250+m) = 495 m
+103.5 m: worst 498 m; theoretical sqrt2*(250+m) = 500 m
+150 m: worst 565 m; theoretical sqrt2*(250+m) = 566 m
