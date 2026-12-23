@@ -13,7 +13,8 @@ import { hermetic, RelayNet, type Hermetic } from './journey-harness';
  * before the sign-on, with the held cell. The built site, a local relay, and the browser's own
  * emulated position walked north a few metres at a time.
  *
- * Written with the S3 implementation; not yet run (this machine runs no browser). The unit twin,
+ * First run on the fix lane after S2 and S3 (2026-12-22), where it caught the key bundle leaving at
+ * the door and Status never saying the hold had ended. The unit twin,
  * `src/lib/terminal/departure-hold.test.ts`, runs in vitest.
  */
 

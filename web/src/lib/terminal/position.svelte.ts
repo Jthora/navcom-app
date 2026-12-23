@@ -57,6 +57,18 @@ let held: CoarseState = coarseState();
  */
 let departure: Departure | null = null;
 /**
+ * The hold as a screen follows it [`holding`, `current`], set beside every change to `departure`.
+ * `Departure` is a plain object, so nothing told Status the hold had ended: it went on saying *your
+ * watch sees you a short way from here* to somebody the watch was already seeing, and never showed
+ * Sharing (e2e departure-hold, watch-map, 2026-12-22).
+ */
+let hold = $state.raw({ holding: false, placing: true });
+function heldNow(): void {
+  const holding = departure !== null && !departure.out;
+  const placing = departure === null || departure.placing;
+  if (hold.holding !== holding || hold.placing !== placing) hold = { holding, placing };
+}
+/**
  * Whether anything has been placeable since this start. The rounding's first snap waits for it, so the
  * first cell is taken where the hold ends, never at the door (memo §1.2, *Where the first snap happens*).
  */
@@ -144,7 +156,8 @@ function took(fix: GivenFix, p: 'coarse' | 'exact', when: Taken): SentFix | null
   unavailable = false;
   raw = r;
   departure?.see(r);
-  const placing = !departure || departure.placing;
+  heldNow();
+  const placing = hold.placing;
   if (placing) placed = true;
   sent = placed ? forSend(r, p, held) : null;
   refused = placed && sent === null;
@@ -163,14 +176,14 @@ export const position = {
    * carries where they are takes. Never a history, and never the raw fix.
    */
   get current(): SentFix | null {
-    return !departure || departure.placing ? sent : null;
+    return hold.placing ? sent : null;
   },
   /**
    * True from a start that holds until the hold ends, by distance or by the operator's own act: nothing
    * this phone knows of where they are has left it yet. Status says so [invariant 9].
    */
   get holding(): boolean {
-    return departure !== null && !departure.out;
+    return hold.holding;
   },
   /**
    * Where they are for something they did themselves: a `Distress`, an Assist, a Query, a check-in. It
@@ -179,6 +192,7 @@ export const position = {
    */
   forAct(): SentFix | null {
     departure?.act();
+    heldNow();
     if (!placed && raw && following) {
       placed = true;
       sent = forSend(raw, following, held);
@@ -256,6 +270,7 @@ export const position = {
     following = p;
     // Coarse and exact alike (owner ruling D5 = B). H is drawn here, each start, and never stored.
     departure = opts.hold ? new Departure() : null;
+    heldNow();
     watchId = navigator.geolocation.watchPosition(
       (fix) => void took(fix, p, dated(fix, FOLLOW_MAX_AGE_MS)),
       (error) => {
@@ -269,6 +284,7 @@ export const position = {
           // No position will come, so nothing is left to hold: the sign-on goes, without one.
           if (departure && !departure.out) {
             departure = null;
+            heldNow();
             const told = firstFix;
             firstFix = null;
             told?.();
@@ -377,6 +393,7 @@ export const position = {
     refused = false;
     held = coarseState();
     departure = null;
+    heldNow();
     placed = false;
     // And what the phone said last time: a refusal from before a stand-down is not this patrol's.
     denied = false;
